@@ -1,0 +1,76 @@
+"""Bounded local artifacts with no caller-selected filenames or symlink traversal."""
+
+import asyncio
+import json
+import os
+import re
+import stat
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+
+class ArtifactManager:
+    def __init__(self, root: Path, environment_id: str, secrets: list[str]) -> None:
+        self.root = root.absolute()
+        if not re.fullmatch(r"[a-f0-9]{32}", environment_id):
+            raise ValueError("Invalid environment identifier")
+        self.environment_id = environment_id
+        self.secrets = [s for s in secrets if s]
+
+    def redact(self, text: str) -> str:
+        for secret in sorted(self.secrets, key=len, reverse=True):
+            text = text.replace(secret, "[REDACTED]")
+            text = text.replace(json.dumps(secret)[1:-1], "[REDACTED]")
+        return text
+
+    def _write(self, identifier: str, name: str, text: str, append: bool) -> str:
+        if not re.fullmatch(r"[a-f0-9]{32}", identifier):
+            raise ValueError("Invalid artifact identifier")
+        if name not in {"stdout.txt", "stderr.txt", "result.json", "patch.diff", "events.jsonl"}:
+            raise ValueError("Invalid artifact name")
+        # Walk from / using dirfds so existing and newly created components cannot be links.
+        fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            for part in [*self.root.parts[1:], self.environment_id, identifier]:
+                if part in {"..", "."}:
+                    raise ValueError("Invalid artifact root")
+                try:
+                    os.mkdir(part, 0o700, dir_fd=fd)
+                except FileExistsError:
+                    pass
+                child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                os.close(fd)
+                fd = child
+            out = os.open(
+                name,
+                os.O_WRONLY
+                | os.O_CREAT
+                | os.O_NOFOLLOW
+                | os.O_NONBLOCK
+                | (os.O_APPEND if append else 0),
+                0o600,
+                dir_fd=fd,
+            )
+            with os.fdopen(out, "w") as stream:
+                info = os.fstat(stream.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    raise ValueError("Artifact must be a regular file without hard links")
+                if not append:
+                    stream.truncate(0)
+                stream.write(self.redact(text))
+        finally:
+            os.close(fd)
+        return str(self.root / self.environment_id / identifier / name)
+
+    async def write(self, identifier: str, name: str, text: str) -> str:
+        return await asyncio.to_thread(self._write, identifier, name, text, False)
+
+    async def event(self, event: str, **details: Any) -> None:
+        line = (
+            json.dumps(
+                {"event": event, "at": datetime.now(UTC).isoformat(), **details}, default=str
+            )
+            + "\n"
+        )
+        await asyncio.to_thread(self._write, self.environment_id, "events.jsonl", line, True)

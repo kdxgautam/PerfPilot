@@ -1,0 +1,57 @@
+# PerfPilot Agent Guide
+
+This file defines how coding agents should work in this repository. The repository is currently being initialized, so follow established project conventions as they appear and update this guide when the stack or architecture becomes stable.
+
+## Start every task with context
+
+- Read the user request, this file, the root manifest, and the nearest relevant source and test files before editing.
+- Translate the request into a concrete outcome and identify how completion will be verified.
+- Ask a question only when the missing answer would materially change behavior, architecture, data, or external side effects. Otherwise, make the smallest reasonable assumption and state it.
+- Preserve user-authored and unrelated changes. Never clean or rewrite unrelated files.
+
+## Scope and implementation
+
+- Make the smallest coherent change that fully solves the requested problem.
+- Follow existing names, patterns, dependencies, and directory boundaries before introducing new ones.
+- Do not combine feature work with unrelated refactoring.
+- Do not add packages, services, infrastructure, or new architectural layers without a concrete need.
+- Treat security, accessibility, input validation, error states, and loading states as part of the feature when they affect real users.
+- Use the local `perfpilot-project-guidelines` skill for scaffolding, new modules, directory changes, dependency decisions, or architectural work.
+
+## Intended repository shape
+
+Until the chosen framework establishes stronger conventions, prefer this minimal shape:
+
+```text
+src/                  Product code
+  features/           Feature-owned UI, logic, services, and tests
+  shared/             Proven reusable primitives and infrastructure
+public/               Static assets, when applicable
+tests/                Cross-feature or end-to-end tests only
+docs/                 Architecture or operating notes that remain useful
+```
+
+Do not create empty directories. Adapt this layout to framework requirements rather than fighting the framework.
+
+## Quality checks
+
+- Add or update focused tests for changed behavior when a test framework exists.
+- Run the closest relevant test first.
+- Before handoff, run applicable repository scripts for tests, linting, type checking, and builds.
+- If a check cannot run, report the exact reason instead of claiming success.
+- Avoid broad formatting or generated-file changes unrelated to the task.
+
+## Completion report
+
+State what changed, where it changed, which checks passed, and any meaningful remaining risk or follow-up. Keep the report concise and evidence-based.
+
+## Established M1 stack and documentation
+
+- Python 3.12, uv, Pydantic v2, Docker Python SDK, pytest/pytest-asyncio.
+- Product package: `src/perfpilot`; tests: `tests/unit` and `tests/integration`.
+- Run `uv run pytest tests/unit -q`, the available Docker tests documented in README,
+  `uv run ruff check .`, `uv run mypy src`, and `uv build` before handoff.
+- Keep the approved roadmap in `docs/roadmap.md`; M1 decisions, progress, evidence,
+  and limitations belong in `docs/milestones/M1.md` rather than duplicate reports.
+- Never expose benchmark reference patches or Git history to workload interfaces.
+- Preserve original and prepared images. Do not begin M2 before M1 review.
