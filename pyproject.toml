@@ -17,7 +17,7 @@ dev = ["pytest>=8,<10", "pytest-asyncio>=1,<2", "ruff>=0.9", "mypy>=1.14", "type
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-testpaths = ["tests"]
+testpaths = ["tests/unit", "tests/integration"]
 markers = ["integration: requires local Docker fixture image", "sympy: official SymPy image smoke test"]
 
 [tool.ruff]

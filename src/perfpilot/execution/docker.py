@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import math
+import re
 import struct
 import tarfile
 import threading
@@ -97,7 +98,25 @@ def receive(raw: Any, count: int, capture: Capture) -> bytes:
 
 
 class DockerExecutionEnvironment(ExecutionEnvironment):
-    def __init__(self, config: EnvironmentConfig) -> None:
+    def __init__(
+        self,
+        config: EnvironmentConfig,
+        *,
+        verification_bundle: dict[str, str] | None = None,
+        report_limit: int = 8 * 1024**2,
+    ) -> None:
+        # Operator capability: never pass a candidate-controlled bundle or expose this constructor.
+        self._bundle = dict(verification_bundle or {})
+        if any(
+            not re.fullmatch(r"[a-zA-Z0-9_]+\.(py|json)", name) or len(content.encode()) > 1024**2
+            for name, content in self._bundle.items()
+        ):
+            raise ValueError("Invalid trusted verification bundle")
+        if sum(len(v.encode()) for v in self._bundle.values()) > 4 * 1024**2:
+            raise ValueError("Verification bundle too large")
+        if not 1024 <= report_limit <= 64 * 1024**2:
+            raise ValueError("Invalid report limit")
+        self._report_limit = report_limit
         self.config = config.model_copy(deep=True)
         self.environment_id = uuid.uuid4().hex
         self.container_id: str | None = None
@@ -107,7 +126,9 @@ class DockerExecutionEnvironment(ExecutionEnvironment):
         self._lock = asyncio.Lock()
         self._cleanup_required = False
         self.artifacts = ArtifactManager(
-            config.artifact_dir, self.environment_id, list(config.environment.values())
+            config.artifact_dir,
+            self.environment_id,
+            [v for k, v in config.environment.items() if k not in config.public_environment_keys],
         )
 
     @property
@@ -187,9 +208,14 @@ class DockerExecutionEnvironment(ExecutionEnvironment):
                     "executable_paths",
                 },
             )
+            config["verification_enabled"] = bool(self._bundle)
+            config["report_limit"] = self._report_limit
             helper = Path(container_helper.__file__).read_bytes()
             key = hashlib.sha256(
-                image.id.encode() + helper + json.dumps(config, sort_keys=True).encode()
+                image.id.encode()
+                + helper
+                + json.dumps(config, sort_keys=True).encode()
+                + json.dumps(self._bundle, sort_keys=True).encode()
             ).hexdigest()
             tag = "perfpilot-prepared:" + key[:32]
             try:
@@ -199,7 +225,8 @@ class DockerExecutionEnvironment(ExecutionEnvironment):
             dockerfile = (
                 f"FROM {image.id}\nUSER 0:0\n"
                 "COPY helper.py config.json /opt/perfpilot/\n"
-                "RUN "
+                + ("COPY bundle/ /opt/perfpilot-verification/\n" if self._bundle else "")
+                + "RUN "
                 + json.dumps(
                     [
                         self.config.python_executable,
@@ -216,6 +243,7 @@ class DockerExecutionEnvironment(ExecutionEnvironment):
                     "Dockerfile": dockerfile.encode(),
                     "helper.py": helper,
                     "config.json": json.dumps(config).encode(),
+                    **{"bundle/" + k: v.encode() for k, v in self._bundle.items()},
                 }
             )
             deadline = time.monotonic() + self.config.preparation_timeout
@@ -458,7 +486,12 @@ class DockerExecutionEnvironment(ExecutionEnvironment):
             await self._call(
                 lambda client: client.api.put_archive(identifier, "/opt/perfpilot/inbox", data)
             )
-            capture = Capture(max(self.config.max_file_bytes * 6 + 8192, 65536))
+            capture = Capture(
+                max(
+                    self.config.max_file_bytes * 6 + 8192,
+                    self._report_limit * 6 + 8192 if self._bundle else 65536,
+                )
+            )
             code = await self._run(
                 [self.config.python_executable, "-I", "-S", "/opt/perfpilot/helper.py", request_id],
                 "/",
@@ -502,72 +535,104 @@ class DockerExecutionEnvironment(ExecutionEnvironment):
         result.artifacts["metadata"] = str(
             self.artifacts.root / self.environment_id / result.execution_id / "result.json"
         )
-        await self.artifacts.write(
-            result.execution_id, "result.json", result.model_dump_json(indent=2)
-        )
+        await self.artifacts.write_json(result.execution_id, result.model_dump(mode="json"))
 
     async def execute(self, command: CommandSpec) -> ExecutionResult:
         async with self._lock:
-            self._require_running()
-            self.artifacts.secrets.extend(v for v in command.environment.values() if v)
-            try:
-                args = validate_command(command, self.config)
-            except UnsafeCommand as error:
-                await self.artifacts.event("policy_denied", operation="execute", reason=str(error))
-                raise
-            cwd_result = await self._helper({"action": "cwd", "path": command.working_directory})
-            if "error" in cwd_result:
-                await self.artifacts.event(
-                    "policy_denied", operation="execute", reason="unsafe cwd"
-                )
-                raise UnsafeCommand(str(cwd_result["error"]))
-            started, monotonic = datetime.now(UTC), time.monotonic()
-            capture = Capture(self.config.max_output_bytes)
-            code = None
-            status = ExecutionStatus.INFRASTRUCTURE_ERROR
-            pending: BaseException | None = None
-            try:
-                code = await self._run(
-                    args,
-                    cwd_result["cwd"],
-                    {**self.config.environment, **command.environment},
-                    capture,
-                    command.timeout or self.config.default_timeout,
-                )
-                await self._no_background_processes()
-                status = ExecutionStatus.SUCCEEDED if code == 0 else ExecutionStatus.FAILED
-            except TimeoutError:
-                status = ExecutionStatus.TIMED_OUT
-            except asyncio.CancelledError as error:
-                status, pending = ExecutionStatus.CANCELLED, error
-                await self._finish(asyncio.create_task(self._discard()))
-            except Exception as error:
-                pending = (
-                    error
-                    if isinstance(error, ContainerLifecycleError)
-                    else InfrastructureExecutionError(
-                        "Docker execution failed; environment requires restart"
-                    )
-                )
-                await self._finish(asyncio.create_task(self._discard()))
-            out, err = capture.text()
-            result = ExecutionResult(
-                execution_id=uuid.uuid4().hex,
-                args=args,
-                exit_code=code,
-                stdout=out,
-                stderr=err,
-                started_at=started,
-                completed_at=datetime.now(UTC),
-                duration_seconds=time.monotonic() - monotonic,
-                timed_out=status == ExecutionStatus.TIMED_OUT,
-                output_truncated=capture.truncated,
-                status=status,
+            return await self._execute_locked(command)
+
+    async def execute_with_report(
+        self, command: CommandSpec
+    ) -> tuple[ExecutionResult, str | None, float]:
+        """Operator-only bounded report retrieval; no caller-selected filesystem path."""
+        if not self._bundle:
+            raise InvalidEnvironmentState("Trusted verification capability is not enabled")
+        async with self._lock:
+            handle = uuid.uuid4().hex
+            response = await self._helper({"action": "prepare_report", "handle": handle})
+            if "error" in response:
+                raise InfrastructureExecutionError(str(response["error"]))
+            command = command.model_copy(
+                update={
+                    "args": [
+                        str(response["path"]) if arg == "{report_path}" else arg
+                        for arg in command.args
+                    ]
+                }
             )
-            await self._finish(asyncio.create_task(self._persist(result)))
-            if pending:
-                raise pending
-            return result
+            result = await self._execute_locked(command)
+            started = time.monotonic()
+            raw = None
+            if self.container_id:
+                response = await self._helper({"action": "read_report", "handle": handle})
+                if "error" in response:
+                    raise InfrastructureExecutionError(str(response["error"]))
+                raw = str(response["content"])
+            return result, raw, time.monotonic() - started
+
+    async def _execute_locked(self, command: CommandSpec) -> ExecutionResult:
+        self._require_running()
+        self.artifacts.secrets.extend(
+            v
+            for k, v in command.environment.items()
+            if v and k not in self.config.public_environment_keys
+        )
+        try:
+            args = validate_command(command, self.config)
+        except UnsafeCommand as error:
+            await self.artifacts.event("policy_denied", operation="execute", reason=str(error))
+            raise
+        cwd_result = await self._helper({"action": "cwd", "path": command.working_directory})
+        if "error" in cwd_result:
+            await self.artifacts.event("policy_denied", operation="execute", reason="unsafe cwd")
+            raise UnsafeCommand(str(cwd_result["error"]))
+        started, monotonic = datetime.now(UTC), time.monotonic()
+        capture = Capture(self.config.max_output_bytes)
+        code = None
+        status = ExecutionStatus.INFRASTRUCTURE_ERROR
+        pending: BaseException | None = None
+        try:
+            code = await self._run(
+                args,
+                cwd_result["cwd"],
+                {**self.config.environment, **command.environment},
+                capture,
+                command.timeout or self.config.default_timeout,
+            )
+            await self._no_background_processes()
+            status = ExecutionStatus.SUCCEEDED if code == 0 else ExecutionStatus.FAILED
+        except TimeoutError:
+            status = ExecutionStatus.TIMED_OUT
+        except asyncio.CancelledError as error:
+            status, pending = ExecutionStatus.CANCELLED, error
+            await self._finish(asyncio.create_task(self._discard()))
+        except Exception as error:
+            pending = (
+                error
+                if isinstance(error, ContainerLifecycleError)
+                else InfrastructureExecutionError(
+                    "Docker execution failed; environment requires restart"
+                )
+            )
+            await self._finish(asyncio.create_task(self._discard()))
+        out, err = capture.text()
+        result = ExecutionResult(
+            execution_id=uuid.uuid4().hex,
+            args=args,
+            exit_code=code,
+            stdout=out,
+            stderr=err,
+            started_at=started,
+            completed_at=datetime.now(UTC),
+            duration_seconds=time.monotonic() - monotonic,
+            timed_out=status == ExecutionStatus.TIMED_OUT,
+            output_truncated=capture.truncated,
+            status=status,
+        )
+        await self._finish(asyncio.create_task(self._persist(result)))
+        if pending:
+            raise pending
+        return result
 
     async def _file(self, path: str, content: str | None = None) -> dict[str, Any]:
         self._require_running()

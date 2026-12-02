@@ -24,7 +24,9 @@ class ArtifactManager:
             text = text.replace(json.dumps(secret)[1:-1], "[REDACTED]")
         return text
 
-    def _write(self, identifier: str, name: str, text: str, append: bool) -> str:
+    def _write(
+        self, identifier: str, name: str, text: str, append: bool, redact: bool = True
+    ) -> str:
         if not re.fullmatch(r"[a-f0-9]{32}", identifier):
             raise ValueError("Invalid artifact identifier")
         if name not in {"stdout.txt", "stderr.txt", "result.json", "patch.diff", "events.jsonl"}:
@@ -58,7 +60,7 @@ class ArtifactManager:
                     raise ValueError("Artifact must be a regular file without hard links")
                 if not append:
                     stream.truncate(0)
-                stream.write(self.redact(text))
+                stream.write(self.redact(text) if redact else text)
         finally:
             os.close(fd)
         return str(self.root / self.environment_id / identifier / name)
@@ -66,11 +68,20 @@ class ArtifactManager:
     async def write(self, identifier: str, name: str, text: str) -> str:
         return await asyncio.to_thread(self._write, identifier, name, text, False)
 
+    def redact_value(self, value: Any) -> Any:
+        if isinstance(value, str):
+            return self.redact(value)
+        if isinstance(value, dict):
+            return {k: self.redact_value(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [self.redact_value(v) for v in value]
+        return value
+
+    async def write_json(self, identifier: str, value: Any) -> str:
+        text = json.dumps(self.redact_value(value), default=str, indent=2)
+        return await asyncio.to_thread(self._write, identifier, "result.json", text, False, False)
+
     async def event(self, event: str, **details: Any) -> None:
-        line = (
-            json.dumps(
-                {"event": event, "at": datetime.now(UTC).isoformat(), **details}, default=str
-            )
-            + "\n"
-        )
-        await asyncio.to_thread(self._write, self.environment_id, "events.jsonl", line, True)
+        value = {"event": event, "at": datetime.now(UTC).isoformat(), **details}
+        line = json.dumps(self.redact_value(value), default=str) + "\n"
+        await asyncio.to_thread(self._write, self.environment_id, "events.jsonl", line, True, False)

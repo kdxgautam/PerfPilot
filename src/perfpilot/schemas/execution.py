@@ -57,6 +57,7 @@ class EnvironmentConfig(Model):
     temporary_bytes: int = Field(default=128 * 1024**2, gt=0)
     network_enabled: bool = False
     environment: dict[str, str] = Field(default_factory=dict)
+    public_environment_keys: set[str] = Field(default_factory=set)
     pull_policy: PullPolicy = PullPolicy.IF_MISSING
     artifact_dir: Path = Path("artifacts")
     writable_paths: list[str] = Field(default_factory=lambda: ["src"])

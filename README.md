@@ -6,8 +6,8 @@ those changes are acceptable.**
 
 M1 supplies an asynchronous Docker repository execution engine independent of any
 LLM or agent framework. See the [approved roadmap](docs/roadmap.md).
-Detailed milestone reports are kept locally under `docs/milestones/` and are not
-included in the Git repository.
+Milestone decisions and validation reports are maintained under
+`docs/milestones/`; generated execution artifacts are excluded from Git.
 
 ## Install
 
@@ -130,3 +130,102 @@ source behavior: source code can alter imports, monkeypatch functions, or affect
 runtime test behavior. Docker is a controlled local development environment, not
 a proven hostile multi-tenant sandbox. Only trusted prepared images are supported;
 there is no insecure root-workload fallback.
+
+## M2 verification
+
+M2 adds an **operator-controlled** `VerificationEngine`, Pydantic benchmark/results
+models, a structured pytest reporter, and deterministic correctness/performance
+comparisons. `establish_baseline(spec, force=False)` and
+`verify_candidate(spec, patch, candidate_id=None, refresh_baseline=False)` are async.
+No LLM selects the verdict. M3 has not started.
+
+```sh
+docker build --pull=false -t perfpilot-fixture:m2 tests/fixtures/benchmark
+uv run pytest tests/integration/test_benchmarking.py -m 'not sympy' -q
+uv run python examples/verification_demo.py
+# Only the already cached, authorized image; no pull occurs:
+uv run pytest tests/integration/test_benchmarking.py -m sympy -q -s
+uv run python examples/verification_demo.py --sympy
+```
+
+The fixture image adds pytest to the M1 fixture. The official image already has
+pytest. The sanitized SWE-fficiency adapter bundles only the task identity,
+revision, original workload, selected test files and historical PASS_TO_PASS IDs;
+it imports no evaluation harness and contains no reference patch. The original
+workload's top-level ten-run script is removed when loading its callable. The
+operator-selected pytest files run with plugin autoload disabled and `addopts`
+cleared, so repository defaults cannot silently deselect tests. For this SymPy
+snapshot that includes two additional slow tests. Every collected identity and
+outcome remains in the report; historical IDs are reconciled individually.
+
+Each correctness command, warm-up and sample uses a fresh non-root container.
+Patches are reapplied independently. A local cross-process lease serializes M2
+investigations for the operator account across engine instances and cache paths.
+It cannot prevent unrelated host applications or other users from consuming CPU;
+run measurements on an otherwise idle machine. M1 calls made directly outside
+M2 do not acquire this lease.
+
+The default measurement policy is two warm-ups, five measured samples, extending
+to at most ten if the coefficient of variation exceeds 5%. Per-execution timeout
+is 120 seconds; the overall performance-phase budget is 900 seconds, including
+container overhead. Cleanup can extend the budget because confirmed termination
+takes precedence over returning promptly. No retries or outlier removal occur.
+All values are configurable before the investigation.
+
+Callable timing imports the trusted workload before `timeit`, times a fixed
+number of calls (default one), and divides by that count. Garbage collection is
+disabled during callable timing by default and can be enabled explicitly. Process
+timing measures subprocess launch through completion; that mode includes process
+startup and leaves child GC behavior to the operator's command (reported as
+`gc_enabled: null`). Process commands must use the configured Python with `-B -s`
+and a script, `-c` or `-m`; environment-ignoring flags are rejected. Container startup,
+patching, command execution, report retrieval and cleanup are recorded separately.
+Workload time overlaps command time; do not add it again to the overhead total.
+
+Baseline and candidate use the same pinned image, resources, workload, interpreter
+flags (`-B -s`), fixed hash seed (default `0`) and single-thread numerical-library
+environment settings. The runner records these settings and checks that Python
+honors the hash seed by comparing a hash probe with a fresh interpreter. It rejects
+isolated/environment-ignoring or optimized Python invocation. Environment settings
+are verified; this does not prove every third-party native library honors its
+thread-count variable.
+
+The primary statistic is the median. Reports retain all warm-ups and measured
+samples, mean, sample standard deviation, min, max and CV. The conservative
+**observed speedup band** is `[min(baseline)/max(candidate),
+max(baseline)/min(candidate)]`; it is not a statistical confidence interval.
+Acceptance requires valid correctness, adequate samples, CV ≤5% for both series,
+and the entire band at or above 1.05×. A band entirely below 1× is a performance
+regression; one entirely below 1.05× gives `NO_SIGNIFICANT_IMPROVEMENT`; otherwise
+the result is `INCONCLUSIVE`. The historical verdict name does not claim formal
+statistical significance. Thresholds are never adjusted from observed results.
+
+Correctness preserves canonical pytest node IDs and setup/call/teardown outcomes.
+A previously passing test may not fail, error, skip, xfail, xpass or disappear.
+Collection errors, duplicates, unexpected coverage changes, malformed evidence,
+missing phases and incomplete sessions cannot yield acceptance. Both strict and
+non-strict XPASS block acceptance. Existing skips and XFAIL remain explicit
+coverage limitations. Pre-existing assertion failures invalidate a baseline by
+default; an operator may name exact permitted failing IDs, whose failure
+fingerprints must remain unchanged (or become passing). This never excuses test
+errors, collection failures or missing evidence. Invalid baselines return
+`BASELINE_INVALID` and stop candidate evaluation.
+
+The small local JSON cache uses atomic replacement and bounded, link-safe reads.
+Its identity includes the pinned image/prepared image, trusted bundle, revision,
+workload, tests, policy, resources, interpreter/environment configuration and local
+host/daemon identity. Entries expire after 24 hours by default; malformed or
+inconsistent evidence is recomputed. Force refresh is explicit. Unclassified
+private environment values disable caching; their values are not fingerprinted.
+Only declared public measurement settings bypass artifact redaction. Cache and
+report storage remain host-owned and are never mounted into workload containers.
+
+The trusted bundle installer and bounded report retrieval are operator-only
+capabilities. They must not be registered as unrestricted future agent tools.
+Report files use generated paths, fixed ownership and size limits; stdout
+truncation is harmless only when the separate report is complete. Container code
+can still influence in-process Python reporting, timing or imports. Protected
+files and host-side decisions **do not establish verification integrity against
+arbitrary malicious source behavior**. M2 is for controlled local development.
+Detailed actual results and acceptance status are maintained in
+[the M2 implementation report](docs/milestones/M2.md).

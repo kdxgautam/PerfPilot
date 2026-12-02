@@ -271,6 +271,13 @@ def prepare(config: dict[str, Any]) -> None:
                 (0o600 if hidden else 0o664 if writable else 0o644)
                 | (info.st_mode & 0o111 if not hidden else 0),
             )
+    if config.get("verification_enabled"):
+        bundle = Path("/opt/perfpilot-verification")
+        os.chown(bundle, 0, 0)
+        os.chmod(bundle, 0o755)
+        for entry in bundle.iterdir():
+            os.chown(entry, 0, 0)
+            os.chmod(entry, 0o444)
     os.chmod("/root", 0o700)
     os.chmod(CONTROL, 0o700)
     (CONTROL / "inbox").mkdir(mode=0o700, exist_ok=True)
@@ -287,6 +294,28 @@ def prepare(config: dict[str, Any]) -> None:
 def dispatch(request: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
     root = config["repository_dir"]
     action = request["action"]
+    if action in {"prepare_report", "read_report"}:
+        if not config.get("verification_enabled"):
+            raise ValueError("Verification capability is disabled")
+        handle = request["handle"]
+        if not re.fullmatch(r"[a-f0-9]{32}", handle):
+            raise ValueError("Invalid report handle")
+        # Exclusive root-owned directory: workload can write the file, never replace it.
+        folder = Path("/tmp") / ("perfpilot-report-" + handle)
+        if action == "prepare_report":
+            folder.mkdir(mode=0o755)
+            fd = os.open(
+                str(folder / "report.json"),
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                0o660,
+            )
+            try:
+                os.fchown(fd, 0, config["workload_gid"])
+                os.fchmod(fd, 0o660)
+            finally:
+                os.close(fd)
+            return {"path": str(folder / "report.json")}
+        return {"content": read_bytes(str(folder), "report.json", config["report_limit"]).decode()}
     if action == "read":
         path = check_policy(request["path"], config)
         return {"content": read_bytes(root, path, config["max_file_bytes"]).decode("utf-8")}
