@@ -29,7 +29,14 @@ class ArtifactManager:
     ) -> str:
         if not re.fullmatch(r"[a-f0-9]{32}", identifier):
             raise ValueError("Invalid artifact identifier")
-        if name not in {"stdout.txt", "stderr.txt", "result.json", "patch.diff", "events.jsonl"}:
+        if name not in {
+            "stdout.txt",
+            "stderr.txt",
+            "result.json",
+            "patch.diff",
+            "events.jsonl",
+            "summary.txt",
+        }:
             raise ValueError("Invalid artifact name")
         # Walk from / using dirfds so existing and newly created components cannot be links.
         fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)

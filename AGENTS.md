@@ -52,10 +52,14 @@ State what changed, where it changed, which checks passed, and any meaningful re
 - Run `uv run pytest tests/unit -q`, the available Docker tests documented in README,
   `uv run ruff check .`, `uv run mypy src`, and `uv build` before handoff.
 - Keep the approved roadmap in `docs/roadmap.md`; milestone decisions, progress, evidence,
-  and limitations belong in `docs/milestones/M1.md` and `docs/milestones/M2.md`.
+  and limitations belong in `docs/milestones/M1.md`, `docs/milestones/M2.md`, and `docs/milestones/M3.md`.
 - Never expose benchmark reference patches or Git history to workload interfaces.
-- Preserve original and prepared images. M2 is authorized; do not begin M3 before M2 review.
+- Preserve original and prepared images. M3 is authorized; do not begin M4 before M3 report review.
 
 - M2 operator APIs live in `benchmarking`; sanitized task loading lives in `adapters`.
   Never expose trusted bundle installation, report retrieval, policy or cache mutation
   as unrestricted agent tools. Keep benchmark measurements serialized.
+
+- Baseline-only profiling lives in `profiling`; its container runner and analysis
+  module must stay standard-library-only and Python 3.10 compatible. Keep profile
+  evidence diagnostic and separate from M2 measurements, caches and verdicts.

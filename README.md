@@ -137,7 +137,7 @@ M2 adds an **operator-controlled** `VerificationEngine`, Pydantic benchmark/resu
 models, a structured pytest reporter, and deterministic correctness/performance
 comparisons. `establish_baseline(spec, force=False)` and
 `verify_candidate(spec, patch, candidate_id=None, refresh_baseline=False)` are async.
-No LLM selects the verdict. M3 has not started.
+No LLM selects the verdict. Profiling remains separate from verification.
 
 ```sh
 docker build --pull=false -t perfpilot-fixture:m2 tests/fixtures/benchmark
@@ -229,3 +229,98 @@ files and host-side decisions **do not establish verification integrity against
 arbitrary malicious source behavior**. M2 is for controlled local development.
 Detailed actual results and acceptance status are maintained in
 [the M2 implementation report](docs/milestones/M2.md).
+
+## M3 diagnostic profiling
+
+`profile_workload(spec, config=None)` profiles the unmodified trusted synchronous
+callable in one fresh container. It reuses `BenchmarkSpec` and the sanitized SymPy
+adapter. No candidate patch, correctness run, benchmark repetitions, baseline-cache
+access, or verification verdict is involved. The operator-only bundle, report
+retrieval and measurement lease are the same controls used by M2.
+
+```python
+from pathlib import Path
+from perfpilot.adapters.swefficiency import sympy_26063
+from perfpilot.profiling import ProfileConfig, profile_workload
+
+# Inside an async function:
+spec = sympy_26063(artifact_dir=Path("artifacts/sympy-m3"))
+result = await profile_workload(spec, ProfileConfig())
+print(result.status, result.summary_text, result.artifacts)
+```
+
+```sh
+# Uses the cached M2 fixture; installs nothing:
+docker build --pull=false -t perfpilot-fixture:m3 tests/fixtures/profiling
+uv run pytest tests/integration/test_profiling.py -q -s
+uv run python examples/profiling_demo.py
+uv run python examples/profiling_demo.py --sympy
+```
+
+Defaults are one direct callable invocation, a 120-second command timeout, an
+8 MiB JSON limit, at most 10,000 functions and 50,000 edges, 20 entries per ranking,
+five callers and five callees per summarized hotspot, and a 32 KiB human summary.
+All limits are configurable through `ProfileConfig`. M2 timeit iterations are not
+multiplied into the profiling invocation count. Source include/exclude globs affect
+only the repository-local ranking, not the global graph or edit permissions.
+
+The standalone runner uses only the container standard library and works under
+Python 3.10 as well as the Python 3.12 fixture. It imports the workload before
+enabling `cProfile`, preserves M2's environment/interpreter checks and GC setting,
+and disables profiling/restores GC even on a workload exception. `pstats` is
+converted to versioned JSON inside that interpreter; no binary profile or marshal
+payload is loaded on the host.
+
+Function identities preserve the complete `(runtime filename, line, function
+name)` tuple. Primitive/total counts and self/cumulative times retain cProfile's
+semantics, including recursive edges. Function and caller tuples use different
+count orders; the conversion is tested against actual recursive and mutually
+recursive cProfile runs. Self time excludes subcalls. Cumulative time includes
+subcalls and must not be summed across functions or graph edges. Undefined
+per-call ratios are `null`. Self-time fractions use the full recorded profile
+self-time total, including omitted functions when a report is truncated.
+
+The four rankings are self time, cumulative time, total calls, and repository-local
+cumulative time, with filename/line/name tie-breaking. Source paths are resolved
+inside the container with no-follow component traversal and regular-file checks.
+Protected repository content, stdlib, installed dependencies, trusted scripts,
+built-ins and unknown/dynamic locations remain distinct. Potential editability
+requires M1's write policy, not merely a repository-looking filename. No profile
+path is used to read host source files.
+
+Report retention prioritizes interleaved ranking leaders, then bounded one-hop
+context; direct repository callers of external/native hotspots receive priority.
+Remaining capacity goes to high-self-time functions and high-cumulative-time
+edges. Function/edge limits and deterministic byte-limit reduction never leave
+dangling edges. Reports expose original/retained counts, omissions, byte size,
+self-time coverage, and whether rankings describe the original profile or only
+retained evidence. Caller/callee context can be shortened independently of the
+stored graph and reports its omitted relationship counts.
+
+`ProfileResult` contains the typed report, bounded structured hotspot summaries,
+text summary, image/workload identities, execution evidence and artifact paths.
+Statuses distinguish success, truncated diagnostic evidence (`partial`), workload
+failure, timeout, invalid reports and infrastructure errors. Completion of report
+serialization does not imply completion of the workload. A failed workload may
+retain useful partial statistics. Cancellation persists available evidence and
+re-raises after cleanup; unconfirmed cleanup raises instead of returning success.
+JSON and text artifacts use the existing host-owned artifact manager.
+
+The execution lease spans preparation through cleanup, preventing concurrent M2
+and M3 executions for this operator account. Preparation, imports, profiling,
+analysis, command execution, retrieval and cleanup have separate timing fields.
+Analysis time includes a sizing pass; final encoding/writing is included in command
+time. Profile/import/analysis durations overlap command time and must not be added
+to the host total again. Output limits bound exported evidence, not cProfile's
+internal capture memory; M1's memory/process limits and timeout still apply.
+
+cProfile's default high-resolution **elapsed** timings can include blocking and
+waiting. Instrumentation adds overhead unevenly to Python and native calls, exposes
+no native instruction-level detail, and covers the calling thread rather than a
+complete multi-thread/process workload. No exact causal slowdown is inferred from
+an M2 runtime measured separately. Imported source can interfere with in-process
+profiling. These are diagnostic observations, not correctness or optimization
+proofs, and aggregated call edges are not a chronological trace.
+
+Measured evidence and acceptance status are in the
+[M3 implementation report](docs/milestones/M3.md). M4 awaits review of that report.
