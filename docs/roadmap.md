@@ -1,14 +1,15 @@
 # Approved roadmap
 
-Updated December 2, 2026. Hackathon deadline: December 7, 2026.
+Updated December 3, 2026. Hackathon deadline: December 7, 2026.
 
 | Milestone | Outcome | Review gate |
 | --- | --- | --- |
 | M0 | Feasibility validation with SWE-fficiency | Substantially completed before this repository was initialized |
 | M1 | Deterministic asynchronous repository execution | Unit tests, Docker fixture tests, and real SymPy smoke test must pass; then user review |
 | M2 | Benchmarking and correctness engine | Reviewed and approved; 169 product tests passed |
-| M3 | Baseline performance profiling | Implemented; 229 tests passed, real SymPy profile validated; awaiting user review |
-| M4 and later | Retrieval and further performance engineering capabilities | Not authorized before M3 implementation-report review |
+| M3 | Baseline performance profiling | Reviewed and approved; 229 tests passed, real SymPy profile validated |
+| M4 | SIE-powered source retrieval | Implemented; 284 tests passed, full SymPy index and live retrieval validated; awaiting report review |
+| M5 and later | Investigation agents and optimization | Not authorized before M4 implementation-report review |
 
 PerfPilot's principle is: **LLMs propose changes; deterministic execution and
 verification determine whether those changes are acceptable.**
@@ -17,7 +18,7 @@ The earlier SymPy reference speedups belong to human reference patches, not to
 PerfPilot. M1 validates execution and isolation, not optimization effectiveness.
 
 Milestone decisions, progress, evidence, and limitations are maintained in
-`docs/milestones/M1.md`, `docs/milestones/M2.md`, and `docs/milestones/M3.md`. Generated run artifacts
+`docs/milestones/M1.md`, `docs/milestones/M2.md`, `docs/milestones/M3.md`, and `docs/milestones/M4.md`. Generated run artifacts
 are excluded from Git. SIE/retrieval, LLM integration,
 optimization generation, profiling,
 regression evaluation, deployment, APIs, databases, and frontend work are outside M1.
@@ -34,3 +35,9 @@ operating protocol; the M2 report records measurements and acceptance evidence.
 M3 profiles trusted baseline callables with cProfile, retaining complete identities,
 source classifications, bounded caller/callee context and explicit truncation. It
 uses M2's execution lease but never updates its measurements, cache or verdicts.
+
+M4 safely exports the reviewed public source corpus, resolves AST identities, and
+combines BM25, SIE dense retrieval, RRF and SIE reranking. SQLite/NumPy storage,
+a cumulative $5 API ceiling, resumable batches, frozen four-way evaluation and
+bounded runtime-guided context are approved. Evaluation-only resources remain
+operator-controlled. Only the cached SymPy benchmark and public fixtures are in scope.

@@ -323,4 +323,48 @@ profiling. These are diagnostic observations, not correctness or optimization
 proofs, and aggregated call edges are not a chronological trace.
 
 Measured evidence and acceptance status are in the
-[M3 implementation report](docs/milestones/M3.md). M4 awaits review of that report.
+[M3 implementation report](docs/milestones/M3.md). M3 has been reviewed and M4 authorized.
+
+
+## M4 source retrieval
+
+M4 adds operator-controlled AST source indexing, exact source/symbol lookup, BM25,
+SIE dense retrieval, reciprocal rank fusion and SIE reranking. SQLite stores source
+metadata and reusable normalized NumPy vectors. Profile-guided queries expand exact
+hotspot anchors with bounded runtime neighbors and up to eight discovered definitions.
+The serialized context defaults to 48,000 bytes, with explicit omissions and provenance.
+See the [M4 implementation and validation report](docs/milestones/M4.md).
+
+```sh
+# Cached public fixture, deterministic lexical fallback; no paid calls:
+uv run python examples/retrieval_demo.py --evaluate --output artifacts/m4-offline.json
+# Explicitly enabled live SIE; only approved public fixture source and derived queries:
+uv run python examples/retrieval_demo.py --live --evaluate
+# Cached official SymPy corpus; no image download:
+uv run python examples/retrieval_demo.py --sympy --live --batch-size 64 --concurrency 4
+```
+
+Provide `SUPERLINKED_API_KEY` and optionally `SUPERLINKED_API_URL` through the host
+environment or an explicitly selected `--credentials` file (example default:
+`.env.local`). Only the approved `https://api.superlinked.com` endpoint is accepted.
+Credentials never enter containers or index metadata. The embedding/reranking models,
+request bounds and prices are configurable through `InferenceConfig`; corpus, retrieval,
+context and storage bounds are in `RetrievalConfig`. Ordinary tests are offline.
+
+Live work requires public-source approval and adequate credits before dispatch. All
+M4 paid operations must use the same storage directory so smoke tests, indexing,
+queries, reranking and retries share the $5 ledger. Unknown charges retain reservations;
+provider-reported settled charges are recorded separately. `--index INDEX_ID` resumes
+persisted batches, and `--profile RESULT_JSON` builds runtime-guided context from M3.
+Interrupted indexing remains explicitly resumable and never serves incomplete dense
+results. `--token-limit` configures the conservative token allowance (default 50 million);
+it never raises the hard $5 ceiling. The example exits 2 for resumable indexing and 3
+for degraded requested live retrieval. SIE reranker failure is `hybrid_degraded`; dense unavailability is
+`lexical_fallback`. Neither represents successful full SIE retrieval.
+
+Source export retains M1 protections and uses a narrowly scoped 64 MiB report allowance;
+ordinary report limits remain unchanged. Protected tests, reference solutions, history,
+secrets and evaluation labels are excluded from source transmission and future agent
+context. Export, source approvals, inference credentials, billing, report retrieval,
+policy changes and evaluation remain operator capabilities. No investigation agent or
+optimization generator is implemented. Stop after M4 for review before M5.

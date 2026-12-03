@@ -1,0 +1,377 @@
+{
+  "version": 1,
+  "methodology": "Independently authored from original source, docstrings and runtime relationships before comparative retrieval; no reference solutions. Definition-level binary relevance, supplied anchors excluded.",
+  "queries": [
+    {
+      "id": "F1",
+      "corpus": "fixture",
+      "kind": "exact",
+      "query": "src.profile_work.cpu_work",
+      "relevant": [
+        {
+          "path": "src/profile_work.py",
+          "symbol": "cpu_work"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "F2",
+      "corpus": "fixture",
+      "kind": "ambiguous",
+      "query": "same_name",
+      "relevant": [
+        {
+          "path": "src/profile_work.py",
+          "symbol": "same_name"
+        },
+        {
+          "path": "src/profile_other.py",
+          "symbol": "same_name"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "F3",
+      "corpus": "fixture",
+      "kind": "exact",
+      "query": "src.profile_work.recursive",
+      "relevant": [
+        {
+          "path": "src/profile_work.py",
+          "symbol": "recursive"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "F4",
+      "corpus": "fixture",
+      "kind": "discovery",
+      "query": "Return the remainder of a value divided by ninety seven.",
+      "relevant": [
+        {
+          "path": "src/profile_work.py",
+          "symbol": "cheap"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "F5",
+      "corpus": "fixture",
+      "kind": "discovery",
+      "query": "Accumulate a helper result for two hundred thousand integer inputs.",
+      "relevant": [
+        {
+          "path": "src/profile_work.py",
+          "symbol": "cpu_work"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "F6",
+      "corpus": "fixture",
+      "kind": "discovery",
+      "query": "Count down recursively until zero and add one on return.",
+      "relevant": [
+        {
+          "path": "src/profile_work.py",
+          "symbol": "recursive"
+        },
+        {
+          "path": "src/profile_work.py",
+          "symbol": "mutual_a"
+        },
+        {
+          "path": "src/profile_work.py",
+          "symbol": "mutual_b"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "F7",
+      "corpus": "fixture",
+      "kind": "discovery",
+      "query": "Two functions call each other while reducing a depth argument.",
+      "relevant": [
+        {
+          "path": "src/profile_work.py",
+          "symbol": "mutual_a"
+        },
+        {
+          "path": "src/profile_work.py",
+          "symbol": "mutual_b"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "F8",
+      "corpus": "fixture",
+      "kind": "discovery",
+      "query": "Sort a descending sequence of twenty thousand integers.",
+      "relevant": [
+        {
+          "path": "src/profile_work.py",
+          "symbol": "native_work"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "F9",
+      "corpus": "fixture",
+      "kind": "discovery",
+      "query": "Which helper is repeatedly called by the CPU aggregation loop?",
+      "relevant": [
+        {
+          "path": "src/profile_work.py",
+          "symbol": "cheap"
+        }
+      ],
+      "anchors": [
+        {
+          "path": "src/profile_work.py",
+          "symbol": "cpu_work"
+        }
+      ]
+    },
+    {
+      "id": "S1",
+      "corpus": "sympy",
+      "kind": "exact",
+      "query": "sympy.core.basic.Basic.atoms",
+      "relevant": [
+        {
+          "path": "sympy/core/basic.py",
+          "symbol": "Basic.atoms"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "S2",
+      "corpus": "sympy",
+      "kind": "ambiguous",
+      "query": "atoms",
+      "relevant": [
+        {
+          "path": "sympy/core/basic.py",
+          "symbol": "Basic.atoms"
+        },
+        {
+          "path": "sympy/combinatorics/permutations.py",
+          "symbol": "Permutation.atoms"
+        },
+        {
+          "path": "sympy/matrices/common.py",
+          "symbol": "MatrixProperties.atoms"
+        },
+        {
+          "path": "sympy/matrices/matrixbase.py",
+          "symbol": "MatrixBase.atoms"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "S3",
+      "corpus": "sympy",
+      "kind": "exact",
+      "query": "sympy.polys.matrices.sdm.SDM.getitem",
+      "relevant": [
+        {
+          "path": "sympy/polys/matrices/sdm.py",
+          "symbol": "SDM.getitem"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "S4",
+      "corpus": "sympy",
+      "kind": "discovery",
+      "query": "Clear the contents of all registered symbolic expression caches.",
+      "relevant": [
+        {
+          "path": "sympy/core/cache.py",
+          "symbol": "_cache.clear_cache"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "S5",
+      "corpus": "sympy",
+      "kind": "discovery",
+      "query": "Iterate recursively through an expression tree in preorder, visiting a node before its children.",
+      "relevant": [
+        {
+          "path": "sympy/core/traversal.py",
+          "symbol": "preorder_traversal"
+        },
+        {
+          "path": "sympy/core/traversal.py",
+          "symbol": "preorder_traversal._preorder_traversal"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "S6",
+      "corpus": "sympy",
+      "kind": "discovery",
+      "query": "Construct a square matrix whose diagonal entries are one and other entries are zero.",
+      "relevant": [
+        {
+          "path": "sympy/matrices/dense.py",
+          "symbol": "eye"
+        },
+        {
+          "path": "sympy/matrices/matrixbase.py",
+          "symbol": "MatrixBase.eye"
+        },
+        {
+          "path": "sympy/matrices/common.py",
+          "symbol": "MatrixSpecial.eye"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "S7",
+      "corpus": "sympy",
+      "kind": "discovery",
+      "query": "Extract atomic objects from a symbolic expression, optionally filtering them by type.",
+      "relevant": [
+        {
+          "path": "sympy/core/basic.py",
+          "symbol": "Basic.atoms"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "S8",
+      "corpus": "sympy",
+      "kind": "discovery",
+      "query": "Generate a symbol name that does not clash with symbols already present in expressions.",
+      "relevant": [
+        {
+          "path": "sympy/core/symbol.py",
+          "symbol": "uniquely_named_symbol"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "S9",
+      "corpus": "sympy",
+      "kind": "discovery",
+      "query": "Convert a domain-backed polynomial matrix into a mutable dense symbolic Matrix.",
+      "relevant": [
+        {
+          "path": "sympy/polys/matrices/domainmatrix.py",
+          "symbol": "DomainMatrix.to_Matrix"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "S10",
+      "corpus": "sympy",
+      "kind": "discovery",
+      "query": "Which sparse dictionary matrix helper retrieves an entry given its row and column?",
+      "relevant": [
+        {
+          "path": "sympy/polys/matrices/sdm.py",
+          "symbol": "SDM.getitem"
+        }
+      ],
+      "anchors": [
+        {
+          "path": "sympy/matrices/repmatrix.py",
+          "symbol": "_getitem_RepMatrix"
+        }
+      ]
+    },
+    {
+      "id": "S11",
+      "corpus": "sympy",
+      "kind": "discovery",
+      "query": "Solve a linear matrix system using Gauss Jordan elimination, returning free parameters when solutions are not unique.",
+      "relevant": [
+        {
+          "path": "sympy/matrices/solvers.py",
+          "symbol": "_gauss_jordan_solve"
+        },
+        {
+          "path": "sympy/matrices/matrixbase.py",
+          "symbol": "MatrixBase.gauss_jordan_solve"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "S12",
+      "corpus": "sympy",
+      "kind": "discovery",
+      "query": "Convert a symbolic expression to a callable for numerical evaluation with external numeric libraries.",
+      "relevant": [
+        {
+          "path": "sympy/utilities/lambdify.py",
+          "symbol": "lambdify"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "S13",
+      "corpus": "sympy",
+      "kind": "discovery",
+      "query": "Print a symbolic expression as a reconstructible Python representation.",
+      "relevant": [
+        {
+          "path": "sympy/printing/repr.py",
+          "symbol": "srepr"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "S14",
+      "corpus": "sympy",
+      "kind": "discovery",
+      "query": "Convert Python numbers and strings into SymPy expression objects.",
+      "relevant": [
+        {
+          "path": "sympy/core/sympify.py",
+          "symbol": "sympify"
+        }
+      ],
+      "anchors": []
+    },
+    {
+      "id": "S15",
+      "corpus": "sympy",
+      "kind": "discovery",
+      "query": "When matrix indexing obtains a domain integer, which helper converts it to a SymPy Integer?",
+      "relevant": [
+        {
+          "path": "sympy/polys/domains/integerring.py",
+          "symbol": "IntegerRing.to_sympy"
+        }
+      ],
+      "anchors": [
+        {
+          "path": "sympy/matrices/repmatrix.py",
+          "symbol": "_getitem_RepMatrix"
+        }
+      ]
+    }
+  ]
+}
