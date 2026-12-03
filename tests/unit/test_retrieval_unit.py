@@ -10,7 +10,7 @@ from sie_sdk import SIEAsyncClient
 
 from perfpilot.execution import container_helper
 from perfpilot.retrieval.chunking import chunk_snapshot, lookup
-from perfpilot.retrieval.engine import build_index
+from perfpilot.retrieval.engine import build_index, profile_plan
 from perfpilot.retrieval.search import BM25, fuse, tokens
 from perfpilot.retrieval.sie import BudgetedClient, RequestScope, _scope, validate_scores
 from perfpilot.retrieval.snapshot import digest, policy_for, snapshot_identity, validate_files
@@ -102,6 +102,43 @@ class FakeProvider:
         if self.score_fail:
             raise TimeoutError("fake score timeout")
         return {key: float(n) for n, (key, _) in enumerate(items)}
+
+
+def test_runtime_metrics_survive_shared_definition(tmp_path, monkeypatch):
+    import perfpilot.retrieval.engine as engine
+
+    chunks, _ = chunk_snapshot(snapshot_for(tmp_path), RetrievalConfig())
+    enclosing = next(c for c in chunks if c.qualified_name == "outer")
+    monkeypatch.setattr(engine, "validate_profile", lambda *_: None)
+
+    def function(identifier, name, line, seconds):
+        identity = SimpleNamespace(
+            id=identifier, name=name, line=line, repository_path="src/code.py"
+        )
+        return SimpleNamespace(
+            identity=identity,
+            total_calls=10,
+            self_seconds=seconds,
+            cumulative_seconds=seconds * 2,
+        )
+
+    report = SimpleNamespace(
+        functions=[function("outer", "outer", 10, 1.5), function("nested", "nested", 11, 0.4)],
+        rankings={"self": ["outer", "nested"]},
+        edges=[],
+    )
+    profile = SimpleNamespace(report=report)
+    index = SimpleNamespace(
+        config=RetrievalConfig(),
+        snapshot=snapshot_for(tmp_path),
+        lookup=lambda **kwargs: [enclosing],
+    )
+    plan = profile_plan(index, spec_for(tmp_path), profile)
+    assert len(plan["anchors"]) == 1
+    assert {x["function_id"]: x["self_seconds"] for x in plan["anchors"][0]["runtime"]} == {
+        "outer": 1.5,
+        "nested": 0.4,
+    }
 
 
 def test_chunk_id_spans_names_and_lookup(tmp_path):
@@ -263,6 +300,22 @@ async def test_resume_cache_and_search_degraded_modes(tmp_path):
     with pytest.raises(ValueError):
         await index.embed(p)
     index.store.close()
+
+
+async def test_source_index_refreshes_compatible_workload_provenance(tmp_path):
+    cfg = RetrievalConfig(storage_dir=tmp_path / "store")
+    first = spec_for(tmp_path)
+    snapshot = snapshot_for(tmp_path)
+    index = await build_index(first, cfg, snapshot=snapshot)
+    index.store.close()
+    changed = spec_for(tmp_path)
+    changed.workload_source = "def workload(): return 2\n"
+    updated = snapshot.model_copy(deep=True)
+    updated.workload_sha256 = hashlib.sha256(changed.workload_source.encode()).hexdigest()
+    again = await build_index(changed, cfg, snapshot=updated)
+    assert again.id == index.id
+    assert again.snapshot.workload_sha256 == updated.workload_sha256
+    again.store.close()
 
 
 async def test_sdk_transport_budget_contract(tmp_path, monkeypatch):

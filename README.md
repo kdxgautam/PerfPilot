@@ -366,5 +366,33 @@ Source export retains M1 protections and uses a narrowly scoped 64 MiB report al
 ordinary report limits remain unchanged. Protected tests, reference solutions, history,
 secrets and evaluation labels are excluded from source transmission and future agent
 context. Export, source approvals, inference credentials, billing, report retrieval,
-policy changes and evaluation remain operator capabilities. No investigation agent or
-optimization generator is implemented. Stop after M4 for review before M5.
+policy changes and evaluation remain operator capabilities. M4 itself contains no
+investigation agent or optimization generator.
+
+## M5–M7 offline optimization workflow
+
+The operator workflow in `perfpilot.agents.run_optimization` uses the existing
+baseline, profiler, retrieval index and M2 verifier. Its two model roles investigate
+runtime evidence and propose a patch. Only M2 can accept a candidate; the first
+accepted patch is verified again against a refreshed baseline. The returned diff is
+for human review and is never applied to the host repository.
+
+```sh
+docker build --pull=false -f tests/fixtures/optimization/Dockerfile -t perfpilot-fixture:m5 tests/fixtures
+uv run python examples/optimization_demo.py
+```
+
+This example is a scripted fake-provider check of a genuine algorithmic fixture.
+It is not live autonomous evidence. The exact authorization manifest is in
+`docs/milestones/M5-M7.md`; `--live` prints a summary and does not dispatch
+inference without `--authorize-live`. The default live path uses Vertex AI
+Gemini 4 Neon in the global location; `--provider openai` explicitly selects
+GPT-6.2 Sol through the Responses API using `OPENAI_API_KEY`. Both use the same
+LLM financial ledger and shared SIE store. SymPy uses
+its complete persisted index and does not re-embed. The run's configured SIE token
+allowance is 75 million cumulatively; the $5 ceiling and unknown reservations stay
+in the existing store. LLM limits are $10 per run and $20 cumulatively. The
+stabilized fixture uses `unique_members(range(50000))` in a separately fingerprinted
+benchmark. OpenAI tool limits default to 24 investigation and 12 optimization calls;
+the 20-model-request and three-candidate limits remain. A new provider-specific
+manifest must be authorized before another live run.

@@ -1,0 +1,84 @@
+"""Compact model output and operator workflow contracts."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import Field
+
+from perfpilot.schemas.execution import Model
+
+
+class Hypothesis(Model):
+    id: str = Field(min_length=1, max_length=64)
+    observation: str = Field(min_length=1, max_length=2000)
+    mechanism: str = Field(min_length=1, max_length=2000)
+    risk: str = Field(max_length=2000)
+    function_ids: list[str] = Field(min_length=1, max_length=8)
+    chunk_ids: list[str] = Field(min_length=1, max_length=8)
+
+
+class InvestigationResult(Model):
+    bottleneck: str = Field(min_length=1, max_length=2000)
+    observations: list[str] = Field(max_length=8)
+    hypotheses: list[Hypothesis] = Field(max_length=3)
+    uncertainty: str = Field(max_length=2000)
+    termination_reason: str = Field(max_length=200)
+
+
+class CandidateProposal(Model):
+    hypothesis_id: str
+    rationale: str = Field(min_length=1, max_length=2000)
+    patch: str = Field(min_length=1, max_length=256 * 1024)
+    preservation: str = Field(min_length=1, max_length=2000)
+    risks: str = Field(max_length=2000)
+
+
+class WorkflowConfig(Model):
+    model: str = "gemini-4-neon"
+    thinking: Literal["medium"] = "medium"
+    candidates: int = Field(default=3, ge=1, le=3)
+    model_requests: int = Field(default=20, ge=2, le=20)
+    investigation_tools: int = Field(default=24, ge=0, le=24)
+    optimization_tools: int = Field(default=12, ge=0, le=12)
+    sie_searches: int = Field(default=12, ge=0, le=12)
+    sie_token_allowance: int = Field(default=75_000_000, ge=50_516_436)
+    deadline_seconds: float = Field(default=1200, gt=0)
+    final_reserve_seconds: float = Field(default=300, gt=0)
+    llm_run_usd: float = Field(default=10, gt=0, le=10)
+    llm_cumulative_usd: float = Field(default=20, gt=0, le=20)
+    max_files: int = Field(default=5, ge=1, le=5)
+    max_changed_lines: int = Field(default=300, ge=1, le=300)
+
+
+class Attempt(Model):
+    patch_digest: str
+    hypothesis_id: str
+    verdict: str
+    reason: str
+    speedup: float | None = None
+    patch_artifact: str | None = None
+    verification_artifact: str | None = None
+
+
+class WorkflowResult(Model):
+    run_id: str
+    status: str
+    provider: str | None = None
+    model: str | None = None
+    error_type: str | None = None
+    error_message: str | None = None
+    final_verdict: str | None = None
+    final_speedup: float | None = None
+    final_verification_artifact: str | None = None
+    baseline_id: str | None = None
+    profile_id: str | None = None
+    index_id: str | None = None
+    investigation: InvestigationResult | None = None
+    attempts: list[Attempt] = Field(default_factory=list)
+    selected_patch: str | None = None
+    total_seconds: float = 0
+    report_artifact: str | None = None
+    llm_usage: list[dict[str, int]] = Field(default_factory=list)
+    llm_budget: dict[str, float | int] = Field(default_factory=dict)
+    sie_budget: dict[str, float | int] = Field(default_factory=dict)

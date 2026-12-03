@@ -71,3 +71,9 @@ State what changed, where it changed, which checks passed, and any meaningful re
   reservations and resume completed batches. Never publish incomplete dense indexes.
 - Retrieval CPU/container work uses the measurement lease; release it during API waits.
   Frozen evaluation labels are operator-only and must not enter investigation contexts.
+- M5–M7 uses one bounded LangGraph workflow and two logical model roles. Keep all
+  candidate verdicts in M2 and require fresh verification before reporting success.
+  Live model/SIE source transmission needs a concrete provider-specific operator
+  authorization manifest. Gemini remains the default; OpenAI is an explicit option.
+  Keep all LLM reservations in the same cumulative ledger. Never apply a candidate
+  patch to the host repository without separate approval.

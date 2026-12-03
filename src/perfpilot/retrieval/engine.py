@@ -361,6 +361,7 @@ def profile_plan(
     queries = []
     relationships: list[dict[str, Any]] = []
     seen = set()
+    by_definition: dict[str, dict[str, Any]] = {}
     for seed in seeds[: index.config.hotspot_seeds]:
         incoming = sorted(
             [e for e in profile.report.edges if e.callee_id == seed],
@@ -398,15 +399,26 @@ def profile_plan(
             )
             for c in found:
                 resolved.append(c)
+                evidence = {
+                    "function_id": identifier,
+                    "name": identity.name,
+                    "line": identity.line,
+                    "total_calls": functions[identifier].total_calls,
+                    "self_seconds": functions[identifier].self_seconds,
+                    "cumulative_seconds": functions[identifier].cumulative_seconds,
+                }
                 if c.definition_id not in seen:
                     seen.add(c.definition_id)
-                    anchors.append(
-                        {
-                            "chunk": c,
-                            "reason": "hotspot" if identifier == seed else "runtime_neighbor",
-                            "profile": functions[identifier].model_dump(mode="json"),
-                        }
-                    )
+                    anchor: dict[str, Any] = {
+                        "chunk": c,
+                        "reason": "hotspot" if identifier == seed else "runtime_neighbor",
+                        "runtime": [],
+                    }
+                    anchors.append(anchor)
+                    by_definition[c.definition_id] = anchor
+                anchor = by_definition[c.definition_id]
+                if identifier not in {item["function_id"] for item in anchor["runtime"]}:
+                    anchor["runtime"].append(evidence)
         relationships.extend(e.model_dump() for e in [*incoming, *outgoing])
         if resolved:
             c = resolved[0]
@@ -515,7 +527,7 @@ async def build_context(
             context.omissions.append("Additional anchors omitted for context budget")
             context.complete = False
             break
-        add(a["chunk"], context.anchors, {"type": a["reason"], "profile": a["profile"]})
+        add(a["chunk"], context.anchors, {"type": a["reason"], "runtime": a["runtime"]})
     seen = set(plan["exclude"])
     for rank in range(index.config.discovery_results):
         for result in results:

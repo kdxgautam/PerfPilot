@@ -99,7 +99,9 @@ class Store:
         rows = [(manifest.id, c.id, c.model_dump_json()) for c in chunks]
         self.check_space(2 * (len(raw.encode()) + sum(len(r[2].encode()) for r in rows)) + 65536)
         with self.db:
-            self.db.execute("INSERT OR IGNORE INTO snapshots VALUES(?,?)", (snapshot.id, raw))
+            # The source identity can stay fixed when only the trusted workload changes.
+            # Refresh its compatible workload provenance without rebuilding vectors.
+            self.db.execute("INSERT OR REPLACE INTO snapshots VALUES(?,?)", (snapshot.id, raw))
             self.db.executemany("INSERT OR REPLACE INTO chunks VALUES(?,?,?)", rows)
             self.db.execute(
                 "INSERT OR IGNORE INTO indexes VALUES(?,?)",

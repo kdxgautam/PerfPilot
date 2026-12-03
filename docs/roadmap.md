@@ -8,8 +8,8 @@ Updated December 3, 2026. Hackathon deadline: December 7, 2026.
 | M1 | Deterministic asynchronous repository execution | Unit tests, Docker fixture tests, and real SymPy smoke test must pass; then user review |
 | M2 | Benchmarking and correctness engine | Reviewed and approved; 169 product tests passed |
 | M3 | Baseline performance profiling | Reviewed and approved; 229 tests passed, real SymPy profile validated |
-| M4 | SIE-powered source retrieval | Implemented; 284 tests passed, full SymPy index and live retrieval validated; awaiting report review |
-| M5 and later | Investigation agents and optimization | Not authorized before M4 implementation-report review |
+| M4 | SIE-powered source retrieval | Reviewed and approved; 284 tests passed, full SymPy index and live retrieval validated |
+| M5–M7 | Autonomous optimization workflow | Software provisionally approved; fresh SymPy optimization accepted, fixture validation remains inconclusive |
 
 PerfPilot's principle is: **LLMs propose changes; deterministic execution and
 verification determine whether those changes are acceptable.**

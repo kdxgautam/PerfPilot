@@ -157,6 +157,18 @@ def test_threshold_and_median():
     assert result.median == 1 and result.mean == 1.002 and result.stdev > 0
 
 
+def test_observed_fixture_outliers_keep_baseline_invalid():
+    config = PerformanceConfig()
+    samples = [8.19, 10.30, 8.11, 8.25, 8.25, 8.18, 8.06, 10.72, 8.31, 8.18]
+    baseline = summarize(samples, config)
+    assert baseline.valid
+    assert not baseline.reliable
+    assert baseline.cv > 0.05
+    assert "Coefficient of variation exceeds configured maximum" in baseline.reasons
+    result = compare_performance(baseline, summarize([5.5] * 5, config), VerificationPolicy())
+    assert result.verdict == Verdict.INCONCLUSIVE
+
+
 @pytest.mark.parametrize(
     "mutate",
     [
