@@ -401,4 +401,29 @@ manifest must be authorized before another live run.
 
 Run `uv run python examples/evaluation_demo.py` to validate the retained 26063, 26710 and dependency-corrected 24884 evidence and generate `artifacts/m8-m9/evaluation.json`, `evaluation.md` and `safety.json`. The ten safety cases are simulated adversarial probes. The two independently verified results, inconclusive 24884 candidate, corrected environment and live accounting are documented in `docs/milestones/M8-M9.md`.
 
-M9 closure derives termination reasons from host workflow state. Model termination prose is retained only as non-authoritative trace evidence. Historical records are preserved; the unified report labels initial measurements separately from independent confirmation and retains the dependency-corrected environment label for 24884. M10 is deferred; M11 requires a separate scope.
+M9 closure derives termination reasons from host workflow state. Model termination prose is retained only as non-authoritative trace evidence. Historical records are preserved; the unified report labels initial measurements separately from independent confirmation and retains the dependency-corrected environment label for 24884. M10 is deferred.
+
+## M11 investigation workspace
+
+The local dashboard explores the three retained SymPy runs without running a model or Docker benchmark. It needs the Git-ignored `artifacts/` evidence from M4–M9, including `artifacts/m8-m9/evaluation.json`, the three workflow results, profiles, M4 retrieval evaluation, safety record and read-only ledgers.
+
+```sh
+uv sync
+uv run python examples/dashboard_demo.py export
+uv run python examples/dashboard_demo.py serve
+# In another terminal:
+cd frontend && pnpm install --frozen-lockfile && pnpm dev
+```
+
+Open `http://127.0.0.1:5173` in a current Chromium or Firefox browser. The API binds to `127.0.0.1:8000`; Vite proxies `/api` locally. The export writes a sanitized, hashed bundle to `artifacts/m11-demo` and refuses to replace an existing bundle. Remove only that generated bundle before intentionally regenerating it. The API reads the bundle and never accepts filesystem paths from clients. The bundle is a snapshot: usage values reflect export time.
+
+Overview, investigation timeline and playback, runtime profile, matched SIE searches, hypotheses and approved source excerpts, generated diffs, verification, retrieval ablation, safety and usage are available. Playback is visibly historical. The 24884 result remains an initial, inconclusive measurement under a dependency-corrected NumPy 1.26.4 environment. Live workflow launch, arbitrary repository onboarding and patch application are deferred.
+
+```sh
+uv run pytest tests/unit -q
+uv run pytest tests/integration -q
+uv run ruff check .
+uv run mypy src
+uv build
+cd frontend && pnpm test && pnpm typecheck && pnpm lint && pnpm build
+```

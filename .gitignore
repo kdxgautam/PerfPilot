@@ -6,5 +6,9 @@ __pycache__/
 .ruff_cache/
 artifacts/
 dist/
+frontend/node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+.playwright-cli/
 .env
 .env.local
