@@ -54,6 +54,7 @@ class PerformanceConfig(Model):
     max_cv: float = Field(default=0.05, ge=0, allow_inf_nan=False)
     method: Literal["callable", "process"] = "callable"
     iterations: int = Field(default=1, ge=1, le=10**8)
+    setup_each_iteration: bool = False
     gc_enabled: bool = False
 
     @model_validator(mode="after")
@@ -75,6 +76,7 @@ class BenchmarkSpec(Model):
     environment: EnvironmentConfig
     workload_source: str = Field(min_length=1, max_length=1024**2)
     workload_callable: str = "workload"
+    workload_setup_callable: str | None = None
     workload_command: list[str] = Field(default_factory=list)
     test_commands: list[list[str]] = Field(min_length=1)
     historical_pass_to_pass: list[str] = Field(default_factory=list)
@@ -109,6 +111,13 @@ class BenchmarkSpec(Model):
     def valid_workload(self) -> BenchmarkSpec:
         if not self.workload_callable.isidentifier():
             raise ValueError("Workload callable must be a function name")
+        if (
+            self.workload_setup_callable is not None
+            and not self.workload_setup_callable.isidentifier()
+        ):
+            raise ValueError("Workload setup callable must be a function name")
+        if self.performance.setup_each_iteration and self.workload_setup_callable is None:
+            raise ValueError("Per-iteration setup requires a setup callable")
         if self.performance.method == "process":
             command = self.workload_command
             if (

@@ -150,10 +150,38 @@ def main() -> None:
                 module = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(module)
                 function = getattr(module, settings["callable"])
-                timer = timeit.Timer(
-                    function, setup=gc.enable if performance["gc_enabled"] else gc.disable
-                )
-                elapsed = timer.timeit(number=performance["iterations"]) / performance["iterations"]
+                setup_name = settings.get("setup_callable")
+                gc.enable() if performance["gc_enabled"] else gc.disable()
+                if setup_name:
+                    setup = getattr(module, setup_name)
+                    setup_seconds = 0.0
+                    aggregate = 0.0
+                    completed = 0
+                    for index in range(performance["iterations"]):
+                        if index == 0 or performance.get("setup_each_iteration", False):
+                            started = time.perf_counter()
+                            setup()
+                            setup_seconds += time.perf_counter() - started
+                        started = time.perf_counter()
+                        function()
+                        aggregate += time.perf_counter() - started
+                        completed += 1
+                    elapsed = aggregate / completed
+                    evidence.update(
+                        setup_callable=setup_name,
+                        setup_each_iteration=performance.get("setup_each_iteration", False),
+                        setup_seconds=setup_seconds,
+                        aggregate_seconds=aggregate,
+                        completed_invocations=completed,
+                    )
+                else:
+                    aggregate = timeit.Timer(function).timeit(number=performance["iterations"])
+                    elapsed = aggregate / performance["iterations"]
+                    evidence.update(
+                        setup_seconds=0.0,
+                        aggregate_seconds=aggregate,
+                        completed_invocations=performance["iterations"],
+                    )
             else:
                 start = time.perf_counter()
                 subprocess.run(settings["command"], check=True)

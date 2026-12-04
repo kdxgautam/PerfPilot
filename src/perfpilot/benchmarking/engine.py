@@ -94,6 +94,18 @@ def timing_error(run: RunEvidence, spec: BenchmarkSpec, conditions: Any) -> str 
         or report.get("conditions") != conditions
         or report.get("method") != config.method
         or report.get("iterations") != config.iterations
+        or (
+            spec.workload_setup_callable is not None
+            and (
+                report.get("setup_callable") != spec.workload_setup_callable
+                or report.get("setup_each_iteration") != config.setup_each_iteration
+                or report.get("completed_invocations") != config.iterations
+                or not isinstance(report.get("setup_seconds"), (int, float))
+                or report["setup_seconds"] < 0
+                or not isinstance(report.get("aggregate_seconds"), (int, float))
+                or abs(report["aggregate_seconds"] / config.iterations - seconds) > 1e-8
+            )
+        )
         or report.get("gc_enabled") != (config.gc_enabled if config.method == "callable" else None)
         or isinstance(seconds, bool)
         or not isinstance(seconds, (int, float))
@@ -118,6 +130,7 @@ class VerificationEngine:
             "tests": spec.test_commands,
             "performance": spec.performance.model_dump(),
             "callable": spec.workload_callable,
+            "setup_callable": spec.workload_setup_callable,
             "command": spec.workload_command,
         }
         bundle = {

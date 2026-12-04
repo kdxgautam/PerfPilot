@@ -122,6 +122,7 @@ def main() -> None:
         },
         "import_seconds": 0.0,
         "profile_elapsed_seconds": 0.0,
+        "setup_seconds": 0.0,
         "analysis_seconds": 0.0,
         "report_bytes": 0,
         "error": None,
@@ -152,11 +153,19 @@ def main() -> None:
         try:
             profile.enable()
             for _ in range(config["invocations"]):
+                profile.disable()
+                if settings.get("setup_callable"):
+                    setup_start = time.perf_counter()
+                    getattr(module, settings["setup_callable"])()
+                    report["setup_seconds"] += time.perf_counter() - setup_start
+                profile.enable()
                 function()
                 report["completed_invocations"] += 1
         finally:
             profile.disable()
-            report["profile_elapsed_seconds"] = time.perf_counter() - start
+            report["profile_elapsed_seconds"] = (
+                time.perf_counter() - start - report["setup_seconds"]
+            )
         report["workload_completed"] = True
     except BaseException:
         report["error"] = traceback.format_exc()[-4096:]

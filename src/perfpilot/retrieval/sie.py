@@ -203,6 +203,7 @@ class SIEProvider:
         self.config = config or InferenceConfig(
             embedding_model=embedding_model, reranking_model=reranking_model
         )
+        self.max_attempts = self.config.attempts
         self.store = store
         self.client = BudgetedClient(
             store, base_url, key, concurrency=concurrency, config=self.config

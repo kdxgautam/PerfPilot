@@ -41,3 +41,7 @@ combines BM25, SIE dense retrieval, RRF and SIE reranking. SQLite/NumPy storage,
 a cumulative $5 API ceiling, resumable batches, frozen four-way evaluation and
 bounded runtime-guided context are approved. Evaluation-only resources remain
 operator-controlled. Only the cached SymPy benchmark and public fixtures are in scope.
+
+M8–M9 implementation and the authorized live evaluation are complete. The 26063 and 26710 runs are independently verified. Task 24884 reached autonomous candidate verification under a NumPy 1.26.4 dependency-corrected image, but its measured speedup was inconclusive and its duplicate revision was denied; no final optimization was verified. Its original official-image baseline failure remains preserved. The real-task outcome is two independently verified optimizations out of three intended cases. The controlled fixture remains inconclusive. M10–M11 have not started; details are in `docs/milestones/M8-M9.md`.
+
+M9 closure fixes termination provenance and validates preserved evidence without further live runs. M10 remains deferred; M11 will follow separately after review.

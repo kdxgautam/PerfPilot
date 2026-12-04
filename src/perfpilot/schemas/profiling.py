@@ -130,6 +130,7 @@ class ProfileReport(Model):
     profiler: dict[str, Any]
     import_seconds: Seconds
     profile_elapsed_seconds: Seconds
+    setup_seconds: Seconds = 0
     analysis_seconds: Seconds
     report_bytes: Count
     error: str | None

@@ -102,7 +102,8 @@ def fixture(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_accepted_patch_requires_fresh_verification(tmp_path, monkeypatch):
+@pytest.mark.parametrize("claim", ["ready", "Returned at the user requested stop"])
+async def test_accepted_patch_requires_fresh_verification(tmp_path, monkeypatch, claim):
     spec, index, profile, chunk = fixture(tmp_path)
     monkeypatch.setattr(workflow, "validate_snapshot", lambda *_: None)
     monkeypatch.setattr(workflow, "validate_profile", lambda *_: None)
@@ -129,7 +130,7 @@ async def test_accepted_patch_requires_fresh_verification(tmp_path, monkeypatch)
             )
         ],
         uncertainty="",
-        termination_reason="ready",
+        termination_reason=claim,
     )
     proposal = CandidateProposal(
         hypothesis_id="h1", rationale="Less work", patch=PATCH, preservation="same sum", risks=""
@@ -146,6 +147,8 @@ async def test_accepted_patch_requires_fresh_verification(tmp_path, monkeypatch)
         config=WorkflowConfig(deadline_seconds=1200),
     )
     assert result.status == "accepted"
+    assert result.investigation.termination_reason == "evidence_ready"
+    assert finding.termination_reason == claim
     assert result.selected_patch == PATCH
     assert verifier.calls == [(PATCH, False), (PATCH, True)]
     assert Path(result.report_artifact).exists()
@@ -155,6 +158,7 @@ async def test_accepted_patch_requires_fresh_verification(tmp_path, monkeypatch)
     assert provider.call_limits[0][1] <= WorkflowConfig().model_requests - 8
     events = Path(result.report_artifact).with_name("events.jsonl").read_text()
     assert events.count('"event": "tool_denied"') == 2
+    assert claim in events and '"authoritative": false' in events
 
     failed = FakeVerifier(final=Verdict.BASELINE_INVALID)
     result = await run_optimization(

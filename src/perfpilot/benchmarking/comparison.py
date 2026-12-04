@@ -144,12 +144,25 @@ def correctness(runs: list[RunEvidence], historical: list[str]) -> CorrectnessRe
         counts[Outcome.XPASS],
     )
     actual = {t.node_id: t.outcome.value for t in result.tests}
+    expanded: dict[str, list[str]] = {}
+    for identity in historical:
+        if "::" in identity:
+            expanded[identity] = [identity] if identity in seen else []
+        else:
+            expanded[identity] = sorted(
+                node for node in seen if node.split("::")[-1] == identity
+            )
+    required = {node for nodes in expanded.values() for node in nodes}
     result.reconciliation = {
         "historical_count": len(historical),
         "collected_count": len(result.collected),
-        "missing_historical": sorted(set(historical) - seen),
-        "additional_collected": sorted(seen - set(historical)) if historical else [],
-        "historical_outcomes": {node: actual.get(node, "missing") for node in historical},
+        "missing_historical": sorted(identity for identity, nodes in expanded.items() if not nodes),
+        "additional_collected": sorted(seen - required) if historical else [],
+        "historical_expansion": expanded,
+        "ambiguous_historical": sorted(
+            identity for identity, nodes in expanded.items() if len(nodes) > 1
+        ),
+        "historical_outcomes": {node: actual.get(node, "missing") for node in required},
     }
     if result.reconciliation["missing_historical"]:
         result.reasons.append("Historical PASS_TO_PASS identities missing")

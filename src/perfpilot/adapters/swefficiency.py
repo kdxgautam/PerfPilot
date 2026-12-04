@@ -7,23 +7,40 @@ import hashlib
 import json
 from pathlib import Path
 
-from perfpilot.schemas.benchmarking import BenchmarkSpec
+from perfpilot.schemas.benchmarking import BenchmarkSpec, PerformanceConfig
 from perfpilot.schemas.execution import EnvironmentConfig, PullPolicy
 
 
 def sympy_26063(*, artifact_dir: Path = Path("artifacts/sympy-m2")) -> BenchmarkSpec:
-    data = json.loads(Path(__file__).with_name("data").joinpath("sympy_26063.json").read_text())
+    return sympy_task("sympy__sympy-26063", artifact_dir=artifact_dir)
+
+
+def sympy_task(task: str, *, artifact_dir: Path) -> BenchmarkSpec:
+    allowed = {"sympy__sympy-26063", "sympy__sympy-26710", "sympy__sympy-24884"}
+    if task not in allowed:
+        raise ValueError("Unapproved benchmark task")
+    data = json.loads(
+        Path(__file__)
+        .with_name("data")
+        .joinpath(task.replace("sympy__", "").replace("-", "_") + ".json")
+        .read_text()
+    )
+    if data["instance_id"] != task or data["repo"] != "sympy/sympy":
+        raise ValueError("Invalid projected task identity")
     workload = data["workload"]
     # The sanitized dataset contains a top-level timeit harness. Only load its callable definition.
     source, separator, _ = workload.partition("\nruntimes = timeit.repeat(")
     if not separator:
         raise ValueError("Unexpected trusted workload format")
+    setup_name = "setup" if task != "sympy__sympy-26063" else None
+    if setup_name and "def setup():" not in source:
+        raise ValueError("Missing trusted setup callable")
     return BenchmarkSpec(
         benchmark_id=data["instance_id"],
         repository=data["repo"],
         revision=data["base_commit"],
         environment=EnvironmentConfig(
-            image="ghcr.io/swefficiency/swefficiency-images:sympy__sympy-26063",
+            image=f"ghcr.io/swefficiency/swefficiency-images:{task}",
             repository_dir="/testbed",
             python_executable="/opt/miniconda3/envs/testbed/bin/python",
             writable_paths=["sympy"],
@@ -31,6 +48,11 @@ def sympy_26063(*, artifact_dir: Path = Path("artifacts/sympy-m2")) -> Benchmark
             artifact_dir=artifact_dir,
         ),
         workload_source=source + "\n",
+        workload_setup_callable=setup_name,
+        performance=PerformanceConfig(
+            iterations=1000 if task == "sympy__sympy-26710" else 1,
+            setup_each_iteration=task == "sympy__sympy-26710",
+        ),
         test_commands=[sorted(data["covering_tests"])],
         historical_pass_to_pass=data["PASS_TO_PASS"],
         cache_dir=artifact_dir / "baselines",

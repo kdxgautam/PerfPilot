@@ -374,6 +374,19 @@ async def run_optimization(
             invalid_references.extend(
                 i for i in hypothesis.chunk_ids if i not in index.by_id or i not in exposed_chunks
             )
+        # Provider prose is evidence, never authority for workflow termination.
+        await trace(
+            "model_termination_claim",
+            claim=investigation.termination_reason,
+            authoritative=False,
+        )
+        investigation = investigation.model_copy(update={
+            "termination_reason": (
+                "insufficient_evidence"
+                if invalid_references or not investigation.hypotheses
+                else "evidence_ready"
+            )
+        })
         result.investigation = investigation
         if invalid_references:
             await trace("investigation_denied", unsupported_ids=invalid_references[:16])

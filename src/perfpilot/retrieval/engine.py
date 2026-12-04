@@ -63,6 +63,29 @@ class RetrievalIndex:
     def lookup(self, **kwargs: Any) -> list[CodeChunk]:
         return lookup(self.chunks, **kwargs)
 
+    def embedding_preflight(self, provider: Provider) -> dict[str, int]:
+        """Count exact-contract cache reuse before approving any source transmission."""
+        if not provider.model_key:
+            raise ValueError("Model preflight required")
+        hits = 0
+        misses = 0
+        conservative_tokens = 0
+        for chunk in self.chunks:
+            representation = chunk.representation()
+            key = provider.cache_key(representation)
+            if self.store.has_cached(key, provider.model_key, provider.dimension):
+                hits += 1
+            else:
+                misses += 1
+                conservative_tokens += len(representation.encode()) + 256
+        return {
+            "chunks": len(self.chunks),
+            "cache_hits": hits,
+            "cache_misses": misses,
+            "conservative_input_tokens": conservative_tokens,
+            "minimum_requests": math.ceil(misses / self.config.batch_size),
+        }
+
     async def embed(
         self, provider: Provider, selected: list[CodeChunk] | None = None
     ) -> IndexManifest:
@@ -86,21 +109,21 @@ class RetrievalIndex:
         async def prepare() -> None:
             nonlocal cache_hits
             linked = self.store.linked(self.id)
+            cached_links: list[tuple[str, str]] = []
             async with MeasurementLease():
                 for chunk in selected if selected is not None else self.chunks:
                     key = provider.cache_key(chunk.representation())
-                    vector = self.store.cached(key, provider.model_key, provider.dimension)
-                    if vector is None:
+                    if not self.store.has_cached(key, provider.model_key, provider.dimension):
                         missing.append(chunk)
                     else:
                         if chunk.id not in linked:
-                            self.store.save_vectors(
-                                self.id,
-                                [(chunk.id, key, vector)],
-                                provider.model_key,
-                                provider.dimension,
-                            )
+                            cached_links.append((chunk.id, key))
+                            if len(cached_links) >= 512:
+                                self.store.link_cached(self.id, cached_links)
+                                cached_links.clear()
                         cache_hits += 1
+                if cached_links:
+                    self.store.link_cached(self.id, cached_links)
             for a in range(0, len(missing), self.config.batch_size):
                 queue.put_nowait(missing[a : a + self.config.batch_size])
 

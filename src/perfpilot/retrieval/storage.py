@@ -146,6 +146,17 @@ class Store:
         vector = np.frombuffer(row[2], dtype="<f4")
         return normalize(vector, dimension)
 
+    def has_cached(self, key: str, model: str, dimension: int) -> bool:
+        return self.cached(key, model, dimension) is not None
+
+    def link_cached(self, index: str, entries: list[tuple[str, str]]) -> None:
+        self.check_space(len(entries) * 256 + 65536)
+        with self.db:
+            self.db.executemany(
+                "INSERT OR REPLACE INTO links VALUES(?,?,?)",
+                [(index, chunk, key) for chunk, key in entries],
+            )
+
     def save_vectors(
         self,
         index: str,

@@ -396,3 +396,9 @@ stabilized fixture uses `unique_members(range(50000))` in a separately fingerpri
 benchmark. OpenAI tool limits default to 24 investigation and 12 optimization calls;
 the 20-model-request and three-candidate limits remain. A new provider-specific
 manifest must be authorized before another live run.
+
+## M8–M9 evaluation evidence
+
+Run `uv run python examples/evaluation_demo.py` to validate the retained 26063, 26710 and dependency-corrected 24884 evidence and generate `artifacts/m8-m9/evaluation.json`, `evaluation.md` and `safety.json`. The ten safety cases are simulated adversarial probes. The two independently verified results, inconclusive 24884 candidate, corrected environment and live accounting are documented in `docs/milestones/M8-M9.md`.
+
+M9 closure derives termination reasons from host workflow state. Model termination prose is retained only as non-authoritative trace evidence. Historical records are preserved; the unified report labels initial measurements separately from independent confirmation and retains the dependency-corrected environment label for 24884. M10 is deferred; M11 requires a separate scope.

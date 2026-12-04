@@ -77,3 +77,4 @@ State what changed, where it changed, which checks passed, and any meaningful re
   authorization manifest. Gemini remains the default; OpenAI is an explicit option.
   Keep all LLM reservations in the same cumulative ledger. Never apply a candidate
   patch to the host repository without separate approval.
+- M8–M9 operator evaluation lives in `evaluation`; keep its real-task outcome denominator explicit. Trusted workload setup is outside timed M2 callable execution and outside M3 profiling. Baseline preflight precedes candidate generation. Preserve the successful 26063 evidence and all existing reservations. New image preparation and source transmission require concrete manifests; do not expose retained solutions to new agent contexts.

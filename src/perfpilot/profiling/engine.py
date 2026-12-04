@@ -42,6 +42,7 @@ def environment(spec: BenchmarkSpec, config: ProfileConfig) -> DockerExecutionEn
         "profile": config.model_dump(),
         "gc_enabled": spec.performance.gc_enabled,
         "callable": spec.workload_callable,
+        "setup_callable": spec.workload_setup_callable,
         "policy": policy,
     }
     # Reuse only M1's read-only path/policy functions, not its privileged maintenance dispatcher.

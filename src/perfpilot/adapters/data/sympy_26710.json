@@ -1,0 +1,24 @@
+{
+  "instance_id": "sympy__sympy-26710",
+  "repo": "sympy/sympy",
+  "version": "1.14",
+  "base_commit": "ce4fbc144c757f16bd3e80082ead6375a302de34",
+  "workload": "import timeit\nimport statistics\nimport sympy\nfrom sympy.ntheory.generate import _primepi\n\nfrom sympy.core.cache import clear_cache\n\ndef setup():\n    global n\n    n = 10**6\n    clear_cache()\n\ndef workload():\n    global n\n    _ = _primepi(n)    \n\nruntimes = timeit.repeat(workload, number=1, repeat=1000, setup=setup)\n\nprint(\"Mean:\", statistics.mean(runtimes))\nprint(\"Std Dev:\", statistics.stdev(runtimes))",
+  "covering_tests": [
+    "sympy/ntheory/tests/test_generate.py"
+  ],
+  "PASS_TO_PASS": [
+    "sympy/ntheory/tests/test_generate.py::test__primepi",
+    "sympy/ntheory/tests/test_generate.py::test_composite",
+    "sympy/ntheory/tests/test_generate.py::test_compositepi",
+    "sympy/ntheory/tests/test_generate.py::test_deprecated_ntheory_symbolic_functions",
+    "sympy/ntheory/tests/test_generate.py::test_generate",
+    "sympy/ntheory/tests/test_generate.py::test_prime",
+    "sympy/ntheory/tests/test_generate.py::test_primorial",
+    "sympy/ntheory/tests/test_generate.py::test_randprime",
+    "sympy/ntheory/tests/test_generate.py::test_search",
+    "sympy/ntheory/tests/test_generate.py::test_sieve_iter",
+    "sympy/ntheory/tests/test_generate.py::test_sieve_repr",
+    "sympy/ntheory/tests/test_generate.py::test_sieve_slice"
+  ]
+}

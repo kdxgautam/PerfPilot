@@ -211,6 +211,27 @@ def test_full_report_survives_stdout_truncation():
     assert not correctness([run], ["tests/test_a.py::missing"]).complete
 
 
+def test_bare_historical_ids_expand_conservatively():
+    run = run_report()
+    original = "tests/test_a.py::test_a"
+    duplicate = "tests/test_b.py::test_a"
+    run.report["collected"].append(duplicate)
+    run.report["events"].extend(
+        {**event, "node_id": duplicate}
+        for event in list(run.report["events"])
+        if event["node_id"] == original
+    )
+    result = correctness([run], ["test_a"])
+    assert result.complete
+    assert result.reconciliation["historical_expansion"]["test_a"] == [
+        original,
+        duplicate,
+    ]
+    assert result.reconciliation["ambiguous_historical"] == ["test_a"]
+    assert result.reconciliation["additional_collected"] == []
+    assert not correctness([run], ["unknown_test"]).complete
+
+
 def correct(outcome, fingerprint=None, node="test"):
     return CorrectnessResult(
         complete=True,
