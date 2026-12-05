@@ -1,0 +1,61 @@
+# Reproduce the recorded demo and checks
+
+The historical explorer works from `demo/evidence/`, a portable snapshot committed with the release. It requires **no Docker daemon, API key, original benchmark artifact, embedding database or provider access**. Dependency installation may use the network once; after installation, browsing and replay make local HTTP requests only.
+
+## Reviewer quick start
+
+From the repository root, use Python 3.12, uv, Node.js 24 and pnpm 10:
+
+```sh
+uv sync --locked
+uv run python examples/dashboard_demo.py serve --bundle demo/evidence
+```
+
+In another terminal:
+
+```sh
+cd frontend
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open `http://127.0.0.1:5173/` in current Firefox or Chromium. The API binds to `127.0.0.1:8000` and returns `{"schema_version":1,"status":"ready","mode":"historical_evidence"}` at `/api/v1/health`. The frontend's Vite proxy forwards `/api` to localhost. Stop both processes with Ctrl-C. The release bundle is a snapshot: its accounting values do not change during playback.
+
+The overview links to all three benchmark investigations. Within each, step through or play the recorded event order, inspect the runtime profile and source excerpts, review SIE traces and hypotheses, and compare generated diffs with separate initial and final verification. Then inspect the twelve-query SIE ablation, safety page and cumulative usage page. The 24884 run has only an initial inconclusive measurement; its duplicate candidate was denied.
+
+## Verify the bundle without source artifacts
+
+The API checks each requested entry against `demo/evidence/manifest.json` and rejects missing, changed, oversized, escaped or symlinked entries. This command verifies every recorded file before starting the UI:
+
+```sh
+python - <<'PY'
+import hashlib, json
+from pathlib import Path
+root = Path('demo/evidence')
+manifest = json.loads((root / 'manifest.json').read_text())
+assert manifest['kind'] == 'recorded_evaluation_evidence'
+assert len(manifest['runs']) == 3
+for name, expected in manifest['files'].items():
+    path = (root / name).resolve(strict=True)
+    assert path.is_relative_to(root.resolve()) and path.is_file()
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == expected, name
+print(f"Verified {len(manifest['files'])} evidence files and three investigations")
+PY
+```
+
+The upstream SymPy copyright, conditions and disclaimer accompany the excerpts as [`SYMPY-LICENSE.txt`](../demo/evidence/SYMPY-LICENSE.txt); see [third-party notices](../THIRD_PARTY_NOTICES.md).
+
+## Product checks
+
+After `uv sync --locked`, backend unit checks require no credentials or Docker. Docker integration tests require a working Linux Docker Engine and the already prepared local fixture and official SymPy images; a skipped test is not a pass. Do not pull images or run new paid evaluations merely to explore the release.
+
+```sh
+uv run pytest tests/unit -q
+uv run pytest tests/integration -q
+uv run ruff check .
+uv run mypy src
+uv build
+cd frontend && pnpm test && pnpm typecheck && pnpm lint && pnpm build
+```
+
+The original live workflow and original benchmark artifacts are excluded from the portable demo. Operators with separately approved local images, source scope and financial manifests can use the existing execution and evaluation entry points described in the [milestone evidence](milestones/M8-M9.md). New source transmission, inference, image downloads or host patch application require separate authorization. The demo itself never performs those operations.

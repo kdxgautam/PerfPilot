@@ -116,6 +116,8 @@ def test_missing_and_oversized_bundle_entries(tmp_path: Path) -> None:
 )
 def test_export_retains_real_verdicts_without_credentials(tmp_path: Path) -> None:
     manifest = export_bundle(Path("artifacts"), tmp_path / "demo")
+    repeated = export_bundle(Path("artifacts"), tmp_path / "demo-again")
+    assert manifest["files"] == repeated["files"]
     assert len(manifest["runs"]) == 3
     root = tmp_path / "demo"
     runs = {

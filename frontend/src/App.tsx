@@ -49,15 +49,23 @@ function OutcomeRow({ item, runId }: { item: Outcome; runId?: string }) {
   </Link>
 }
 
+type UsageTotals = { sie: { settled_usd: number; exposure_usd: number }; llm: { settled_usd: number; exposure_usd: number } }
+
+// Missing usage must never render as $0, which would read as "no inference spend".
+export function Charges({ usage, error }: { usage?: UsageTotals; error?: Error | null }) {
+  if (!usage) return <div><span>Recorded charges</span><strong>{error ? 'Unavailable' : 'Loading…'}</strong><small>{error ? 'Usage evidence could not be loaded' : 'Reading recorded usage'}</small></div>
+  return <div><span>Recorded charges</span><strong>${fmt(usage.sie.settled_usd + usage.llm.settled_usd, 3)}</strong><small>Exposure ${fmt(usage.sie.exposure_usd + usage.llm.exposure_usd, 3)}</small></div>
+}
+
 function Overview() {
   const overview = useQuery({ queryKey: ['overview'], queryFn: () => get<{ summary: { attempted: number; independently_verified: number; success_rate: number; geometric_mean_speedup: number }; tasks: Outcome[] }>('/overview') })
   const runs = useQuery({ queryKey: ['runs'], queryFn: () => get<{ items: { id: string; task: string }[] }>('/investigations') })
-  const usage = useQuery({ queryKey: ['usage'], queryFn: () => get<{ sie: { settled_usd: number; exposure_usd: number }; llm: { settled_usd: number; exposure_usd: number } }>('/usage') })
+  const usage = useQuery({ queryKey: ['usage'], queryFn: () => get<UsageTotals>('/usage') })
   if (!overview.data) return <QueryState error={overview.error} />
   const s = overview.data.summary
   return <><PageHead title="Performance investigations" description="Three recorded SymPy investigations. Every verdict links to its underlying evidence." marker="Historical evaluation" />
-    <section className="hero-ledger"><div className="hero-primary"><span className="hero-kicker">Independently verified</span><div className="hero-value">{s.independently_verified}<span> / {s.attempted}</span></div><p>Two candidates passed a fresh confirmation against their exact patches. The third passed correctness but its initial performance result was inconclusive.</p></div><div className="hero-side"><div><span>Task success</span><strong>{fmt(s.success_rate * 100)}%</strong></div><div><span>Geometric mean</span><strong>{fmt(s.geometric_mean_speedup, 3)}×</strong><small>Across two verified cases</small></div><div><span>Recorded charges</span><strong>${fmt((usage.data?.sie.settled_usd || 0) + (usage.data?.llm.settled_usd || 0), 3)}</strong><small>Exposure ${fmt((usage.data?.sie.exposure_usd || 0) + (usage.data?.llm.exposure_usd || 0), 3)}</small></div></div></section>
-    <section className="section"><div className="section-head"><h2>Benchmark cases</h2><span>317 product tests passed</span></div><div className="case-list"><div className="case-columns"><span>Investigation</span><span>Verdict</span><span>Speedup</span><span>Correctness</span><span /></div>{overview.data.tasks.map(item => <OutcomeRow key={item.task} item={item} runId={runs.data?.items.find(x => x.task === item.task)?.id} />)}</div></section>
+    <section className="hero-ledger"><div className="hero-primary"><span className="hero-kicker">Independently verified</span><div className="hero-value">{s.independently_verified}<span> / {s.attempted}</span></div><p>Two candidates passed a fresh confirmation against their exact patches. The third passed correctness but its initial performance result was inconclusive.</p></div><div className="hero-side"><div><span>Task success</span><strong>{fmt(s.success_rate * 100)}%</strong></div><div><span>Geometric mean</span><strong>{fmt(s.geometric_mean_speedup, 3)}×</strong><small>Across two verified cases</small></div><Charges usage={usage.data} error={usage.error} /></div></section>
+    <section className="section"><div className="section-head"><h2>Benchmark cases</h2><span>Three recorded evaluations</span></div><div className="case-list"><div className="case-columns"><span>Investigation</span><span>Verdict</span><span>Speedup</span><span>Correctness</span><span /></div>{overview.data.tasks.map(item => <OutcomeRow key={item.task} item={item} runId={runs.data?.items.find(x => x.task === item.task)?.id} />)}</div></section>
     <div className="explain"><CircleHelp size={19} /><p><strong>Why an initial improvement can remain inconclusive</strong><br />PerfPilot accepts a candidate only after correctness, reliable performance measurements, and independent confirmation. The #24884 point estimate was 1.049×, but its observed range crossed the 1.05× threshold. That range is not a statistical confidence interval.</p></div>
   </>
 }

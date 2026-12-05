@@ -173,6 +173,73 @@ async def test_accepted_patch_requires_fresh_verification(tmp_path, monkeypatch,
 
 
 @pytest.mark.asyncio
+async def test_generation_phase_denies_tools_outside_its_allowlist(tmp_path, monkeypatch):
+    spec, index, profile, chunk = fixture(tmp_path)
+    monkeypatch.setattr(workflow, "validate_snapshot", lambda *_: None)
+    monkeypatch.setattr(workflow, "validate_profile", lambda *_: None)
+    monkeypatch.setattr(
+        workflow,
+        "profile_plan",
+        lambda *_: {
+            "queries": [],
+            "exclude": set(),
+            "anchors": [{"chunk": chunk, "runtime": [{"function_id": "function"}]}],
+        },
+    )
+    searched = []
+
+    async def search(query, retrieval, limit, exclude=None):
+        searched.append(query)
+        return SimpleNamespace(status="ok", actual_method="bm25", hits=[])
+
+    index.search = search
+    outputs = {}
+
+    async def respond(self, prompt, schema, tool, tool_names, max_tools, max_requests):
+        if schema is CandidateProposal:
+            outputs["names"] = tool_names
+            outputs["search"] = await tool("search_code", {"query": "paid"})
+            outputs["profile"] = await tool("get_profile", {"query": ""})
+            outputs["read"] = await tool("read_source", {"query": "chunk"})
+        return await FakeProvider.respond(
+            self, prompt, schema, tool, tool_names, max_tools, max_requests
+        )
+
+    # The offline live gate accepts the FakeProvider class name.
+    provider_type = type("FakeProvider", (FakeProvider,), {"respond": respond})
+    finding = InvestigationResult(
+        bottleneck="b",
+        observations=[],
+        hypotheses=[
+            Hypothesis(
+                id="h1",
+                observation="o",
+                mechanism="m",
+                risk="",
+                function_ids=["function"],
+                chunk_ids=["chunk"],
+            )
+        ],
+        uncertainty="",
+        termination_reason="x",
+    )
+    proposal = CandidateProposal(
+        hypothesis_id="h1", rationale="r", patch=PATCH, preservation="p", risks=""
+    )
+    result = await run_optimization(
+        spec, index, provider_type([finding, proposal]), profile=profile, engine=FakeVerifier()
+    )
+    denied = {"error": "Tool is not allowed in this phase"}
+    assert outputs["names"] == ["lookup_symbol", "read_source"]
+    assert outputs["search"] == denied
+    assert outputs["profile"] == denied
+    assert outputs["read"]["value"]["chunk_id"] == "chunk"
+    assert searched == []
+    events = Path(result.report_artifact).with_name("events.jsonl").read_text()
+    assert events.count("Tool is not allowed in this phase") == 2
+
+
+@pytest.mark.asyncio
 async def test_investigation_preserves_eight_model_requests_for_candidates(tmp_path, monkeypatch):
     spec, index, profile, chunk = fixture(tmp_path)
     monkeypatch.setattr(workflow, "validate_snapshot", lambda *_: None)

@@ -103,7 +103,7 @@ def _read_profile(root: Path, profile_id: str, task: str) -> dict[str, Any]:
 
 def _source_for_ids(db: sqlite3.Connection, index_id: str, ids: set[str]) -> dict[str, Any]:
     sources: dict[str, Any] = {}
-    for identifier in ids:
+    for identifier in sorted(ids):
         row = db.execute(
             "SELECT data FROM chunks WHERE index_id=? AND id=?", (index_id, identifier)
         ).fetchone()

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "kind": "recorded_evaluation_evidence",
+  "runs": [
+    {
+      "id": "54de8f1810c8407a857af5d24ebda584",
+      "task": "sympy__sympy-26063"
+    },
+    {
+      "id": "390e00e607794e4daa0d4c572b6486c1",
+      "task": "sympy__sympy-26710"
+    },
+    {
+      "id": "3811b7d923584dc2954fab09e17a390f",
+      "task": "sympy__sympy-24884"
+    }
+  ],
+  "files": {
+    "overview.json": "03b6de5923a507ee102751ee742ca8be4277bc885d0956d9d09433071b512122",
+    "retrieval-evaluation.json": "23542849513ff7b5016117b3d11edc74c73496bdbb5bf4c0d9664816cf8edb61",
+    "safety.json": "8a5c24f8143e1ff27e2fc52d8069ca33d2c4eeab93c9c5408c77bb8070d093f3",
+    "usage.json": "a6fa1b5d535ad47db4f9eba67f6673cb4ea1a0b3826cd891c36e572a5683fe4d",
+    "runs/54de8f1810c8407a857af5d24ebda584.json": "3abb898d0d2a7d4d1832ac8fcc7fce702f98dbce183207aa581f3483427423b2",
+    "runs/390e00e607794e4daa0d4c572b6486c1.json": "d560479eecc0d8d6ab8d5d930f3dd55e897902b0bf2d1d65b55de7e5ddc67792",
+    "runs/3811b7d923584dc2954fab09e17a390f.json": "83a56b0dbb45236f86d2d9b62efe2d425ffb762d4f6860958bf489769c84b83f"
+  }
+}

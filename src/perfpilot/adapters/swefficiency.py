@@ -10,6 +10,10 @@ from pathlib import Path
 from perfpilot.schemas.benchmarking import BenchmarkSpec, PerformanceConfig
 from perfpilot.schemas.execution import EnvironmentConfig, PullPolicy
 
+# SymPy tests import `raises`, `skip` and `XFAIL` from these modules; a candidate that edits
+# them could change test outcomes without touching a test file.
+SYMPY_TEST_SUPPORT = ["sympy/testing", "sympy/utilities/pytest.py"]
+
 
 def sympy_26063(*, artifact_dir: Path = Path("artifacts/sympy-m2")) -> BenchmarkSpec:
     return sympy_task("sympy__sympy-26063", artifact_dir=artifact_dir)
@@ -44,6 +48,12 @@ def sympy_task(task: str, *, artifact_dir: Path) -> BenchmarkSpec:
             repository_dir="/testbed",
             python_executable="/opt/miniconda3/envs/testbed/bin/python",
             writable_paths=["sympy"],
+            protected_paths=[
+                *EnvironmentConfig.model_fields["protected_paths"].get_default(
+                    call_default_factory=True
+                ),
+                *SYMPY_TEST_SUPPORT,
+            ],
             pull_policy=PullPolicy.NEVER,
             artifact_dir=artifact_dir,
         ),

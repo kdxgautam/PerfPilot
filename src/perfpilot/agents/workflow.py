@@ -75,6 +75,16 @@ def validate_candidate(
     return paths
 
 
+INVESTIGATION_TOOLS = [
+    "get_profile",
+    "get_call_context",
+    "lookup_symbol",
+    "read_source",
+    "search_code",
+]
+GENERATION_TOOLS = ["lookup_symbol", "read_source"]
+
+
 async def run_optimization(
     spec: BenchmarkSpec,
     index: RetrievalIndex,
@@ -268,6 +278,24 @@ async def run_optimization(
             )
             return {"error": str(error)[:200]}
 
+    def phase_tool(names: list[str]) -> Any:
+        """Enforce the phase allowlist on the host, independent of provider behavior."""
+        allowed = frozenset(names)
+
+        async def scoped(name: str, args: dict[str, Any]) -> dict[str, Any]:
+            if name not in allowed:
+                reason = "Tool is not allowed in this phase"
+                await trace(
+                    "tool_denied",
+                    tool=str(name)[:100],
+                    query=str(args.get("query", ""))[:200],
+                    reason=reason,
+                )
+                return {"error": reason}
+            return await tool(name, args)
+
+        return scoped
+
     async def prepare(state: State) -> State:
         await trace("prepare", index=index.id)
         return {"stage": "baseline", "attempts": 0}
@@ -351,14 +379,8 @@ async def run_optimization(
                 await model.respond(
                     prompt,
                     InvestigationResult,
-                    tool,
-                    [
-                        "get_profile",
-                        "get_call_context",
-                        "lookup_symbol",
-                        "read_source",
-                        "search_code",
-                    ],
+                    phase_tool(INVESTIGATION_TOOLS),
+                    INVESTIGATION_TOOLS,
                     cfg.investigation_tools,
                     min(cfg.model_requests - 8, model.requests + 4),
                 )
@@ -433,8 +455,8 @@ async def run_optimization(
                 await model.respond(
                     prompt,
                     CandidateProposal,
-                    tool,
-                    ["lookup_symbol", "read_source"],
+                    phase_tool(GENERATION_TOOLS),
+                    GENERATION_TOOLS,
                     cfg.optimization_tools,
                     min(cfg.model_requests, model.requests + 4),
                 )

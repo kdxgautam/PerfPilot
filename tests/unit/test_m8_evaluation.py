@@ -8,6 +8,8 @@ import pytest
 from perfpilot.adapters.swefficiency import sympy_26063, sympy_task
 from perfpilot.benchmarking import runner
 from perfpilot.evaluation import EvaluationReport, TaskOutcome, import_run
+from perfpilot.execution.exceptions import UnsafeRepositoryPath
+from perfpilot.execution.policies import validate_path
 
 RUN = Path(
     "artifacts/m5-sympy/54de8f1810c8407a857af5d24ebda584/"
@@ -34,6 +36,20 @@ def test_projected_manifests_and_setup():
         assert "runtimes = timeit.repeat" not in spec.workload_source
     with pytest.raises(ValueError, match="Unapproved"):
         sympy_task("sympy__sympy-99999", artifact_dir=Path("artifacts/m8"))
+
+
+@pytest.mark.parametrize("task", ["sympy__sympy-26063", "sympy__sympy-26710", "sympy__sympy-24884"])
+def test_sympy_test_support_modules_are_protected(task):
+    env = sympy_task(task, artifact_dir=Path("artifacts/m8") / task).environment
+    for path in [
+        "sympy/testing/pytest.py",
+        "sympy/testing/runtests.py",
+        "sympy/utilities/pytest.py",
+    ]:
+        with pytest.raises(UnsafeRepositoryPath):
+            validate_path(path, env, write=True)
+    assert validate_path("sympy/core/basic.py", env, write=True) == "sympy/core/basic.py"
+    assert {"tests", "test_*.py", "conftest.py"} <= set(env.protected_paths)
 
 
 def test_report_denominators_include_blocked_case():

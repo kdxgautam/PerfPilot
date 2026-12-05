@@ -9,9 +9,23 @@ import re
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse
 
 ID = re.compile(r"^[0-9a-f]{32}$")
+
+# The built dashboard loads only same-origin scripts, styles and API data. Inline styles stay
+# allowed because chart and layout libraries set style attributes.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
 
 
 class Bundle:
@@ -68,6 +82,12 @@ def create_app(bundle_root: Path | None = None) -> FastAPI:
     root = bundle_root or Path(os.environ.get("PERFPILOT_DEMO_BUNDLE", "artifacts/m11-demo"))
     bundle = Bundle(root)
     app = FastAPI(title="PerfPilot evidence API", version="1.0", docs_url=None, redoc_url=None)
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next: Any) -> Response:
+        response: Response = await call_next(request)
+        response.headers.update(SECURITY_HEADERS)
+        return response
 
     @app.get("/api/v1/health")
     def health() -> dict[str, Any]:
@@ -178,5 +198,22 @@ def create_app(bundle_root: Path | None = None) -> FastAPI:
     @app.get("/api/v1/usage")
     def usage() -> dict[str, Any]:
         return bundle.read("usage.json")
+
+    static_root = os.environ.get("PERFPILOT_STATIC_ROOT")
+    if static_root:
+        static = Path(static_root).resolve(strict=True)
+
+        @app.get("/{asset_path:path}", include_in_schema=False)
+        def frontend(asset_path: str) -> FileResponse:
+            if asset_path == "api" or asset_path.startswith("api/"):
+                raise HTTPException(status_code=404, detail="Not found")
+            candidate = (static / asset_path).resolve()
+            if not candidate.is_relative_to(static):
+                raise HTTPException(status_code=404, detail="Not found")
+            if not candidate.is_file():
+                candidate = static / "index.html"
+            if not candidate.is_file():
+                raise HTTPException(status_code=404, detail="Not found")
+            return FileResponse(candidate)
 
     return app

@@ -87,8 +87,11 @@ async def test_real_sympy_source_export(retrieval_spec, tmp_path):
     spec = sympy_26063(artifact_dir=tmp_path / "artifacts")
     require_image(spec.environment.image)
     snapshot = await acquire_snapshot(spec, RetrievalConfig(source_roots=["sympy"]))
-    assert len(snapshot.files) == 802
-    assert sum(f.byte_count for f in snapshot.files) == 15346267
+    # Protected test-support modules are not exported; the recorded M4 snapshot had 802
+    # files because it predates protecting the 435-byte sympy/utilities/pytest.py.
+    assert len(snapshot.files) == 801
+    assert sum(f.byte_count for f in snapshot.files) == 15346267 - 435
+    assert not any(f.path == "sympy/utilities/pytest.py" for f in snapshot.files)
     assert snapshot.overhead["export_bytes"] > 8 * 1024**2
     assert snapshot.overhead["cleanup_confirmed"]
     assert not any("/tests/" in f.path or "/_antlr/" in f.path for f in snapshot.files)
