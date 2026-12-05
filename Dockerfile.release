@@ -20,4 +20,4 @@ COPY demo/evidence/ /app/evidence/
 ENV PYTHONPATH=/app
 USER 10001:10001
 EXPOSE 8080
-CMD ["sh", "-c", "uvicorn perfpilot.api.app:create_app --factory --host 0.0.0.0 --port ${PORT:-8080}"]
+CMD ["sh", "-c", "exec uvicorn perfpilot.api.app:create_app --factory --host 0.0.0.0 --port ${PORT:-8080}"]

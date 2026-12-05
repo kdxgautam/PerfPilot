@@ -1,3 +1,4 @@
+import ast
 import asyncio
 import hashlib
 import json
@@ -9,8 +10,8 @@ import pytest
 from sie_sdk import SIEAsyncClient
 
 from perfpilot.execution import container_helper
-from perfpilot.retrieval.chunking import chunk_snapshot, lookup
-from perfpilot.retrieval.engine import build_index, profile_plan
+from perfpilot.retrieval.chunking import chunk_snapshot, line_starts, lookup, source_lines
+from perfpilot.retrieval.engine import RetrievalIndex, build_index, profile_plan
 from perfpilot.retrieval.search import BM25, fuse, tokens
 from perfpilot.retrieval.sie import BudgetedClient, RequestScope, _scope, validate_scores
 from perfpilot.retrieval.snapshot import digest, policy_for, snapshot_identity, validate_files
@@ -168,6 +169,111 @@ def test_large_unicode_windows_and_syntax_errors(tmp_path):
     assert all(c.source == snap.files[0].content[c.start_offset : c.end_offset] for c in chunks)
     bad = snapshot_for(tmp_path, "def broken(:\n")
     assert chunk_snapshot(bad, RetrievalConfig())[1][0]["reason"] == "SyntaxError"
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import os\n\x0c\ndef alpha():\n    return 1\n\x0c\ndef beta():\n    return 2\n",
+        's = "a\u2028b\x1cc\x85"\ndef alpha():\n    return 1\ndef beta():\n    return 2\n',
+        "import os\r\n\r\ndef alpha():\r\n    return 1\r\n\r\ndef beta():\r\n    return 2\r\n",
+        "import os\r\rdef alpha():\r    return 1\r\rdef beta():\r    return 2",
+    ],
+)
+def test_chunk_lines_follow_ast_line_breaks(tmp_path, source):
+    snap = snapshot_for(tmp_path, source)
+    chunks, _ = chunk_snapshot(snap, RetrievalConfig())
+    tree = {n.name: n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)}
+    for name in ("alpha", "beta"):
+        (chunk,) = [c for c in chunks if c.qualified_name == name]
+        assert chunk.source.startswith(f"def {name}():") and chunk.source.rstrip().endswith(
+            "return 1" if name == "alpha" else "return 2"
+        )
+        assert chunk.start_line == chunk.definition_start == tree[name].lineno
+        assert chunk.end_line == tree[name].end_lineno
+        assert chunk.source == source[chunk.start_offset : chunk.end_offset]
+
+
+@pytest.mark.parametrize("source", [SOURCE, SOURCE.replace("\n", "\r\n"), "x = 1", ""])
+def test_source_lines_match_splitlines_for_standard_line_ends(source):
+    assert source_lines(source) == source.splitlines(keepends=True)
+    assert line_starts(source)[-1] == len(source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import os\n\x0c\ndef alpha():\n    return 1\n\x0c\ndef beta():\n    return 2\n",
+        "import os\r\rdef alpha():\r    return 1\r\rdef beta():\r    return 2",
+    ],
+)
+async def test_context_span_lines_follow_ast_line_breaks(tmp_path, monkeypatch, source):
+    import perfpilot.retrieval.engine as engine
+
+    cfg = RetrievalConfig(storage_dir=tmp_path / "store")
+    index = await build_index(spec_for(tmp_path), cfg, snapshot=snapshot_for(tmp_path, source))
+    (beta,) = index.lookup(symbol="beta")
+    plan = {
+        "queries": [],
+        "exclude": set(),
+        "anchors": [{"chunk": beta, "reason": "test", "runtime": []}],
+        "relationships": [],
+        "mappings": [],
+    }
+    monkeypatch.setattr(engine, "profile_plan", lambda *_: plan)
+    profile = SimpleNamespace(profile_id="profile")
+    context = await engine.build_context(index, spec_for(tmp_path), profile)
+    (span,) = context.anchors[0]["spans"]
+    assert (span["start_line"], span["end_line"]) == (6, 7)
+    assert span["source"].startswith("def beta():")
+    index.store.close()
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "class Meta: ordering = ['x']\n\ndef f():\n    return 1\n",
+        "class Meta: x = 1; y: int = 2\n",
+        "class Meta:\n    x = 1; y = 2\n    z = 3\n",
+    ],
+)
+async def test_same_line_class_attributes_have_unique_stored_chunks(tmp_path, source):
+    snap = snapshot_for(tmp_path, source)
+    chunks, _ = chunk_snapshot(snap, RetrievalConfig())
+    assert len({c.id for c in chunks}) == len(chunks)
+    assert len({(c.definition_id, c.start_offset, c.end_offset) for c in chunks}) == len(chunks)
+    meta = [c for c in chunks if c.qualified_name == "Meta"]
+    assert any(c.kind == "class" for c in meta)
+    if source.startswith("class Meta:\n"):
+        assert [c.start_line for c in meta if c.kind == "class_attributes"] == [2, 3]
+    else:
+        assert [c.kind for c in meta] == ["class"]
+    cfg = RetrievalConfig(storage_dir=tmp_path / "store")
+    index = await build_index(spec_for(tmp_path), cfg, snapshot=snap)
+    reopened = RetrievalIndex(index.store, index.id, cfg)
+    assert len(reopened.chunks) == index.store.manifest(index.id).chunks == len(chunks)
+    index.store.close()
+
+
+def test_duplicate_chunk_ids_fail_closed(tmp_path, monkeypatch):
+    import perfpilot.retrieval.chunking as chunking
+
+    monkeypatch.setattr(chunking, "digest", lambda _: "same")
+    with pytest.raises(ValueError, match="Duplicate chunk identity"):
+        chunk_snapshot(snapshot_for(tmp_path), RetrievalConfig())
+
+
+def test_definitions_inside_match_cases_are_chunked(tmp_path):
+    source = (
+        "def outer(x):\n    match x:\n        case 1:\n            def inner():\n"
+        "                return 1\n            return inner\n        case _:\n"
+        "            class Other:\n                pass\n"
+    )
+    chunks, _ = chunk_snapshot(snapshot_for(tmp_path, source), RetrievalConfig())
+    names = {c.qualified_name for c in chunks}
+    assert {"outer", "outer.inner", "outer.Other"} <= names
+    inner = lookup(chunks, symbol="outer.inner")[0]
+    assert inner.source.lstrip().startswith("def inner():") and inner.start_line == 4
 
 
 @pytest.mark.parametrize("path", ["../x", "/src", "a/../../b", "a\\b", "x\x00"])

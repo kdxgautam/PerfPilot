@@ -4,13 +4,28 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import re
 from bisect import bisect_right
 from typing import Any
 
 from perfpilot.retrieval.snapshot import digest
 from perfpilot.schemas.retrieval import CodeChunk, RetrievalConfig, SourceSnapshot
 
-VERSION = "ast-v1.1"
+VERSION = "ast-v1.2"
+# Line ends recognized by the tokenizer and ast. str.splitlines also splits on form
+# feed, \x1c-\x1e, \x85, \u2028 and \u2029, which would shift line offsets.
+LINE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+\Z")
+
+
+def source_lines(text: str) -> list[str]:
+    return LINE.findall(text)
+
+
+def line_starts(text: str) -> list[int]:
+    offsets = [0]
+    for line in source_lines(text):
+        offsets.append(offsets[-1] + len(line))
+    return offsets
 
 
 def bounded(text: str, size: int) -> str:
@@ -28,10 +43,8 @@ def chunk_snapshot(
         except (SyntaxError, ValueError, RecursionError) as error:
             skipped.append({"path": file.path, "reason": type(error).__name__})
             continue
-        lines = file.content.splitlines(keepends=True)
-        offsets = [0]
-        for line in lines:
-            offsets.append(offsets[-1] + len(line))
+        lines = source_lines(file.content)
+        offsets = line_starts(file.content)
         module = file.path.removesuffix(".py").replace("/", ".").removesuffix(".__init__")
         imports = "".join(
             "".join(lines[n.lineno - 1 : n.end_lineno])
@@ -148,6 +161,7 @@ def chunk_snapshot(
                             and isinstance(node.body[0].value.value, str)
                         ):
                             class_end = node.body[0].end_lineno or node.body[0].lineno
+                        emitted = {(start, max(start, class_end))}
                         emit(
                             node,
                             name,
@@ -161,14 +175,20 @@ def chunk_snapshot(
                         )
                         for child in node.body:
                             if isinstance(child, (ast.Assign, ast.AnnAssign)):
+                                span = child.lineno, child.end_lineno or child.lineno
+                                # Same-line statements (e.g. `class Meta: x = 1`) would
+                                # repeat an emitted window under the same chunk id.
+                                if span in emitted:
+                                    continue
+                                emitted.add(span)
                                 emit(
                                     child,
                                     name,
                                     qual,
                                     parent,
                                     "class_attributes",
-                                    child.lineno,
-                                    child.end_lineno or child.lineno,
+                                    span[0],
+                                    span[1],
                                     context,
                                     (start, end),
                                 )
@@ -194,6 +214,8 @@ def chunk_snapshot(
                             visit(child_body, parent, parent_context)
                     for handler in getattr(node, "handlers", []):
                         visit(handler.body, parent, parent_context)
+                    for case in getattr(node, "cases", []):  # match statements
+                        visit(case.body, parent, parent_context)
 
         visit(tree.body, None, bounded(imports, cfg.context_bytes))
         blocks: list[list[ast.stmt]] = []
@@ -216,6 +238,8 @@ def chunk_snapshot(
                     block[-1].end_lineno or block[-1].lineno,
                     "",
                 )
+    if len({c.id for c in chunks}) != len(chunks):
+        raise ValueError("Duplicate chunk identity")
     return sorted(chunks, key=lambda c: (c.path, c.start_offset, c.kind, c.id)), skipped
 
 

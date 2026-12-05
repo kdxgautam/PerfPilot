@@ -222,11 +222,16 @@ def validate_report(
         raise ValueError("Duplicate or dangling call edges")
     incoming_counts = Counter(edge.callee_id for edge in report.edges)
     outgoing_counts = Counter(edge.caller_id for edge in report.edges)
+    incoming_calls: Counter[str] = Counter()
+    for edge in report.edges:
+        incoming_calls[edge.callee_id] += edge.total_calls
     for identifier, function in functions.items():
         incoming = incoming_counts[identifier]
         outgoing = outgoing_counts[identifier]
         if (
-            incoming > function.caller_count
+            # Each recorded call has at most one caller, including recursive calls.
+            incoming_calls[identifier] > function.total_calls
+            or incoming > function.caller_count
             or outgoing > function.callee_count
             or (
                 not report.truncated

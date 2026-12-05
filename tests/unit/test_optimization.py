@@ -1,5 +1,7 @@
+import asyncio
 import difflib
 import hashlib
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -485,3 +487,184 @@ async def test_exact_source_reference_and_enclosing_definition_continuation(tmp_
     events = Path(result.report_artifact).with_name("events.jsonl").read_text()
     assert events.count('"event": "tool"') == 2
     assert '"event": "tool_denied"' in events
+
+
+FINDING = InvestigationResult(
+    bottleneck="b",
+    observations=[],
+    hypotheses=[
+        Hypothesis(
+            id="h1",
+            observation="o",
+            mechanism="m",
+            risk="",
+            function_ids=["function"],
+            chunk_ids=["chunk"],
+        )
+    ],
+    uncertainty="",
+    termination_reason="x",
+)
+
+
+def proposal_for(patch):
+    return CandidateProposal(
+        hypothesis_id="h1", rationale="r", patch=patch, preservation="p", risks=""
+    )
+
+
+def offline_plan(monkeypatch, chunk, queries=()):
+    monkeypatch.setattr(workflow, "validate_snapshot", lambda *_: None)
+    monkeypatch.setattr(workflow, "validate_profile", lambda *_: None)
+    monkeypatch.setattr(
+        workflow,
+        "profile_plan",
+        lambda *_: {
+            "queries": list(queries),
+            "exclude": set(),
+            "anchors": [{"chunk": chunk, "runtime": [{"function_id": "function"}]}],
+        },
+    )
+
+
+class InitialVerdictVerifier(FakeVerifier):
+    def __init__(self, initial):
+        super().__init__()
+        self.initial = initial
+
+    async def verify_candidate(self, spec, patch, refresh_baseline=False):
+        value = await super().verify_candidate(spec, patch, refresh_baseline)
+        if not refresh_baseline:
+            value.comparison.verdict = self.initial
+        return value
+
+
+@pytest.mark.asyncio
+async def test_reinvestigation_skips_searches_that_exceed_remaining_sie_budget(
+    tmp_path, monkeypatch
+):
+    spec, index, profile, chunk = fixture(tmp_path)
+    offline_plan(monkeypatch, chunk, queries=["q1", "q2"])
+    attempts = {"n": 0}
+    searched = []
+
+    async def search(query, retrieval, limit, exclude=None):
+        searched.append(query)
+        attempts["n"] += 2  # query encoding and reranking per logical search
+        return SimpleNamespace(status="ok", actual_method="hybrid", hits=[])
+
+    index.search = search
+    index.store = SimpleNamespace(budget=lambda: {"http_attempts": attempts["n"]})
+    retrieval = SimpleNamespace(max_attempts=2, approve=lambda documents, queries: None)
+    provider = FakeProvider([FINDING, proposal_for(PATCH), FINDING, proposal_for(PATCH)])
+    result = await run_optimization(
+        spec,
+        index,
+        provider,
+        profile=profile,
+        retrieval=retrieval,
+        engine=InitialVerdictVerifier(Verdict.NO_SIGNIFICANT_IMPROVEMENT),
+        config=WorkflowConfig(sie_searches=6),
+        live_approved=True,
+    )
+    assert result.status == "duplicate_candidate"
+    assert result.error_type is None
+    assert searched == ["q1", "q2"]
+    assert attempts["n"] <= 6
+    assert "skipped_budget" in provider.prompts[2]
+    events = Path(result.report_artifact).with_name("events.jsonl").read_text()
+    assert events.count('"event": "discovery_skipped"') == 2
+
+
+@pytest.mark.asyncio
+async def test_duplicate_detection_uses_post_image_across_context_variants(
+    tmp_path, monkeypatch
+):
+    spec, index, profile, chunk = fixture(tmp_path)
+    index.snapshot.files[0].content = SOURCE
+    offline_plan(monkeypatch, chunk)
+    variant = "diff --git a/src/algorithm.py b/src/algorithm.py\n" + "".join(
+        difflib.unified_diff(
+            SOURCE.splitlines(keepends=True),
+            CHANGED.splitlines(keepends=True),
+            fromfile="a/src/algorithm.py",
+            tofile="b/src/algorithm.py",
+            n=0,
+        )
+    )
+    assert variant != PATCH
+    assert workflow.post_image_digest(variant, index) == workflow.post_image_digest(PATCH, index)
+    verifier = InitialVerdictVerifier(Verdict.INCONCLUSIVE)
+    provider = FakeProvider([FINDING, proposal_for(PATCH), proposal_for(variant)])
+    result = await run_optimization(spec, index, provider, profile=profile, engine=verifier)
+    assert result.status == "duplicate_candidate"
+    assert verifier.calls == [(PATCH, False)]
+    assert [a.verdict for a in result.attempts] == ["inconclusive", "invalid_patch"]
+    assert result.selected_patch is None
+
+
+def test_post_image_digest_falls_back_when_diff_does_not_apply(tmp_path):
+    _, index, _, _ = fixture(tmp_path)
+    assert workflow.post_image_digest(PATCH, index) is None  # snapshot content unavailable
+    index.snapshot.files[0].content = SOURCE
+    assert workflow.post_image_digest(PATCH, index) is not None
+    stale = PATCH.replace(" def calculate(items):", " def calculate(values):")
+    assert workflow.post_image_digest(stale, index) is None
+    assert workflow.post_image_digest(PATCH.rstrip("\n"), index) is None
+
+
+@pytest.mark.asyncio
+async def test_cancellation_writes_cancelled_result_and_propagates(tmp_path, monkeypatch):
+    spec, index, profile, chunk = fixture(tmp_path)
+    offline_plan(monkeypatch, chunk)
+    started = asyncio.Event()
+
+    class SlowVerifier(FakeVerifier):
+        async def verify_candidate(self, spec, patch, refresh_baseline=False):
+            started.set()
+            await asyncio.sleep(30)
+
+    task = asyncio.create_task(
+        run_optimization(
+            spec,
+            index,
+            FakeProvider([FINDING, proposal_for(PATCH)]),
+            profile=profile,
+            engine=SlowVerifier(),
+        )
+    )
+    await asyncio.wait_for(started.wait(), 5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    [record] = list(tmp_path.rglob("result.json"))
+    value = json.loads(record.read_text())
+    assert value["status"] == "cancelled"
+    assert value["selected_patch"] is None
+    assert value["final_verdict"] is None
+    assert [a["verdict"] for a in value["attempts"]] == ["verification_error"]
+    assert '"event": "cancelled"' in record.with_name("events.jsonl").read_text()
+
+
+@pytest.mark.asyncio
+async def test_verifier_exception_records_validated_candidate(tmp_path, monkeypatch):
+    spec, index, profile, chunk = fixture(tmp_path)
+    offline_plan(monkeypatch, chunk)
+
+    class FailingVerifier(FakeVerifier):
+        async def verify_candidate(self, spec, patch, refresh_baseline=False):
+            self.calls.append((patch, refresh_baseline))
+            raise TimeoutError("verification stalled")
+
+    verifier = FailingVerifier()
+    result = await run_optimization(
+        spec, index, FakeProvider([FINDING, proposal_for(PATCH)]), profile=profile, engine=verifier
+    )
+    assert result.status == "TimeoutError"
+    assert result.selected_patch is None
+    assert verifier.calls == [(PATCH, False)]
+    [attempt] = result.attempts
+    assert attempt.verdict == "verification_error"
+    assert attempt.patch_digest == hashlib.sha256(PATCH.encode()).hexdigest()
+    assert "verification stalled" in attempt.reason
+    assert Path(attempt.patch_artifact).read_text() == PATCH

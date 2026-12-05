@@ -7,7 +7,6 @@ import gc
 import importlib.util
 import inspect
 import os
-import pstats
 import stat
 import sys
 import sysconfig
@@ -90,6 +89,46 @@ def resolve_source(
     else:
         result.update(resolved=False, resolution_reason="outside known source roots")
     return result
+
+
+def profile_stats(profile: cProfile.Profile) -> dict[tuple[str, int, str], Any]:
+    """Build pstats-format statistics from raw cProfile entries.
+
+    ``snapshot_stats`` assigns one row per ``(file, line, name)`` label, so code objects
+    sharing a label (e.g. two lambdas on one line) overwrite each other while their
+    caller edges are summed. Here colliding rows and edges are summed, as ``pstats``
+    ``add`` does for identical labels.
+    """
+    entries = profile.getstats()
+    profiled = {id(entry.code) for entry in entries}
+    stats: dict[tuple[str, int, str], Any] = {}
+    for entry in entries:
+        func = cProfile.label(entry.code)
+        nc = entry.callcount
+        cc = nc - entry.reccallcount
+        if func in stats:
+            prev = stats[func]
+            stats[func] = (
+                prev[0] + cc,
+                prev[1] + nc,
+                prev[2] + entry.inlinetime,
+                prev[3] + entry.totaltime,
+                prev[4],
+            )
+        else:
+            stats[func] = cc, nc, entry.inlinetime, entry.totaltime, {}
+    for entry in entries:
+        func = cProfile.label(entry.code)
+        for subentry in entry.calls or ():
+            if id(subentry.code) not in profiled:
+                continue
+            callers = stats[cProfile.label(subentry.code)][4]
+            nc = subentry.callcount
+            values = nc, nc - subentry.reccallcount, subentry.inlinetime, subentry.totaltime
+            if func in callers:
+                values = tuple(a + b for a, b in zip(callers[func], values))
+            callers[func] = values
+    return stats
 
 
 def main() -> None:
@@ -175,7 +214,7 @@ def main() -> None:
         profile.disable()
         gc.enable() if previous_gc else gc.disable()
     start = time.perf_counter()
-    stats = pstats.Stats(profile).stats if report["profile_started"] else {}  # type: ignore[attr-defined]
+    stats = profile_stats(profile) if report["profile_started"] else {}
     locations = {
         key[0]: resolve_source(key[0], paths, settings["policy"], source_policy) for key in stats
     }

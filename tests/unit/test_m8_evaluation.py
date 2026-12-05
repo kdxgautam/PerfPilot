@@ -101,6 +101,43 @@ def test_trusted_setup_outside_timed_callable(tmp_path, monkeypatch):
     assert report["aggregate_seconds"] / 5 == report["seconds"]
 
 
+@pytest.mark.parametrize("gc_enabled", [True, False])
+@pytest.mark.parametrize("setup_callable", [None, "setup"])
+def test_reported_gc_condition_matches_timed_execution(
+    tmp_path, monkeypatch, gc_enabled, setup_callable
+):
+    (tmp_path / "settings.json").write_text(
+        json.dumps(
+            {
+                "environment": {},
+                "performance": {"method": "callable", "iterations": 3, "gc_enabled": gc_enabled},
+                "callable": "workload",
+                "setup_callable": setup_callable,
+            }
+        )
+    )
+    observed = tmp_path / "observed.txt"
+    (tmp_path / "workload.py").write_text(
+        "import gc\n"
+        "def setup():\n    pass\n"
+        f"def workload():\n    open({str(observed)!r}, 'a').write(str(gc.isenabled()) + '\\n')\n"
+    )
+    monkeypatch.setattr(runner, "__file__", str(tmp_path / "runner.py"))
+    monkeypatch.setattr(runner, "conditions", lambda _: {"test": True})
+    output = tmp_path / "report.json"
+    monkeypatch.setattr(sys, "argv", ["runner", "performance", str(output), "0"])
+    import gc
+
+    was_enabled = gc.isenabled()
+    try:
+        runner.main()
+    finally:
+        gc.enable() if was_enabled else gc.disable()
+    report = json.loads(output.read_text())
+    assert report["complete"] and report["gc_enabled"] is gc_enabled
+    assert observed.read_text().split() == [str(gc_enabled)] * 3
+
+
 @pytest.mark.skipif(not RUN.is_file(), reason="Retained local run evidence unavailable")
 def test_imported_success_and_denominators():
     task, hashes = import_run("sympy__sympy-26063", RUN)

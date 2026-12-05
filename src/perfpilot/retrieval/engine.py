@@ -5,13 +5,20 @@ from __future__ import annotations
 import asyncio
 import math
 import time
+from bisect import bisect_right
 from typing import Any, Protocol
 
 import numpy as np
 from numpy.typing import NDArray
 
 from perfpilot.benchmarking.storage import MeasurementLease
-from perfpilot.retrieval.chunking import VERSION, chunk_snapshot, distribution, lookup
+from perfpilot.retrieval.chunking import (
+    VERSION,
+    chunk_snapshot,
+    distribution,
+    line_starts,
+    lookup,
+)
 from perfpilot.retrieval.search import BM25, dense_search, fuse
 from perfpilot.retrieval.snapshot import (
     acquire_snapshot,
@@ -515,6 +522,7 @@ async def build_context(
         if not spans:
             return False
         file = next(f for f in index.snapshot.files if f.path == chunk.path)
+        starts = line_starts(file.content)
         item = {
             "chunk_id": chunk.id,
             "definition_id": chunk.definition_id,
@@ -525,8 +533,8 @@ async def build_context(
                 {
                     "start_offset": a,
                     "end_offset": b,
-                    "start_line": file.content.count("\n", 0, a) + 1,
-                    "end_line": file.content.count("\n", 0, b - 1) + 1,
+                    "start_line": bisect_right(starts, a),
+                    "end_line": bisect_right(starts, b - 1),
                     "source": file.content[a:b],
                 }
                 for a, b in spans

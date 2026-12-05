@@ -175,7 +175,11 @@ def main() -> None:
                         completed_invocations=completed,
                     )
                 else:
-                    aggregate = timeit.Timer(function).timeit(number=performance["iterations"])
+                    # timeit disables GC while timing; its untimed setup re-enables it when the
+                    # configuration requests GC, so the reported condition matches execution.
+                    aggregate = timeit.Timer(
+                        function, setup=gc.enable if performance["gc_enabled"] else "pass"
+                    ).timeit(number=performance["iterations"])
                     elapsed = aggregate / performance["iterations"]
                     evidence.update(
                         setup_seconds=0.0,

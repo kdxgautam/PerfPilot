@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import re
 import time
 import uuid
@@ -75,6 +76,76 @@ def validate_candidate(
     return paths
 
 
+HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def post_image_digest(patch: str, index: RetrievalIndex) -> str | None:
+    """Digest touched files after strictly applying the diff to the approved snapshot.
+
+    Returns None whenever the diff does not apply exactly; callers then rely on the
+    raw patch digest alone.
+    """
+    files = {f.path: getattr(f, "content", None) for f in index.snapshot.files}
+    lines = patch.split("\n")
+    if lines.pop() != "":
+        return None
+    images: dict[str, str] = {}
+    path: str | None = None
+    original: list[str] = []
+    output: list[str] = []
+    cursor = 0
+    position = 0
+
+    def finish() -> None:
+        if path is not None:
+            images[path] = "\n".join(output + original[cursor:]) + "\n"
+
+    while position < len(lines):
+        line = lines[position]
+        position += 1
+        if line.startswith("diff --git "):
+            finish()
+            match = re.fullmatch(r"diff --git a/(\S+) b/(\S+)", line)
+            if match is None or match[1] != match[2] or match[1] in images:
+                return None
+            content = files.get(match[1])
+            if not isinstance(content, str) or not content.endswith("\n") or "\r" in content:
+                return None
+            path, original, output, cursor = match[1], content[:-1].split("\n"), [], 0
+        elif path is not None and line.startswith(("--- ", "+++ ")) and not output and not cursor:
+            continue
+        elif path is not None and (header := HUNK.match(line)) is not None:
+            old_start, old_count = int(header[1]), int(header[2] or 1)
+            new_count = int(header[4] or 1)
+            start = old_start if old_count == 0 else old_start - 1
+            if start < cursor or start + old_count > len(original):
+                return None
+            old: list[str] = []
+            new: list[str] = []
+            while len(old) < old_count or len(new) < new_count:
+                if position >= len(lines) or lines[position][:1] not in {" ", "-", "+"}:
+                    return None
+                body = lines[position]
+                position += 1
+                if body[0] in " -":
+                    old.append(body[1:])
+                if body[0] in " +":
+                    new.append(body[1:])
+            if len(old) != old_count or len(new) != new_count:
+                return None
+            if original[start : start + old_count] != old:
+                return None
+            output.extend(original[cursor:start])
+            output.extend(new)
+            cursor = start + old_count
+        else:
+            return None
+    finish()
+    if not images:
+        return None
+    return hashlib.sha256(json.dumps(sorted(images.items())).encode()).hexdigest()
+
+
 INVESTIGATION_TOOLS = [
     "get_profile",
     "get_call_context",
@@ -120,6 +191,7 @@ async def run_optimization(
     candidate: CandidateProposal | None = None
     candidate_patch_artifact: str | None = None
     seen_patches: set[str] = set()
+    seen_images: set[str] = set()
     start = time.monotonic()
     deadline = start + cfg.deadline_seconds
     tool_calls = 0
@@ -152,12 +224,14 @@ async def run_optimization(
     async def trace(stage: str, **details: Any) -> None:
         await artifacts.event(stage, **details)
 
+    def search_attempt_bound() -> int:
+        return 2 * getattr(retrieval, "max_attempts", 1) if retrieval else 1
+
     async def search_with_budget(query: str, exclude: set[str] | None = None) -> Any:
         nonlocal sie_calls
         if not can_start(45):
             raise ValueError("Deadline reserve prevents another SIE search")
-        maximum_attempts = 2 * getattr(retrieval, "max_attempts", 1) if retrieval else 1
-        if sie_calls + maximum_attempts > cfg.sie_searches:
+        if sie_calls + search_attempt_bound() > cfg.sie_searches:
             raise ValueError("SIE search budget exhausted")
         before = index.store.budget()["http_attempts"] if retrieval is not None else 0
         if retrieval is not None:
@@ -333,7 +407,12 @@ async def run_optimization(
         assert current_profile and current_profile.report
         plan = profile_plan(index, spec, current_profile)
         discoveries = []
-        for query in plan["queries"][: min(2, cfg.sie_searches - sie_calls)]:
+        for query in plan["queries"][: max(0, min(2, cfg.sie_searches - sie_calls))]:
+            if sie_calls + search_attempt_bound() > cfg.sie_searches:
+                # Re-investigation continues with the evidence already gathered.
+                discoveries.append({"query": query, "status": "skipped_budget", "hits": []})
+                await trace("discovery_skipped", query=query[:200], reason="sie_budget")
+                continue
             found = await search_with_budget(query, plan["exclude"])
             discoveries.append(
                 {
@@ -475,12 +554,16 @@ async def run_optimization(
         nonlocal feedback
         assert candidate and investigation
         digest = hashlib.sha256(candidate.patch.encode()).hexdigest()
+        # Context or hunk layout changes must not make the same edit look new.
+        image = post_image_digest(candidate.patch, index)
         try:
             if candidate.hypothesis_id not in {h.id for h in investigation.hypotheses}:
                 raise ValueError("Unknown hypothesis")
-            if digest in seen_patches:
+            if digest in seen_patches or (image is not None and image in seen_images):
                 raise ValueError("Duplicate candidate patch")
             seen_patches.add(digest)
+            if image is not None:
+                seen_images.add(image)
             paths = validate_candidate(candidate, index, spec, cfg)
             await trace("candidate_validated", patch_digest=digest, paths=paths)
             return {"stage": "verify"}
@@ -506,8 +589,21 @@ async def run_optimization(
         assert candidate
         if not can_start(220):
             return {"stage": "report", "reason": "deadline_before_verification"}
-        async with asyncio.timeout(220):
-            check = await verifier.verify_candidate(spec, candidate.patch)
+        try:
+            async with asyncio.timeout(220):
+                check = await verifier.verify_candidate(spec, candidate.patch)
+        except BaseException as error:
+            # Record the validated candidate before the workflow error handling runs.
+            result.attempts.append(
+                Attempt(
+                    patch_digest=hashlib.sha256(candidate.patch.encode()).hexdigest(),
+                    hypothesis_id=candidate.hypothesis_id,
+                    verdict="verification_error",
+                    reason=f"{type(error).__name__}: {error}"[:1000],
+                    patch_artifact=candidate_patch_artifact,
+                )
+            )
+            raise
         verdict = check.comparison.verdict
         feedback = "; ".join(check.comparison.reasons)[:1000]
         result.attempts.append(
@@ -590,7 +686,18 @@ async def run_optimization(
         async with asyncio.timeout(cfg.deadline_seconds):
             await graph.compile().ainvoke({}, config={"recursion_limit": 40})
     except asyncio.CancelledError:
-        await trace("cancelled")
+        # Cancellation is a terminal host status; never report a selected patch.
+        result.selected_patch = None
+        result.error_type = "CancelledError"
+
+        async def record_cancellation() -> None:
+            await trace("cancelled")
+            await report({"stage": "report", "reason": "cancelled"})
+
+        try:
+            await asyncio.shield(record_cancellation())
+        except Exception:
+            pass  # A failed record must not replace the cancellation itself.
         raise
     except Exception as error:
         result.error_type = type(error).__name__

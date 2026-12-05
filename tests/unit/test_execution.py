@@ -434,3 +434,178 @@ def test_container_helper_python38_syntax():
     from perfpilot.execution import container_helper
 
     ast.parse(Path(container_helper.__file__).read_text(), feature_version=(3, 8))
+
+
+def test_image_build_stream_has_bounded_timeout(config):
+    from unittest.mock import MagicMock
+
+    from docker.errors import ImageNotFound
+
+    config.preparation_timeout = 12.5
+    client = MagicMock()
+    base = MagicMock(id="sha256:base", attrs={"Config": {"WorkingDir": "/testbed"}})
+    prepared = MagicMock(id="sha256:prepared")
+    client.images.get.side_effect = [base, ImageNotFound("uncached"), prepared]
+    client.api.build.return_value = iter([{"stream": "done"}])
+    env = DockerExecutionEnvironment(config)
+    assert env._prepare(client) == "sha256:prepared"
+    assert client.api.build.call_args.kwargs["timeout"] == 13
+
+
+async def test_call_cancellation_survives_worker_error(config):
+    import time
+
+    env = DockerExecutionEnvironment(config)
+    entered = threading.Event()
+
+    def operation(client):
+        entered.set()
+        time.sleep(0.2)
+        raise RuntimeError("daemon error after cancel")
+
+    env._sdk = lambda operation: operation(None)  # type: ignore[method-assign]
+    task = asyncio.create_task(env._call(operation))
+    while not entered.is_set():
+        await asyncio.sleep(0.01)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert task.cancelled()
+
+
+async def test_stop_cancellation_survives_cleanup_failure(fake_environment, monkeypatch):
+    import time
+
+    await fake_environment.start()
+    entered = threading.Event()
+
+    def fail(client):
+        entered.set()
+        time.sleep(0.2)
+        raise RuntimeError("daemon unavailable")
+
+    monkeypatch.setattr(fake_environment, "_remove_sync", fail)
+    task = asyncio.create_task(fake_environment.stop())
+    while not entered.is_set():
+        await asyncio.sleep(0.01)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert fake_environment.container_id == "owned-container"
+    assert fake_environment._cleanup_required
+    assert fake_environment.status == EnvironmentStatus.FAILED
+
+
+async def test_execute_cancellation_survives_discard_failure(fake_environment, monkeypatch):
+    await fake_environment.start()
+    entered = threading.Event()
+
+    async def helper(request):
+        return {"cwd": "/testbed"}
+
+    def run(*args):
+        entered.set()
+        args[-2].abort.wait(5)
+        raise RuntimeError("terminated")
+
+    def fail(client):
+        raise RuntimeError("daemon unavailable")
+
+    monkeypatch.setattr(fake_environment, "_helper", helper)
+    monkeypatch.setattr(fake_environment, "_exec_sync", run)
+    monkeypatch.setattr(fake_environment, "_remove_sync", fail)
+    task = asyncio.create_task(fake_environment.execute(CommandSpec(args=["python"])))
+    while not entered.is_set():
+        await asyncio.sleep(0.01)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert fake_environment.container_id == "owned-container"
+    assert fake_environment.status == EnvironmentStatus.FAILED
+
+
+def _sql_patch(body):
+    return "diff --git a/src/x.sql b/src/x.sql\n--- a/src/x.sql\n+++ b/src/x.sql\n" + body
+
+
+def test_patch_hunk_lines_resembling_headers(config):
+    removed = _sql_patch("@@ -1,2 +1,2 @@\n--- comment\n+-- changed\n select 1;\n")
+    added = _sql_patch("@@ -1 +1,2 @@\n a = 1\n+++ x\n\\ No newline at end of file\n")
+    assert patch_paths(removed, config.model_dump()) == ["src/x.sql"]
+    assert patch_paths(added, config.model_dump()) == ["src/x.sql"]
+    two = PATCH + _sql_patch("@@ -1,2 +1,2 @@\n--- a\n+++ b\n \n")
+    assert patch_paths(two, config.model_dump()) == ["src/a.py", "src/x.sql"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "@@ -1,2 +1,2 @@\n-old\n+new\n",
+        "@@ -1 +1 @@\n-old\n-extra\n+new\n",
+        "@@ -1 +1 @@\n-old\nnot hunk content\n",
+        "@@ -1 +1\n-old\n+new\n",
+        "@@ -\u0661 +1 @@\n-old\n+new\n",
+        "@@ -1 +1 @@\n-old\n+new\n--- a/tests/a.py\n+++ b/tests/a.py\n",
+        "@@ -1 +1 @@\n-old\n+new\n"
+        "diff --git a/tests/a.py b/tests/a.py\n--- a/tests/a.py\n+++ b/tests/a.py\n"
+        "@@ -1 +1 @@\n-old\n+new\n",
+        "@@ -1 +1 @@\n-old\n+new\nrename from src/x.sql\n",
+        "@@ -1 +1 @@\n-old\r\n+new\n--- a/src/x.sql\r\n",
+    ],
+)
+def test_patch_hunk_counts_enforced(config, body):
+    with pytest.raises(ValueError):
+        patch_paths(_sql_patch(body), config.model_dump())
+
+
+@pytest.mark.parametrize("separator", ["\x0b", "\x0c", "\x1c", "\x85", "\u2028", "\r"])
+def test_patch_exotic_separator_header_rejected(config, separator):
+    patch = _sql_patch("").replace(
+        "+++ b/src/x.sql\n", f"+++ b/src/x.sql{separator}x/../../tests/a.py\n"
+    )
+    with pytest.raises(ValueError):
+        patch_paths(patch + "@@ -1 +1 @@\n-a\n+b\n", config.model_dump())
+
+
+def test_write_restore_failure_is_fatal(tmp_path, config, monkeypatch):
+    from perfpilot.execution import container_helper
+
+    (tmp_path / "src").mkdir()
+    target = tmp_path / "src/a.py"
+    target.write_text("orig\n")
+    config.repository_dir = str(tmp_path)
+    calls = []
+
+    def flaky(root, path, data, limit):
+        calls.append(data)
+        if len(calls) == 1:
+            target.write_bytes(b"par")
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(container_helper, "write_bytes", flaky)
+    request = {"action": "write", "path": "src/a.py", "content": "new\n"}
+    response = container_helper.dispatch(request, config.model_dump())
+    assert response["fatal"] is True
+    assert len(calls) == 2
+
+
+def test_write_restore_success_reraises(tmp_path, config, monkeypatch):
+    from perfpilot.execution import container_helper
+
+    (tmp_path / "src").mkdir()
+    target = tmp_path / "src/a.py"
+    target.write_text("orig\n")
+    config.repository_dir = str(tmp_path)
+    real = container_helper.write_bytes
+
+    def flaky(root, path, data, limit):
+        if data != b"orig\n":
+            target.write_bytes(b"par")
+            raise OSError(28, "No space left on device")
+        real(root, path, data, limit)
+
+    monkeypatch.setattr(container_helper, "write_bytes", flaky)
+    request = {"action": "write", "path": "src/a.py", "content": "new\n"}
+    with pytest.raises(OSError):
+        container_helper.dispatch(request, config.model_dump())
+    assert target.read_text() == "orig\n"

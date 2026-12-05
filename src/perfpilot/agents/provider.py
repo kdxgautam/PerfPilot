@@ -16,6 +16,10 @@ from google.auth.credentials import Credentials
 from google.genai import types
 from pydantic import BaseModel
 
+# Match the OpenAI adapter's per-call and per-response-chain tool output bounds.
+MAX_TOOL_RESPONSE_BYTES = 16 * 1024
+MAX_TOOL_HISTORY_BYTES = 48 * 1024
+
 
 def open_ledger(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -124,6 +128,7 @@ class GeminiProvider:
         self.requests = 0
         self.usage: list[dict[str, int]] = []
         self.can_request: Callable[[], bool] | None = None
+        self.on_tool_denied: Callable[[str, str, str], Awaitable[None]] | None = None
 
     async def close(self) -> None:
         await self.client.aio.aclose()
@@ -165,7 +170,9 @@ class GeminiProvider:
             for name in tool_names
         ]
         used = 0
-        while declarations and used < max_tools and self.requests < max_requests - 1:
+        tool_bytes = 0
+        exhausted = max_tools == 0
+        while declarations and not exhausted and self.requests < max_requests - 1:
             response = await self._call(
                 contents,
                 types.GenerateContentConfig(
@@ -185,23 +192,47 @@ class GeminiProvider:
                 break
             responses: list[types.Part] = []
             for call in calls:
-                if used >= max_tools:
-                    raise ValueError("Tool budget exhausted")
                 name = str(call.name)
                 args = dict(call.args or {})
-                result = await tool(name, args)
+                reason = ""
+                if exhausted or used >= max_tools:
+                    # Every call ID still gets a response; the batch never aborts the run.
+                    reason = "tool_budget_exhausted"
+                    result: dict[str, Any] = {"error": reason, "remaining_tools": 0}
+                else:
+                    used += 1
+                    result = await tool(name, args)
+                try:
+                    size = len(json.dumps(result, ensure_ascii=True).encode())
+                except (TypeError, ValueError):
+                    reason = "tool_result_invalid"
+                    result = {"error": reason, "remaining_tools": max(0, max_tools - used)}
+                    size = len(json.dumps(result).encode())
+                if size > MAX_TOOL_RESPONSE_BYTES or tool_bytes + size > MAX_TOOL_HISTORY_BYTES:
+                    reason = "tool_response_budget_exhausted"
+                    result = {"error": reason, "remaining_tools": 0}
+                    size = len(json.dumps(result).encode())
+                tool_bytes += size
+                if reason and self.on_tool_denied is not None:
+                    await self.on_tool_denied(name[:100], str(args.get("query", ""))[:200], reason)
                 responses.append(
                     types.Part.from_function_response(name=name, response=result, id=call.id)
                 )
-                used += 1
+                if reason in {"tool_budget_exhausted", "tool_response_budget_exhausted"}:
+                    exhausted = True
             contents.append(types.Content(role="user", parts=responses))
+            exhausted = exhausted or used >= max_tools
         if self.requests >= max_requests:
             raise ValueError("Model request budget exhausted")
-        contents.append(
-            types.Content(
-                role="user",
-                parts=[types.Part.from_text(text="Return the final structured result now.")],
+        final_instruction = "Return the final structured result now."
+        if exhausted and schema.__name__ == "InvestigationResult":
+            final_instruction += (
+                " Tool access is exhausted. Cite only runtime and source IDs already supplied. "
+                "If the evidence is insufficient, return hypotheses=[] and "
+                "termination_reason='insufficient_evidence'. Do not invent findings."
             )
+        contents.append(
+            types.Content(role="user", parts=[types.Part.from_text(text=final_instruction)])
         )
         response = await self._call(
             contents,

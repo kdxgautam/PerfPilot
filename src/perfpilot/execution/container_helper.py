@@ -111,8 +111,28 @@ def patch_paths(patch: str, config: dict[str, Any]) -> list[str]:
         raise ValueError("Patch is oversized or missing its final newline")
     paths: list[str] = []
     headers: list[str] = []
-    for line in patch.splitlines():
-        if line.startswith("diff --git "):
+    old = new = 0
+    # Git splits only on LF; hunk counts decide where file headers can appear.
+    for line in patch.split("\n")[:-1]:
+        if old or new:
+            if line == "" or line.startswith(" "):
+                old, new = old - 1, new - 1
+            elif line.startswith("-"):
+                old -= 1
+            elif line.startswith("+"):
+                new -= 1
+            elif not line.startswith("\\"):
+                raise ValueError("Malformed patch hunk")
+            if old < 0 or new < 0:
+                raise ValueError("Malformed patch hunk")
+            continue
+        if line.startswith("@@"):
+            hunk = re.match(r"@@ -[0-9]+(?:,([0-9]+))? \+[0-9]+(?:,([0-9]+))? @@", line)
+            if not hunk:
+                raise ValueError("Malformed patch hunk")
+            old = int(hunk[1]) if hunk[1] is not None else 1
+            new = int(hunk[2]) if hunk[2] is not None else 1
+        elif line.startswith("diff --git "):
             match = re.fullmatch(r"diff --git a/([^\s\"\\]+) b/([^\s\"\\]+)", line)
             if not match or match[1] != match[2]:
                 raise ValueError("Only existing-file text patches with simple paths are supported")
@@ -137,6 +157,8 @@ def patch_paths(patch: str, config: dict[str, Any]) -> list[str]:
             )
         ):
             raise ValueError("Patch operation is unsupported in M1")
+    if old or new:
+        raise ValueError("Malformed patch hunk")
     expected = [header for path in paths for header in (f"--- a/{path}", f"+++ b/{path}")]
     if not paths or not patch.startswith("diff --git ") or headers != expected:
         raise ValueError("Invalid unified diff headers")
@@ -325,7 +347,12 @@ def dispatch(request: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
         try:
             write_bytes(root, path, request["content"].encode(), config["max_file_bytes"])
         except Exception:
-            write_bytes(root, path, original, config["max_file_bytes"])
+            try:
+                write_bytes(root, path, original, config["max_file_bytes"])
+                if read_bytes(root, path, config["max_file_bytes"]) != original:
+                    raise ValueError("Restore verification failed")
+            except Exception:
+                return {"fatal": True, "error": "File restore failed; container must be discarded"}
             raise
         return {"ok": True}
     if action == "patch":

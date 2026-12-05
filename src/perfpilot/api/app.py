@@ -89,7 +89,7 @@ def create_app(bundle_root: Path | None = None) -> FastAPI:
         response.headers.update(SECURITY_HEADERS)
         return response
 
-    @app.get("/api/v1/health")
+    @app.api_route("/api/v1/health", methods=["GET", "HEAD"])
     def health() -> dict[str, Any]:
         return {"schema_version": 1, "status": "ready", "mode": "historical_evidence"}
 
@@ -203,17 +203,34 @@ def create_app(bundle_root: Path | None = None) -> FastAPI:
     if static_root:
         static = Path(static_root).resolve(strict=True)
 
-        @app.get("/{asset_path:path}", include_in_schema=False)
+        assets = static / "assets"
+        not_found = HTTPException(status_code=404, detail="Not found")
+
+        @app.api_route("/{asset_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
         def frontend(asset_path: str) -> FileResponse:
             if asset_path == "api" or asset_path.startswith("api/"):
-                raise HTTPException(status_code=404, detail="Not found")
-            candidate = (static / asset_path).resolve()
-            if not candidate.is_relative_to(static):
-                raise HTTPException(status_code=404, detail="Not found")
-            if not candidate.is_file():
-                candidate = static / "index.html"
-            if not candidate.is_file():
-                raise HTTPException(status_code=404, detail="Not found")
-            return FileResponse(candidate)
+                raise not_found
+            try:
+                candidate = (static / asset_path).resolve()
+                if not candidate.is_relative_to(static):
+                    raise not_found
+                if not candidate.is_file():
+                    # Only extensionless dashboard routes fall back to the application shell;
+                    # a missing script or asset must not be answered with HTML.
+                    last = asset_path.rstrip("/").rpartition("/")[2]
+                    if asset_path.startswith("assets/") or asset_path == "assets" or "." in last:
+                        raise not_found
+                    candidate = static / "index.html"
+                    if not candidate.is_file():
+                        raise not_found
+            except (OSError, ValueError) as error:
+                raise not_found from error
+            # Vite asset names are content-hashed; the shell must be revalidated after deploys.
+            cache = (
+                "public, max-age=31536000, immutable"
+                if candidate.is_relative_to(assets)
+                else "no-cache"
+            )
+            return FileResponse(candidate, headers={"Cache-Control": cache})
 
     return app

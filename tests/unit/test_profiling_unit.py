@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from perfpilot.execution import container_helper
 from perfpilot.profiling import analysis
 from perfpilot.profiling.engine import environment, summarize, validate_report
-from perfpilot.profiling.runner import resolve_source
+from perfpilot.profiling.runner import profile_stats, resolve_source
 from perfpilot.schemas.benchmarking import PUBLIC_ENV, BenchmarkSpec
 from perfpilot.schemas.execution import EnvironmentConfig
 from perfpilot.schemas.profiling import ProfileConfig
@@ -198,6 +198,66 @@ def test_actual_recursive_and_mutually_recursive_cprofile(tmp_path):
                 edge.self_seconds,
                 edge.cumulative_seconds,
             ) == values
+
+
+def busy(n):
+    total = 0
+    for i in range(n):
+        total += i
+    return total
+
+
+# Two code objects sharing one (file, line, name) label.
+first_lambda, second_lambda = (lambda: busy(2000)), (lambda: busy(10))
+
+
+def colliding_work():
+    for _ in range(5):
+        first_lambda()
+    for _ in range(3):
+        second_lambda()
+
+
+def test_colliding_cprofile_labels_are_aggregated(tmp_path):
+    profile = cProfile.Profile(subcalls=True, builtins=True)
+    profile.enable()
+    colliding_work()
+    profile.disable()
+    raw_lambdas = [e for e in profile.getstats() if getattr(e.code, "co_name", "") == "<lambda>"]
+    assert len(raw_lambdas) == 2 and len({cProfile.label(e.code) for e in raw_lambdas}) == 1
+    stats = profile_stats(profile)
+    key = cProfile.label(raw_lambdas[0].code)
+    primitive, total, own, cumulative, callers = stats[key]
+    assert (primitive, total) == (8, 8)
+    assert own == sum(e.inlinetime for e in raw_lambdas)
+    assert cumulative == sum(e.totaltime for e in raw_lambdas)
+    assert callers[cProfile.label(colliding_work.__code__)][0] == 8
+    # Labels without collisions match pstats exactly.
+    reference = pstats.Stats(profile).stats
+    assert reference[key][1] in {3, 5}
+    assert all(stats[k] == v for k, v in reference.items() if k != key)
+    spec = benchmark(tmp_path)
+    config = ProfileConfig()
+    report = validate_report(
+        analysis.bounded_report(envelope(stats, spec), config.model_dump()).decode(),
+        spec,
+        config,
+        "/testbed",
+    )
+    functions = {f.identity.name: f for f in report.functions}
+    edge = next(e for e in report.edges if e.callee_id == functions["busy"].identity.id)
+    assert functions["<lambda>"].total_calls == functions["busy"].total_calls == 8
+    assert edge.caller_id == functions["<lambda>"].identity.id and edge.total_calls == 8
+
+
+def test_incoming_edge_calls_cannot_exceed_callee_calls(tmp_path):
+    spec, config, raw = report_for(tmp_path)
+    value = json.loads(raw)
+    edge = value["edges"][0]
+    callee = next(f for f in value["functions"] if f["identity"]["id"] == edge["callee_id"])
+    edge["total_calls"] = callee["total_calls"] + 1
+    with pytest.raises(ValueError, match="caller/callee counts"):
+        validate_report(analysis.encode(value).decode(), spec, config, "/testbed")
 
 
 def test_rankings_duplicate_names_metrics_and_summary(tmp_path):

@@ -94,6 +94,36 @@ def test_static_frontend_fallback_excludes_api_paths(
     assert client.get("/").text == "<html>app</html>"
 
 
+def test_static_serving_rejects_missing_assets_and_sets_cache_policy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    static = tmp_path / "static"
+    (static / "assets").mkdir(parents=True)
+    (static / "index.html").write_text("<html>app</html>")
+    (static / "assets" / "app-1a2b.js").write_text("console.log(1)")
+    monkeypatch.setenv("PERFPILOT_STATIC_ROOT", str(static))
+    client = TestClient(create_app(ROOT), raise_server_exceptions=False)
+
+    # A missing hashed asset must not be answered with the HTML shell.
+    for path in ("/assets/missing.js", "/assets", "/assets/", "/favicon.ico", "/robots.txt"):
+        assert client.get(path).status_code == 404, path
+    # Malformed paths are client errors, not server errors.
+    for path in ("/a%00b", "/" + "x" * 5000):
+        assert client.get(path).status_code == 404, path
+
+    asset = client.get("/assets/app-1a2b.js")
+    assert asset.headers["cache-control"] == "public, max-age=31536000, immutable"
+    for path in ("/", "/index.html", "/investigations/" + "a" * 32):
+        response = client.get(path)
+        assert response.text == "<html>app</html>", path
+        assert response.headers["cache-control"] == "no-cache", path
+
+    head = client.head("/")
+    assert head.status_code == 200 and head.content == b""
+    assert client.head("/api/v1/health").status_code == 200
+    assert client.head("/assets/missing.js").status_code == 404
+
+
 def test_security_headers_on_api_static_and_error_responses(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

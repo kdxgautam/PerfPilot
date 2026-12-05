@@ -148,8 +148,12 @@ class DockerExecutionEnvironment(ExecutionEnvironment):
         task = asyncio.create_task(asyncio.to_thread(self._sdk, operation))
         try:
             return await asyncio.shield(task)
-        except asyncio.CancelledError:
-            await self._finish(task)
+        except asyncio.CancelledError as cancelled:
+            try:
+                await self._finish(task)
+            except Exception as failure:
+                # The caller's cancellation wins over a late worker error.
+                raise cancelled from failure
             raise
 
     @staticmethod
@@ -256,6 +260,8 @@ class DockerExecutionEnvironment(ExecutionEnvironment):
                 pull=False,
                 network_mode="none",
                 decode=True,
+                # docker-py otherwise sends timeout=None: bound stalled build streams.
+                timeout=max(1, math.ceil(self.config.preparation_timeout)),
                 labels={"io.perfpilot.prepared": key},
             )
             diagnostic = ""
@@ -379,8 +385,12 @@ class DockerExecutionEnvironment(ExecutionEnvironment):
         task = asyncio.create_task(cleanup())
         try:
             await asyncio.shield(task)
-        except asyncio.CancelledError:
-            await self._finish(task)
+        except asyncio.CancelledError as cancelled:
+            try:
+                await self._finish(task)
+            except Exception as failure:
+                # Preserve cancellation; FAILED status and retained tracking record the failure.
+                raise cancelled from failure
             raise
 
     async def reset(self) -> None:
@@ -467,10 +477,14 @@ class DockerExecutionEnvironment(ExecutionEnvironment):
         )
         try:
             return await asyncio.wait_for(asyncio.shield(worker), timeout)
-        except BaseException:
+        except BaseException as error:
             capture.abort.set()
             try:
                 await self._finish(asyncio.create_task(self._discard()))
+            except Exception as failure:
+                if not isinstance(error, asyncio.CancelledError):
+                    raise
+                error.__cause__ = failure
             finally:
                 try:
                     await self._finish(worker)
@@ -508,8 +522,11 @@ class DockerExecutionEnvironment(ExecutionEnvironment):
                 await self._discard()
                 raise InfrastructureExecutionError(str(response["error"]))
             return response
-        except asyncio.CancelledError:
-            await self._finish(asyncio.create_task(self._discard()))
+        except asyncio.CancelledError as cancelled:
+            try:
+                await self._finish(asyncio.create_task(self._discard()))
+            except Exception as failure:
+                raise cancelled from failure
             raise
         except InfrastructureExecutionError:
             await self._discard()
@@ -605,7 +622,11 @@ class DockerExecutionEnvironment(ExecutionEnvironment):
             status = ExecutionStatus.TIMED_OUT
         except asyncio.CancelledError as error:
             status, pending = ExecutionStatus.CANCELLED, error
-            await self._finish(asyncio.create_task(self._discard()))
+            try:
+                await self._finish(asyncio.create_task(self._discard()))
+            except Exception as failure:
+                # Cancellation stays pending; _discard leaves FAILED state and tracking.
+                error.__cause__ = failure
         except Exception as error:
             pending = (
                 error
@@ -629,7 +650,12 @@ class DockerExecutionEnvironment(ExecutionEnvironment):
             output_truncated=capture.truncated,
             status=status,
         )
-        await self._finish(asyncio.create_task(self._persist(result)))
+        try:
+            await self._finish(asyncio.create_task(self._persist(result)))
+        except Exception as failure:
+            if not isinstance(pending, asyncio.CancelledError):
+                raise
+            pending.__cause__ = failure
         if pending:
             raise pending
         return result

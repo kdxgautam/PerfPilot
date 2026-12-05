@@ -187,3 +187,102 @@ async def test_usage_includes_thinking_tokens_and_output_limit(tmp_path, monkeyp
     expected = (39 * 3 + (2 + 83) * 15) / 1_000_000
     assert provider.budget()["estimated_settled_usd"] == expected
     await provider.close()
+
+
+def function_calls(*queries):
+    return SimpleNamespace(
+        candidates=[
+            SimpleNamespace(
+                content=types.Content(
+                    role="model",
+                    parts=[
+                        types.Part(
+                            function_call=types.FunctionCall(
+                                id=f"call-{query}", name="read_source", args={"query": query}
+                            )
+                        )
+                        for query in queries
+                    ],
+                )
+            )
+        ]
+    )
+
+
+FINAL_PROPOSAL = SimpleNamespace(
+    text=json.dumps(
+        {"hypothesis_id": "h", "rationale": "r", "patch": "p", "preservation": "s", "risks": ""}
+    )
+)
+
+
+@pytest.mark.asyncio
+async def test_parallel_calls_over_tool_budget_are_denied_not_fatal(tmp_path, monkeypatch):
+    provider = offline_provider(tmp_path)
+    calls = []
+
+    async def fake_call(contents, config):
+        calls.append((list(contents), config))
+        provider.requests += 1
+        if len(calls) == 1:
+            return function_calls("a", "b", "c")
+        assert config.tools is None and config.response_json_schema is not None
+        return FINAL_PROPOSAL
+
+    monkeypatch.setattr(provider, "_call", fake_call)
+    executed = []
+    denied = []
+
+    async def tool(name, args):
+        executed.append(args["query"])
+        return {"value": args["query"]}
+
+    async def on_denied(name, query, reason):
+        denied.append((name, query, reason))
+
+    provider.on_tool_denied = on_denied
+    result = await provider.respond("prompt", CandidateProposal, tool, ["read_source"], 2, 5)
+    assert result.hypothesis_id == "h"
+    assert executed == ["a", "b"]
+    assert len(calls) == 2
+    responses = calls[1][0][2].parts
+    assert [p.function_response.id for p in responses] == ["call-a", "call-b", "call-c"]
+    assert responses[2].function_response.response == {
+        "error": "tool_budget_exhausted",
+        "remaining_tools": 0,
+    }
+    assert denied == [("read_source", "c", "tool_budget_exhausted")]
+    await provider.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("queries", "expected"),
+    [
+        # Three 15 KiB outputs fit the 48 KiB chain; the fourth exceeds it.
+        (("a", "b", "c", "d"), ["value", "value", "value", "tool_response_budget_exhausted"]),
+        # One output above 16 KiB is replaced and ends tool access, as in OpenAI.
+        (("big", "a"), ["tool_response_budget_exhausted", "tool_budget_exhausted"]),
+    ],
+)
+async def test_tool_output_byte_caps_match_openai_adapter(
+    tmp_path, monkeypatch, queries, expected
+):
+    provider = offline_provider(tmp_path)
+    calls = []
+
+    async def fake_call(contents, config):
+        calls.append(list(contents))
+        provider.requests += 1
+        return function_calls(*queries) if len(calls) == 1 else FINAL_PROPOSAL
+
+    monkeypatch.setattr(provider, "_call", fake_call)
+
+    async def tool(name, args):
+        return {"value": "x" * (17 * 1024 if args["query"] == "big" else 15 * 1024)}
+
+    await provider.respond("prompt", CandidateProposal, tool, ["read_source"], 12, 5)
+    results = [p.function_response.response for p in calls[1][2].parts]
+    assert [r.get("error", "value") for r in results] == expected
+    assert len(calls) == 2  # no further tool turn; the final structured call follows
+    await provider.close()
