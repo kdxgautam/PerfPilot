@@ -20,7 +20,12 @@ dependencies = [
     "openai==3.63.0",
     "fastapi>=0.165,<0.166",
     "uvicorn>=0.38,<1",
+    "rich>=14,<16",
+    "questionary>=2,<3",
 ]
+
+[project.scripts]
+perfpilot = "perfpilot.cli:main"
 
 [dependency-groups]
 dev = [
@@ -52,3 +57,20 @@ disallow_untyped_defs = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/perfpilot"]
+
+[tool.hatch.build.targets.sdist]
+# Source releases carry code, tests, docs and the portable evidence bundle only. Agent skills,
+# recording materials, videos and local development or benchmark artifacts stay out.
+exclude = [
+    "/.agents",
+    "/.playwright-cli",
+    "/artifacts",
+    "/dist",
+    "*.mp4",
+    "/.env.local",
+    "/.mypy_cache",
+    "/.pytest_cache",
+    "/.ruff_cache",
+    "/frontend/node_modules",
+    "/frontend/dist",
+]

@@ -1,0 +1,336 @@
+"""Argument parsing and dispatch. Heavy engine modules load only for the commands using them."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from perfpilot.cli.codes import ExitCode, Refused, UsageError
+from perfpilot.cli.interrupts import Interrupted
+from perfpilot.cli.output import Reporter, choose_mode
+from perfpilot.cli.settings import resolve_paths
+
+INFRASTRUCTURE_ERRORS = {
+    "DockerUnavailable",
+    "ImagePreparationError",
+    "ContainerLifecycleError",
+    "InfrastructureExecutionError",
+    "InvalidEnvironmentState",
+}
+EPILOG = """Run `perfpilot` with no arguments in an interactive terminal for the menu.
+
+exit codes:
+  0  success: accepted verdict, healthy doctor, completed listing or replay
+  1  unexpected internal error, or stdout closed by the reader
+  2  usage or argument error
+  3  completed, not accepted (rejected, regression, no significant improvement)
+  4  inconclusive (unreliable measurement, deadline stop, partial profile)
+  5  refused before execution (approval, authorization or prerequisite missing)
+  6  infrastructure or environment failure (Docker, invalid baseline, failed profile)
+  7  evidence bundle missing or invalid
+  130 interrupted (Ctrl+C) after cleanup
+"""
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> Any:  # noqa: D102 - argparse override
+        self.print_usage(sys.stderr)
+        print(f"{self.prog}: error: {message}", file=sys.stderr)
+        raise SystemExit(ExitCode.USAGE)
+
+
+def positive_speed(value: str) -> float:
+    speed = float(value)
+    if not 0.1 <= speed <= 1000:
+        raise argparse.ArgumentTypeError("speed must be between 0.1 and 1000")
+    return speed
+
+
+def non_negative(value: str) -> float:
+    number = float(value)
+    if not 0 <= number <= 3600:
+        raise argparse.ArgumentTypeError("must be between 0 and 3600 seconds")
+    return number
+
+
+def build_parser() -> argparse.ArgumentParser:
+    common = Parser(add_help=False)
+    common.add_argument("--json", action="store_true", help="JSONL output on stdout")
+    common.add_argument("--plain", action="store_true", help="plain line output (no live display)")
+    common.add_argument(
+        "--root",
+        type=Path,
+        help="directory that default paths resolve from (default: current directory)",
+    )
+    with_bundle = Parser(add_help=False)
+    with_bundle.add_argument(
+        "--bundle", type=Path, help="evidence bundle (default ROOT/demo/evidence)"
+    )
+    with_artifacts = Parser(add_help=False)
+    with_artifacts.add_argument(
+        "--artifacts", type=Path, help="CLI artifact directory (default ROOT/artifacts/cli)"
+    )
+    parser = Parser(
+        prog="perfpilot",
+        description="Bounded performance engineering on approved benchmarks.",
+        epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    commands = parser.add_subparsers(dest="command", required=True, parser_class=Parser)
+    commands.add_parser(
+        "doctor",
+        parents=[common, with_bundle, with_artifacts],
+        help="check local prerequisites (read-only)",
+    )
+    commands.add_parser("tasks", parents=[common], help="list approved tasks")
+    optimize = commands.add_parser(
+        "optimize",
+        parents=[common, with_artifacts],
+        help="run the optimization workflow on an approved task",
+    )
+    optimize.add_argument("--task", required=True)
+    optimize.add_argument(
+        "--live", action="store_true", help="live inference (refused in this release)"
+    )
+    verify = commands.add_parser(
+        "verify", parents=[common, with_artifacts], help="verify a patch in isolated containers"
+    )
+    verify.add_argument("--task", required=True)
+    verify.add_argument("--patch", required=True, type=Path)
+    verify.add_argument("--approval", type=Path, help="operator image-preparation approval")
+    verify.add_argument("--refresh-baseline", action="store_true")
+    profile = commands.add_parser(
+        "profile", parents=[common, with_artifacts], help="profile the baseline workload"
+    )
+    profile.add_argument("--task", required=True)
+    profile.add_argument("--approval", type=Path, help="operator image-preparation approval")
+    replay = commands.add_parser(
+        "replay",
+        parents=[common, with_bundle],
+        help="play back a recorded investigation (no execution)",
+    )
+    selector = replay.add_mutually_exclusive_group(required=True)
+    selector.add_argument("--run-id")
+    selector.add_argument("--task")
+    pacing = replay.add_mutually_exclusive_group()
+    pacing.add_argument("--speed", type=positive_speed, default=None, help="default 10")
+    pacing.add_argument("--instant", action="store_true")
+    replay.add_argument("--max-gap", type=non_negative, default=None)
+    commands.add_parser(
+        "runs", parents=[common, with_bundle, with_artifacts], help="list recorded and local runs"
+    )
+    serve = commands.add_parser(
+        "serve",
+        parents=[common, with_bundle],
+        help="serve the read-only evidence viewer on 127.0.0.1",
+    )
+    serve.add_argument("--port", type=int, default=8000)
+    return parser
+
+
+def tasks(reporter: Reporter) -> int:
+    from perfpilot.cli.tasks import TASKS
+
+    rows = [
+        {
+            "id": t.id,
+            "kind": t.kind,
+            "image": t.image,
+            "offline_optimize": t.offline_optimize,
+            "live_optimize": False,
+            "note": t.note,
+        }
+        for t in TASKS.values()
+    ]
+    reporter.section(
+        "Approved tasks",
+        [
+            f"{r['id']:<24} {r['kind']:<16} offline optimize: "
+            f"{'yes' if r['offline_optimize'] else 'no '}  {r['note']}"
+            for r in rows
+        ],
+    )
+    reporter.result("tasks", ExitCode.OK, {"tasks": rows})
+    return ExitCode.OK
+
+
+def run_docker(coroutine: Any, reporter: Reporter) -> int:
+    from perfpilot.cli.interrupts import run_interruptible
+
+    def notify(message: str) -> None:
+        print(f"perfpilot: {message}", file=sys.stderr, flush=True)
+
+    return int(run_interruptible(coroutine, notify=notify, ignore_after_interrupt=True))
+
+
+def dispatch(args: argparse.Namespace, reporter: Reporter, runtime: Any = None) -> int:
+    paths = resolve_paths(
+        args.root, getattr(args, "bundle", None), getattr(args, "artifacts", None)
+    )
+    if args.command == "tasks":
+        return tasks(reporter)
+    if args.command == "replay":
+        from perfpilot.cli.replay import replay
+
+        return replay(
+            reporter,
+            bundle_path=paths.bundle,
+            run_id=args.run_id,
+            task=args.task,
+            speed=args.speed or 10.0,
+            instant=args.instant,
+            max_gap=args.max_gap,
+        )
+    if args.command == "runs":
+        from perfpilot.cli.utility import runs
+
+        return runs(reporter, paths.bundle, runtime.root if runtime else paths.artifacts)
+    if args.command == "serve":
+        from perfpilot.cli.utility import serve
+
+        return serve(paths.bundle, args.port)
+    if args.command == "doctor":
+        from perfpilot.cli.doctor import doctor
+
+        return run_docker(doctor(reporter, paths), reporter)
+    from perfpilot.cli import execute
+
+    runtime = runtime or execute.Runtime(root=paths.artifacts)
+    if args.command == "optimize":
+        return run_docker(execute.optimize(args.task, args.live, reporter, runtime), reporter)
+    if args.command == "verify":
+        return run_docker(
+            execute.verify(
+                args.task, args.patch, args.approval, args.refresh_baseline, reporter, runtime
+            ),
+            reporter,
+        )
+    if args.command == "profile":
+        return run_docker(execute.profile(args.task, args.approval, reporter, runtime), reporter)
+    raise UsageError(f"Unknown command {args.command}")
+
+
+def _infrastructure(error: BaseException) -> bool:
+    return any(
+        cls.__name__ in INFRASTRUCTURE_ERRORS or cls.__module__.startswith("docker.errors")
+        for cls in type(error).__mro__
+    )
+
+
+def _leftovers(owned: set[str] | None = None) -> tuple[str, list[str]]:
+    """Describe containers owned by this run (by label value); never removes anything."""
+    try:
+        from contextlib import closing
+
+        import docker
+
+        with closing(docker.from_env(timeout=5)) as client:
+            labelled = client.containers.list(
+                all=True, filters={"label": "io.perfpilot.environment"}
+            )
+    except Exception:
+        return "Docker cleanup state could not be checked; run `perfpilot doctor`.", []
+    if owned is None:
+        if labelled:
+            return (
+                f"{len(labelled)} PerfPilot container(s) exist; run `perfpilot doctor`.",
+                [str(c.name) for c in labelled],
+            )
+        return "No PerfPilot containers remain.", []
+    mine = [str(c.name) for c in labelled if c.labels.get("io.perfpilot.environment") in owned]
+    others = len(labelled) - len(mine)
+    text = (
+        f"{len(mine)} container(s) owned by this run remain: {', '.join(mine)}."
+        if mine
+        else f"No containers owned by this run remain ({len(owned)} environment(s) checked)."
+    )
+    if others:
+        text += f" {others} other PerfPilot container(s) exist and were not touched."
+    return text, mine
+
+
+def interrupted_report(reporter: Reporter, command: str, error: Any) -> int:
+    owned = set(reporter.environments)
+    state, remaining = _leftovers(owned)
+    if not error.completed and error.error is None:
+        cleanup = "Cleanup did not finish within its time bound."
+    elif error.error is not None:
+        cleanup = f"Cleanup reported a failure: {type(error.error).__name__}: {error.error}"
+    else:
+        cleanup = "Cancellation and cleanup completed."
+    return fail(
+        reporter,
+        command,
+        ExitCode.INTERRUPTED,
+        f"Interrupted ({error.interrupts} interrupt(s)). {cleanup} {state}",
+        cleanup_completed=error.completed and not remaining,
+        remaining_owned_containers=remaining,
+    )
+
+
+def fail(reporter: Reporter, command: str, code: ExitCode, message: str, **extra: Any) -> int:
+    if reporter.mode == "json":
+        reporter.result(command, code, {"error": message, **extra})
+    else:
+        print(f"perfpilot {command}: {message}", file=sys.stderr)
+        request = extra.get("approval_request")
+        if request:
+            print(json.dumps(request, indent=2))
+    return code
+
+
+def interactive_terminal() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb"
+
+
+def main(argv: Sequence[str] | None = None, *, runtime: Any = None) -> int:
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if not raw and interactive_terminal():
+        from perfpilot.cli.menu import interactive
+
+        return interactive()
+    args = build_parser().parse_args(raw)
+    reporter = Reporter(choose_mode(args.json, args.plain))
+    command = args.command
+    docker_command = command in {"optimize", "verify", "profile"}
+    try:
+        return int(dispatch(args, reporter, runtime))
+    except Interrupted as error:
+        reporter.close()
+        return interrupted_report(reporter, command, error)
+    except BrokenPipeError:
+        # The reader closed stdout (for example `| head`); stop quietly.
+        reporter.close()
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        return ExitCode.INTERNAL_ERROR
+    except KeyboardInterrupt:
+        reporter.close()
+        state = _leftovers()[0] if docker_command else "No execution was running."
+        return fail(
+            reporter,
+            command,
+            ExitCode.INTERRUPTED,
+            "Interrupted. Running work was cancelled; the workflow records a cancelled result "
+            f"and container cleanup runs in shielded handlers. {state}",
+        )
+    except UsageError as error:
+        return fail(reporter, command, ExitCode.USAGE, str(error))
+    except Refused as error:
+        return fail(reporter, command, ExitCode.REFUSED, str(error), approval_request=error.request)
+    except Exception as error:
+        reporter.close()
+        if type(error).__name__ == "EvidenceInvalid":
+            return fail(reporter, command, ExitCode.EVIDENCE_INVALID, str(error))
+        if _infrastructure(error):
+            return fail(
+                reporter, command, ExitCode.INFRASTRUCTURE, f"{type(error).__name__}: {error}"
+            )
+        return fail(
+            reporter, command, ExitCode.INTERNAL_ERROR, f"{type(error).__name__}: {error}"[:500]
+        )
