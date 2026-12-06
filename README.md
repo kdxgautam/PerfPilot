@@ -13,7 +13,7 @@ PerfPilot is a bounded autonomous performance engineering agent for approved Pyt
 | Independently verified optimizations | **2 of 3** intended cases |
 | Best verified speedup | **1.97×** on `sympy__sympy-26063` |
 | Source discovery Recall@10 | **37.50% BM25 → 94.44% dense SIE**, across 12 frozen queries |
-| Product validation | **326 passing tests** at M12A: 290 unit, 33 Docker integration, 3 frontend (up from **324** at M11) |
+| Product validation | **386 passing tests** after the pre-submission audit: 349 unit, 33 Docker integration, 4 frontend |
 
 The retrieval comparison measures code discovery on a frozen query set. It does **not** establish that SIE alone caused the downstream benchmark speedups. The four-way ablation, including lexical wins and ranking regressions, is in the [evaluation report](docs/evaluation.md).
 
@@ -68,7 +68,7 @@ Actual release-bundle captures: [overview](docs/assets/overview.png), [generated
 
 Agents receive bounded search and source tools, not an arbitrary shell or filesystem. Candidate patches can change approved existing source files only inside isolated evaluation environments. Tests, trusted workload configuration, evaluation resources, and host repository files are protected. Model findings are labeled as model generated; host workflow state supplies authoritative verdicts and termination reasons. Ten simulated adversarial probes exercised specific denials, and the 24884 run recorded a real duplicate-patch denial. These controls do not establish comprehensive malicious-code or prompt-injection resistance. The Docker runner is not a public hostile-code sandbox.
 
-Current scope is the approved SymPy benchmarks and controlled fixture, not arbitrary repository onboarding or production deployment. Live workflow launch in the dashboard is deferred. New source transmission, inference spending, external patch application, public deployment, and submission require separate operator decisions.
+Current scope is the approved SymPy benchmarks and controlled fixture, not arbitrary repository onboarding or production deployment. Live workflow launch in the dashboard is deferred. The public viewer is read-only. New source transmission, inference spending and external patch application require separate operator decisions.
 
 ## Repository guide
 

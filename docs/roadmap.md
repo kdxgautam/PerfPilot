@@ -14,9 +14,9 @@ Updated December 4, 2026. The Infer-a-Thon submission deadline is December 7, 20
 | M10 | General repository onboarding | Deferred |
 | [M11](milestones/M11.md) | Read-only API and historical investigation dashboard | Approved |
 | [M12A](milestones/M12.md) | Local release package, portable evidence and final validation | Prepared locally; no publication |
-| M12B | Public read-only deployment preparation and deployment | Deployed to Cloud Run; health, evidence and dashboard routes verified |
-| M12C | Publication and final submission | Deferred for separate review and operator approval; demo video recording deferred |
+| M12B | Public read-only deployment preparation and deployment | Deployed to Cloud Run; redeployed December 6 with audit fixes (revision 00002) |
+| M12C | Publication and final submission | Repository public and pushed; demo video and form submission remaining |
 
 PerfPilot accepts an optimization only after correctness, reliable performance evidence and fresh independent verification of the exact patch. Models propose; host-controlled code validates. No candidate is automatically applied to the host repository. Original benchmark images, failed attempts, cumulative ledgers and ignored operator artifacts remain preserved.
 
-M12A adds release documentation and a portable historical demo. It authorizes no new benchmark, paid inference, push, deployment or external submission. M12B must not expose the optimization engine, Docker daemon, inference credentials or writable accounting databases. No demo video has been recorded or generated; recording remains deferred.
+M12A adds release documentation and a portable historical demo. It authorizes no new benchmark, paid inference, push, deployment or external submission. M12B must not expose the optimization engine, Docker daemon, inference credentials or writable accounting databases. A demo video script is in [submission materials](submission.md#demo-video-script); the recording is pending.
