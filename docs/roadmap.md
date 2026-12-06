@@ -16,7 +16,8 @@ Updated December 6, 2026. The Infer-a-Thon submission deadline is December 7, 20
 | [M12A](milestones/M12.md) | Local release package, portable evidence and final validation | Prepared locally; no publication |
 | M12B | Public read-only deployment preparation and deployment | Deployed to Cloud Run; redeployed December 6 with audit fixes (revision 00002) |
 | M12C | Publication and final submission | Local demo video created; upload and form submission remaining |
-| [M13](milestones/M13.md) | Unified developer CLI with progressive event output and terminal replay | Released locally and feature-frozen: offline CLI, live event output, replay, interrupt hardening (M13.1), interactive menu (M13.2); 513 tests passing. Fixture measurement fix, general live authorization and native Windows support deferred; not yet published |
+| [M13](milestones/M13.md) | Unified developer CLI with progressive event output and terminal replay | Released locally and feature-frozen: offline CLI, live event output, replay, interrupt hardening (M13.1), interactive menu (M13.2); 513 tests passing at release. Fixture measurement fix and native Windows support deferred; not yet published |
+| [M14](milestones/M14.md) | Live autonomous CLI execution with single-use operator authorization | Implemented for `sympy__sympy-26063` only; one approved live run independently verified at 1.924×; 519 unit and 37 Docker integration tests passing. Not added to the three-case evaluation; not yet published |
 
 PerfPilot accepts an optimization only after correctness, reliable performance evidence and fresh independent verification of the exact patch. Models propose; host-controlled code validates. No candidate is automatically applied to the host repository. Original benchmark images, failed attempts, cumulative ledgers and ignored operator artifacts remain preserved.
 

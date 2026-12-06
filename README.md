@@ -41,7 +41,7 @@ The geometric mean is **1.605× across the two independently verified cases only
 
 The read-only dashboard is also available at [the public historical viewer](https://perfpilot-evidence-620483789265.asia-south1.run.app). It serves the same sanitized bundle and does not start benchmarks, providers or the optimization workflow.
 
-The current demonstration is a live autonomous CLI run of `sympy__sympy-26063` on December 6, 2026, recorded in the interactive menu: real Docker baseline and profiling, Superlinked SIE retrieval, eight OpenAI `gpt-6.2-sol` requests, one generated patch, and an independent confirmation at 1.924×. It is a separate demonstration, not one of the three evaluation cases; see [M14](docs/milestones/M13.md#live-demonstration-run). The recording is kept locally and is not part of the repository.
+The current demonstration is a live autonomous CLI run of `sympy__sympy-26063` on December 6, 2026, recorded in the interactive menu: real Docker baseline and profiling, Superlinked SIE retrieval, eight OpenAI `gpt-6.2-sol` requests, one generated patch, and an independent confirmation at 1.924×. It is a separate demonstration, not one of the three evaluation cases; see [M14](docs/milestones/M14.md#live-demonstration-run). The recording is kept locally and is not part of the repository.
 
 The repository includes a sanitized, hashed [demo bundle](demo/evidence/). Historical replay starts no benchmark, Docker container, or paid inference request. After the first dependency installation, browsing needs no network access or credentials.
 
@@ -96,7 +96,7 @@ uv run perfpilot serve                                    # read-only viewer on 
 - **Ctrl+C:** the first Ctrl+C (or SIGTERM) cancels the run. Repeated presses are acknowledged and ignored while the run removes its own containers, up to 180 s, and then the CLI exits 130 with the cleanup outcome. SIGKILL, host crashes and Docker daemon failures are not covered; `perfpilot doctor` reports leftover containers.
 - **Paths:** defaults resolve from the working directory (`demo/evidence`, `artifacts/cli`, `.env.local`, the LLM ledger). From elsewhere, pass `--root <checkout>`, or `--bundle` and `--artifacts` explicitly; `doctor` prints the resolved paths. Credentials come only from the environment and `<root>/.env.local`.
 - **Platform:** Linux with a Linux Docker Engine. Native Windows execution is unsupported and has not been validated; the measurement lock uses `fcntl`.
-- **Details:** see [M13](docs/milestones/M13.md).
+- **Details:** see [M13](docs/milestones/M13.md) and, for live runs, [M14](docs/milestones/M14.md).
 
 ## Safety and limits
 
