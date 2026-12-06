@@ -72,6 +72,24 @@ def environment(spec: BenchmarkSpec, config: ProfileConfig) -> DockerExecutionEn
     )
 
 
+async def preparation_status(
+    spec: BenchmarkSpec, config: ProfileConfig | None = None
+) -> dict[str, object]:
+    """Report whether profiling would prepare a new image, without building it."""
+    spec, config = normalized(spec, config)
+    return await environment(spec, config).preparation_status()
+
+
+def normalized(
+    spec: BenchmarkSpec, config: ProfileConfig | None
+) -> tuple[BenchmarkSpec, ProfileConfig]:
+    """The exact revalidation profiling applies; it fixes the prepared-image identity."""
+    return (
+        BenchmarkSpec.model_validate(spec.model_dump()),
+        ProfileConfig.model_validate((config or ProfileConfig()).model_dump()),
+    )
+
+
 def close(left: float | None, right: float | None) -> bool:
     return (
         left is None
@@ -353,8 +371,7 @@ def summarize(
 async def profile_workload(
     spec: BenchmarkSpec, config: ProfileConfig | None = None
 ) -> ProfileResult:
-    spec = BenchmarkSpec.model_validate(spec.model_dump())
-    config = ProfileConfig.model_validate((config or ProfileConfig()).model_dump())
+    spec, config = normalized(spec, config)
     if spec.performance.method != "callable":
         raise ValueError("M3 profiles synchronous callable workloads only")
     result = ProfileResult(

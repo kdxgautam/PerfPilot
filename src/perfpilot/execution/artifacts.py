@@ -1,13 +1,45 @@
 """Bounded local artifacts with no caller-selected filenames or symlink traversal."""
 
 import asyncio
+import contextvars
 import json
 import os
 import re
 import stat
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+EventObserver = Callable[[str, dict[str, Any]], None]
+_observer: contextvars.ContextVar[EventObserver | None] = contextvars.ContextVar(
+    "perfpilot_event_observer", default=None
+)
+
+
+@contextmanager
+def observe_events(callback: EventObserver) -> Iterator[None]:
+    """Notify ``callback(journal_id, record)`` after each journal line is persisted.
+
+    The observer is display-only: it receives a copy of the persisted, redacted record and
+    any exception it raises is discarded, so it cannot change engine outcomes or evidence.
+    """
+    token = _observer.set(callback)
+    try:
+        yield
+    finally:
+        _observer.reset(token)
+
+
+def _notify(journal: str, line: str) -> None:
+    callback = _observer.get()
+    if callback is None:
+        return
+    try:
+        callback(journal, json.loads(line))
+    except Exception:
+        pass
 
 
 class ArtifactManager:
@@ -92,3 +124,4 @@ class ArtifactManager:
         value = {"event": event, "at": datetime.now(UTC).isoformat(), **details}
         line = json.dumps(self.redact_value(value), default=str) + "\n"
         await asyncio.to_thread(self._write, self.environment_id, "events.jsonl", line, True, False)
+        _notify(self.environment_id, line)

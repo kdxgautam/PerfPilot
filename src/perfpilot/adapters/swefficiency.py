@@ -14,14 +14,16 @@ from perfpilot.schemas.execution import EnvironmentConfig, PullPolicy
 # them could change test outcomes without touching a test file.
 SYMPY_TEST_SUPPORT = ["sympy/testing", "sympy/utilities/pytest.py"]
 
+# The explicit operator allowlist; adapter data files are never discovered dynamically.
+APPROVED_TASKS = ("sympy__sympy-26063", "sympy__sympy-26710", "sympy__sympy-24884")
+
 
 def sympy_26063(*, artifact_dir: Path = Path("artifacts/sympy-m2")) -> BenchmarkSpec:
     return sympy_task("sympy__sympy-26063", artifact_dir=artifact_dir)
 
 
 def sympy_task(task: str, *, artifact_dir: Path) -> BenchmarkSpec:
-    allowed = {"sympy__sympy-26063", "sympy__sympy-26710", "sympy__sympy-24884"}
-    if task not in allowed:
+    if task not in APPROVED_TASKS:
         raise ValueError("Unapproved benchmark task")
     data = json.loads(
         Path(__file__)

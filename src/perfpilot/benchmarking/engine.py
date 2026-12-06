@@ -40,6 +40,14 @@ from perfpilot.schemas.benchmarking import (
 from perfpilot.schemas.execution import CommandSpec, PullPolicy
 
 
+async def _measurement_event(env: DockerExecutionEnvironment, name: str, **details: Any) -> None:
+    """Additive per-container journal entry; a journal failure never alters a measurement."""
+    try:
+        await env.artifacts.event(name, **details)
+    except Exception:
+        pass
+
+
 def digest(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
 
@@ -200,6 +208,9 @@ class VerificationEngine:
         start = time.monotonic()
         stage = start
         stage_name = "preparation_seconds"
+        await _measurement_event(
+            env, "measurement_started", mode=mode, selection=selection, patched=patch is not None
+        )
         try:
             await env.start()
             evidence.overhead.preparation_seconds = time.monotonic() - stage
@@ -259,11 +270,28 @@ class VerificationEngine:
             finally:
                 evidence.overhead.cleanup_seconds = time.monotonic() - stage
                 evidence.overhead.total_seconds = time.monotonic() - start
-                await DockerExecutionEnvironment._finish(
-                    asyncio.create_task(
-                        env.artifacts.write_json(uuid.uuid4().hex, evidence.model_dump(mode="json"))
+
+                async def record() -> None:
+                    await env.artifacts.write_json(
+                        uuid.uuid4().hex, evidence.model_dump(mode="json")
                     )
-                )
+                    seconds = (
+                        (evidence.report or {}).get("seconds") if mode == "performance" else None
+                    )
+                    await _measurement_event(
+                        env,
+                        "measurement_completed",
+                        mode=mode,
+                        selection=selection,
+                        patched=patch is not None,
+                        ok=evidence.error is None and not evidence.patch_rejected,
+                        patch_rejected=evidence.patch_rejected,
+                        workload_seconds=seconds if isinstance(seconds, (int, float)) else None,
+                        total_seconds=round(evidence.overhead.total_seconds, 3),
+                        cleanup_confirmed=evidence.overhead.cleanup_confirmed,
+                    )
+
+                await DockerExecutionEnvironment._finish(asyncio.create_task(record()))
         return evidence
 
     async def _correctness(self, spec: BenchmarkSpec, patch: str | None) -> CorrectnessResult:
@@ -400,6 +428,10 @@ class VerificationEngine:
         if result.valid and not identity.get("cache_disabled"):
             write_cache(spec.cache_dir, key, result.model_dump(mode="json"))
         return result
+
+    async def preparation_status(self, spec: BenchmarkSpec) -> dict[str, Any]:
+        """Report whether verification would prepare a new image, without building it."""
+        return await self._environment(spec).preparation_status()
 
     async def establish_baseline(
         self, spec: BenchmarkSpec, *, force: bool = False

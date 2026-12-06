@@ -146,6 +146,74 @@ def post_image_digest(patch: str, index: RetrievalIndex) -> str | None:
     return hashlib.sha256(json.dumps(sorted(images.items())).encode()).hexdigest()
 
 
+def tool_summary(name: str, value: Any) -> dict[str, Any]:
+    """Bounded counts and identities for the journal; never source text."""
+    try:
+        if name == "get_profile":
+            top = value[0]["identity"].get("name") if value else None
+            return {"functions": len(value), "top": str(top)[:120] if top else None}
+        if name == "get_call_context":
+            return {"edges": len(value)}
+        if name == "lookup_symbol":
+            return {"matches": len(value)}
+        if name == "read_source":
+            return {
+                "path": str(value["path"])[:200],
+                "line": value["line"],
+                "characters": len(value["source"]),
+            }
+        if name == "search_code":
+            hits = value["hits"]
+            return {
+                "status": value["status"],
+                "method": value["method"],
+                "hits": len(hits),
+                "top_path": str(hits[0]["path"])[:200] if hits else None,
+            }
+    except (KeyError, IndexError, TypeError, AttributeError):
+        pass
+    return {}
+
+
+def measured(check: Any) -> dict[str, Any]:
+    """Host-measured values from a verification result, for the journal only."""
+    comparison = getattr(check, "comparison", None)
+    correctness = getattr(check, "correctness", None)
+    band = getattr(comparison, "observed_speedup_band", None)
+    return {
+        "speedup": getattr(comparison, "speedup", None),
+        "observed_speedup_band": list(band) if band else None,
+        "tests_passed": getattr(correctness, "passed", None),
+        "tests_failed": getattr(correctness, "failed", None),
+        "reasons": [str(r)[:200] for r in (getattr(comparison, "reasons", None) or [])[:3]],
+    }
+
+
+def baseline_summary(base: Any) -> dict[str, Any]:
+    correctness = getattr(base, "correctness", None)
+    performance = getattr(base, "performance", None)
+    return {
+        "tests_passed": getattr(correctness, "passed", None),
+        "median_seconds": getattr(performance, "median", None),
+        "cv": getattr(performance, "cv", None),
+    }
+
+
+def profile_summary(profile: Any) -> dict[str, Any]:
+    hotspots = []
+    for item in (getattr(profile, "hotspots", None) or [])[:3]:
+        function = getattr(item, "function", None)
+        identity = getattr(function, "identity", None)
+        hotspots.append(
+            {
+                "name": str(getattr(identity, "name", ""))[:120],
+                "self_seconds": getattr(function, "self_seconds", None),
+            }
+        )
+    status = getattr(profile, "status", None)
+    return {"status": getattr(status, "value", status), "hotspots": hotspots}
+
+
 INVESTIGATION_TOOLS = [
     "get_profile",
     "get_call_context",
@@ -221,8 +289,8 @@ async def run_optimization(
             "next_offset": len(excerpt) if len(excerpt) < len(source) else None,
         }
 
-    async def trace(stage: str, **details: Any) -> None:
-        await artifacts.event(stage, **details)
+    async def trace(kind: str, /, **details: Any) -> None:
+        await artifacts.event(kind, **details)
 
     def search_attempt_bound() -> int:
         return 2 * getattr(retrieval, "max_attempts", 1) if retrieval else 1
@@ -337,7 +405,7 @@ async def run_optimization(
             }
         else:
             raise ValueError("Unknown or prohibited tool")
-        await trace("tool", tool=name, query=query[:200])
+        await trace("tool", tool=name, query=query[:200], result=tool_summary(name, value))
         return {"value": value}
 
     async def tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -374,13 +442,32 @@ async def run_optimization(
         await trace("prepare", index=index.id)
         return {"stage": "baseline", "attempts": 0}
 
+    async def skipped(stage: str, reason: str) -> State:
+        await trace("stage_skipped", stage=stage, reason=reason)
+        return {"stage": "report", "reason": reason}
+
+    async def responded(phase: str, schema: type, started: float) -> None:
+        usage = getattr(model, "usage", None) or []
+        last = usage[-1] if usage and isinstance(usage[-1], dict) else {}
+        await trace(
+            "model_response",
+            phase=phase,
+            response_type=schema.__name__,
+            requests=getattr(model, "requests", None),
+            elapsed_seconds=round(time.monotonic() - started, 3),
+            tokens={k: v for k, v in last.items() if isinstance(v, int)},
+        )
+
     async def baseline(state: State) -> State:
         if not can_start(180):
-            return {"stage": "report", "reason": "deadline_before_baseline"}
+            return await skipped("baseline", "deadline_before_baseline")
+        await trace("stage_started", stage="baseline")
         async with asyncio.timeout(180):
             base = await verifier.establish_baseline(spec)
         result.baseline_id = base.baseline_id
-        await trace("baseline", valid=base.valid, cache_hit=base.cache_hit)
+        await trace(
+            "baseline", valid=base.valid, cache_hit=base.cache_hit, **baseline_summary(base)
+        )
         return {
             "stage": "profile" if base.valid else "report",
             "reason": "" if base.valid else "invalid_baseline",
@@ -389,21 +476,26 @@ async def run_optimization(
     async def profiling(state: State) -> State:
         nonlocal current_profile
         if not can_start(130):
-            return {"stage": "report", "reason": "deadline_before_profile"}
+            return await skipped("profile", "deadline_before_profile")
+        await trace("stage_started", stage="profile", supplied=current_profile is not None)
         if current_profile is None:
             async with asyncio.timeout(130):
                 current_profile = await profile_workload(spec)
         result.profile_id = current_profile.profile_id
         if current_profile.status != ProfileStatus.SUCCEEDED:
+            await trace("profile_failed", **profile_summary(current_profile))
             return {"stage": "report", "reason": "profile_failed"}
         validate_profile(index.snapshot, spec, current_profile)
-        await trace("profile", profile=current_profile.profile_id)
+        await trace(
+            "profile", profile=current_profile.profile_id, **profile_summary(current_profile)
+        )
         return {"stage": "investigate"}
 
     async def investigate(state: State) -> State:
         nonlocal investigation
         if not can_start(240) or model.requests >= cfg.model_requests - 8:
-            return {"stage": "report", "reason": "investigation_budget"}
+            return await skipped("investigate", "investigation_budget")
+        await trace("stage_started", stage="investigate")
         assert current_profile and current_profile.report
         plan = profile_plan(index, spec, current_profile)
         discoveries = []
@@ -414,6 +506,13 @@ async def run_optimization(
                 await trace("discovery_skipped", query=query[:200], reason="sie_budget")
                 continue
             found = await search_with_budget(query, plan["exclude"])
+            await trace(
+                "search",
+                query=query[:200],
+                status=found.status,
+                method=getattr(found, "actual_method", None),
+                hits=len(found.hits),
+            )
             discoveries.append(
                 {
                     "query": query,
@@ -422,7 +521,7 @@ async def run_optimization(
                 }
             )
         if not can_start(240):
-            return {"stage": "report", "reason": "deadline_before_investigation_model"}
+            return await skipped("investigate", "deadline_before_investigation_model")
         compact = [
             {
                 "id": a["chunk"].id,
@@ -453,6 +552,7 @@ async def run_optimization(
             f"{[a['chunk'].id for a in plan['anchors'][6:]]}. "
             f"Discoveries: {discoveries}. Previous feedback: {feedback[:2000]}"
         )
+        asked = time.monotonic()
         async with asyncio.timeout(min(240, remaining() - cfg.final_reserve_seconds)):
             investigation = InvestigationResult.model_validate(
                 await model.respond(
@@ -464,6 +564,7 @@ async def run_optimization(
                     min(cfg.model_requests - 8, model.requests + 4),
                 )
             )
+        await responded("investigation", InvestigationResult, asked)
         valid_functions = {f.identity.id for f in current_profile.report.functions}
         invalid_references: list[str] = []
         for hypothesis in investigation.hypotheses:
@@ -505,7 +606,8 @@ async def run_optimization(
             or not can_start(240)
             or model.requests >= cfg.model_requests - 2
         ):
-            return {"stage": "report", "reason": "candidate_budget"}
+            return await skipped("generate", "candidate_budget")
+        await trace("stage_started", stage="generate", attempt=state.get("attempts", 0) + 1)
         assert investigation
         hypothesis = investigation.hypotheses[0]
         sources = [
@@ -529,6 +631,7 @@ async def run_optimization(
             "Use read_source for any required continuation or enclosing definition. "
             f"Feedback: {feedback[:2500]}"
         )
+        asked = time.monotonic()
         async with asyncio.timeout(min(240, remaining() - cfg.final_reserve_seconds)):
             candidate = CandidateProposal.model_validate(
                 await model.respond(
@@ -540,6 +643,7 @@ async def run_optimization(
                     min(cfg.model_requests, model.requests + 4),
                 )
             )
+        await responded("generation", CandidateProposal, asked)
         candidate_patch_artifact = await artifacts.write(
             uuid.uuid4().hex, "patch.diff", candidate.patch
         )
@@ -588,7 +692,8 @@ async def run_optimization(
         nonlocal feedback
         assert candidate
         if not can_start(220):
-            return {"stage": "report", "reason": "deadline_before_verification"}
+            return await skipped("verify", "deadline_before_verification")
+        await trace("stage_started", stage="verify")
         try:
             async with asyncio.timeout(220):
                 check = await verifier.verify_candidate(spec, candidate.patch)
@@ -617,7 +722,12 @@ async def run_optimization(
                 verification_artifact=check.artifacts.get("report"),
             )
         )
-        await trace("verification", verdict=verdict.value, patch_digest=check.patch_digest)
+        await trace(
+            "verification",
+            verdict=verdict.value,
+            patch_digest=check.patch_digest,
+            **measured(check),
+        )
         if verdict == Verdict.ACCEPTED:
             return {"stage": "final_verify", "accepted": True}
         if (
@@ -635,7 +745,8 @@ async def run_optimization(
     async def final_verify(state: State) -> State:
         assert candidate
         if not can_start(260, final=True):
-            return {"stage": "report", "reason": "deadline_before_final_verification"}
+            return await skipped("final_verify", "deadline_before_final_verification")
+        await trace("stage_started", stage="final_verify")
         async with asyncio.timeout(260):
             check = await verifier.verify_candidate(spec, candidate.patch, refresh_baseline=True)
         result.final_verdict = check.comparison.verdict.value
@@ -645,6 +756,7 @@ async def run_optimization(
             "final_verification",
             verdict=result.final_verdict,
             artifact=check.artifacts.get("report"),
+            **measured(check),
         )
         if check.comparison.verdict == Verdict.ACCEPTED:
             result.selected_patch = candidate.patch
@@ -661,6 +773,17 @@ async def run_optimization(
         if retrieval is not None:
             result.sie_budget = index.store.budget()
         await artifacts.write_json(run_id, result.model_dump(mode="json"))
+        try:
+            await trace(
+                "run_completed",
+                status=result.status,
+                final_verdict=result.final_verdict,
+                final_speedup=result.final_speedup,
+                attempts=len(result.attempts),
+                total_seconds=round(result.total_seconds, 3),
+            )
+        except Exception:
+            pass  # The persisted result is authoritative; a journal failure must not alter it.
         return {"stage": "done"}
 
     graph = StateGraph(State)

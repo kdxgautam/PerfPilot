@@ -169,6 +169,73 @@ class DockerExecutionEnvironment(ExecutionEnvironment):
         self._status = status
         await self.artifacts.event("lifecycle", status=status.value, container_id=self.container_id)
 
+    def _preparation_key(self, image: Any) -> tuple[str, dict[str, Any], bytes]:
+        self.original_image_id = image.id
+        metadata = image.attrs["Config"]
+        if metadata.get("Volumes") or metadata.get("OnBuild"):
+            raise ImagePreparationError("Images declaring volumes or ONBUILD hooks are unsupported")
+        root = self.config.repository_dir or metadata.get("WorkingDir")
+        if not root or root == "/":
+            raise ImagePreparationError("Configure an explicit repository directory")
+        self.config.repository_dir = root
+        config = self.config.model_dump(
+            mode="json",
+            include={
+                "repository_dir",
+                "python_executable",
+                "writable_paths",
+                "protected_paths",
+                "inaccessible_paths",
+                "excluded_image_paths",
+                "workload_uid",
+                "workload_gid",
+                "max_file_bytes",
+                "max_patch_bytes",
+                "executable_paths",
+            },
+        )
+        config["verification_enabled"] = bool(self._bundle)
+        config["report_limit"] = self._report_limit
+        helper = Path(container_helper.__file__).read_bytes()
+        key = hashlib.sha256(
+            image.id.encode()
+            + helper
+            + json.dumps(config, sort_keys=True).encode()
+            + json.dumps(self._bundle, sort_keys=True).encode()
+        ).hexdigest()
+        return key, config, helper
+
+    def _probe(self, client: Any) -> dict[str, Any]:
+        """Report whether preparation would build an image. Never pulls or builds."""
+        try:
+            client.ping()
+        except Exception:
+            raise DockerUnavailable("Docker daemon is unavailable; check Docker access") from None
+        try:
+            image = client.images.get(self.config.image)
+        except NotFound:
+            return {
+                "original_present": False,
+                "original_image_id": None,
+                "prepared_key": None,
+                "prepared_present": False,
+            }
+        key, _, _ = self._preparation_key(image)
+        try:
+            client.images.get("perfpilot-prepared:" + key[:32])
+            present = True
+        except NotFound:
+            present = False
+        return {
+            "original_present": True,
+            "original_image_id": image.id,
+            "prepared_key": key,
+            "prepared_present": present,
+        }
+
+    async def preparation_status(self) -> dict[str, Any]:
+        return await self._call(self._probe)
+
     def _prepare(self, client: Any) -> str:
         try:
             client.ping()
@@ -186,41 +253,7 @@ class DockerExecutionEnvironment(ExecutionEnvironment):
                             "Image is absent and pull policy is never"
                         ) from None
                     image = client.images.pull(self.config.image)
-            self.original_image_id = image.id
-            metadata = image.attrs["Config"]
-            if metadata.get("Volumes") or metadata.get("OnBuild"):
-                raise ImagePreparationError(
-                    "Images declaring volumes or ONBUILD hooks are unsupported"
-                )
-            root = self.config.repository_dir or metadata.get("WorkingDir")
-            if not root or root == "/":
-                raise ImagePreparationError("Configure an explicit repository directory")
-            self.config.repository_dir = root
-            config = self.config.model_dump(
-                mode="json",
-                include={
-                    "repository_dir",
-                    "python_executable",
-                    "writable_paths",
-                    "protected_paths",
-                    "inaccessible_paths",
-                    "excluded_image_paths",
-                    "workload_uid",
-                    "workload_gid",
-                    "max_file_bytes",
-                    "max_patch_bytes",
-                    "executable_paths",
-                },
-            )
-            config["verification_enabled"] = bool(self._bundle)
-            config["report_limit"] = self._report_limit
-            helper = Path(container_helper.__file__).read_bytes()
-            key = hashlib.sha256(
-                image.id.encode()
-                + helper
-                + json.dumps(config, sort_keys=True).encode()
-                + json.dumps(self._bundle, sort_keys=True).encode()
-            ).hexdigest()
+            key, config, helper = self._preparation_key(image)
             tag = "perfpilot-prepared:" + key[:32]
             try:
                 return str(client.images.get(tag).id)
