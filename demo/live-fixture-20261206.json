@@ -1,0 +1,99 @@
+{
+  "kind": "new_offline_fixture_execution",
+  "run_id": "2179e83ea7ee43d3a89434282cf352df",
+  "provider": "scripted FakeProvider",
+  "model_inference_requests": 0,
+  "status": "duplicate_candidate",
+  "duration_seconds": 120.07901867700002,
+  "baseline_correctness_passed": 5,
+  "candidate_correctness_passed": 5,
+  "baseline_cv": 0.00788266638034113,
+  "candidate_cv": 0.15645479402849188,
+  "verification_verdict": "inconclusive",
+  "verification_reasons": [
+    "Coefficient of variation exceeds configured maximum"
+  ],
+  "candidate_attempts": [
+    {
+      "verdict": "inconclusive",
+      "reason": "Coefficient of variation exceeds configured maximum",
+      "patch_digest": "3b6cb265323f6a3b2d51e61c0bdd4553ae2bb052361b81b05931260a9041e9fb"
+    },
+    {
+      "verdict": "invalid_patch",
+      "reason": "Duplicate candidate patch",
+      "patch_digest": "3b6cb265323f6a3b2d51e61c0bdd4553ae2bb052361b81b05931260a9041e9fb"
+    }
+  ],
+  "accepted_patch": false,
+  "existing_fixture_artifacts_checked": 1563,
+  "existing_fixture_artifacts_changed": 0,
+  "source_sha256": {
+    "workflow": "746dcb6e9b2cd0e6f6e60ef07d68337fd0c0c4c214a3a90d94abd01f1c15aace",
+    "events": "fd840d9cfa19221de5777cb9979917392abb17d55d06455296edfa49a8a66696",
+    "verification": "0259ce997734278e2adaeafa4f2c52ff00786fddb005f0edb776096f412419d9"
+  },
+  "events": [
+    {
+      "at": "2026-12-06T05:12:51.590357+00:00",
+      "event": "prepare",
+      "verdict": null,
+      "reason": null
+    },
+    {
+      "at": "2026-12-06T05:14:36.361268+00:00",
+      "event": "baseline",
+      "verdict": null,
+      "reason": null
+    },
+    {
+      "at": "2026-12-06T05:14:36.363208+00:00",
+      "event": "profile",
+      "verdict": null,
+      "reason": null
+    },
+    {
+      "at": "2026-12-06T05:14:36.371240+00:00",
+      "event": "model_termination_claim",
+      "verdict": null,
+      "reason": null
+    },
+    {
+      "at": "2026-12-06T05:14:36.371999+00:00",
+      "event": "investigation",
+      "verdict": null,
+      "reason": null
+    },
+    {
+      "at": "2026-12-06T05:14:36.374673+00:00",
+      "event": "candidate",
+      "verdict": null,
+      "reason": null
+    },
+    {
+      "at": "2026-12-06T05:14:36.377331+00:00",
+      "event": "candidate_validated",
+      "verdict": null,
+      "reason": null
+    },
+    {
+      "at": "2026-12-06T05:14:51.645790+00:00",
+      "event": "verification",
+      "verdict": "inconclusive",
+      "reason": null
+    },
+    {
+      "at": "2026-12-06T05:14:51.648143+00:00",
+      "event": "candidate",
+      "verdict": null,
+      "reason": null
+    },
+    {
+      "at": "2026-12-06T05:14:51.649602+00:00",
+      "event": "candidate_denied",
+      "verdict": null,
+      "reason": "Duplicate candidate patch"
+    }
+  ],
+  "note": "Local scripted-provider fixture with real Docker execution; excluded from autonomous SymPy success rates."
+}

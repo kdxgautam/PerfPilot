@@ -1,6 +1,6 @@
 # Submission materials
 
-The [official Infer-a-Thon problem statement](https://docs.google.com/document/d/1WWQrRUKV_aTIXQmEFK6JAyJlaMu_EO0FhKWhgwlS-L8/edit?usp=drivesdk) sets the Track 2 requirements and December 7, 2026 deadline. The repository is public with all release changes pushed, and the read-only viewer is deployed at <https://perfpilot-evidence-620483789265.asia-south1.run.app>. The demo video is the remaining deliverable; a script follows below.
+The [official Infer-a-Thon problem statement](https://docs.google.com/document/d/1WWQrRUKV_aTIXQmEFK6JAyJlaMu_EO0FhKWhgwlS-L8/edit?usp=drivesdk) sets the Track 2 requirements and December 7, 2026 deadline. The repository is public and the read-only viewer is deployed at <https://perfpilot-evidence-620483789265.asia-south1.run.app>. A [historical demo video](../demo/perfpilot-demo.mp4) and a separate [new fixture execution clip](../demo/perfpilot-live-fixture.mp4) are prepared locally; neither has been uploaded or submitted. The fixture clip renders the actual event trace from a new offline run with scripted model responses.
 
 ## Requirement-to-evidence checklist
 
@@ -13,11 +13,11 @@ The [official Infer-a-Thon problem statement](https://docs.google.com/document/d
 | SIE used for a supporting capability | Qwen3 embeddings and reranking in code discovery; twelve-query frozen ablation | Demonstrated |
 | Agent acts through tools and checks its work | Search/source tools, isolated patch verification, correctness tests and fresh confirmation | Demonstrated |
 | Controlled actions, human approval and action log | Protected paths, bounded tool/model budgets, retained event logs; no host patch application | Demonstrated within stated limits |
-| Demo shows three real cases and how each was checked | 26063 and 26710 verified; 24884 correct but performance inconclusive | Historical playback live; video to record |
+| Demo shows three real cases and how each was checked | 26063 and 26710 verified; 24884 correct but performance inconclusive | Historical playback live; local video created |
 | Demo shows a measured number | Two fresh speedups and four-way retrieval ablation | Prepared; retrieval and downstream speedups separated |
 | Demo shows unsafe action blocked or uncertainty | Real 24884 duplicate denial; separate ten simulated probes | Prepared |
 
-Remaining before submitting: record and upload the demo video, then submit the repository URL, live viewer URL and video link through the official form.
+Remaining before submitting: review and upload the demo video, then submit the repository URL, live viewer URL and video link through the official form.
 
 ## Submission copy
 
@@ -37,7 +37,7 @@ Remaining before submitting: record and upload the demo video, then submit the r
 
 ## Demo video script
 
-About three minutes, recorded against the [public viewer](https://perfpilot-evidence-620483789265.asia-south1.run.app). Every number below appears on screen.
+The current video runs 2:25, assembled from audited [public viewer](https://perfpilot-evidence-620483789265.asia-south1.run.app) captures with Gnani narration. Every number below appears on screen; the outline's original three-minute timestamps are approximate.
 
 1. **Problem (0:00–0:20), Overview page.** Performance work needs three things: finding the slow code in a large repository, a plausible fix, and proof that the fix is correct and faster. A model's confidence is not proof. PerfPilot accepts a patch only after host-controlled verification.
 2. **Results (0:20–0:45), Overview.** Three real SymPy tasks. Two independently verified: 1.971× and 1.307×, a 1.605× geometric mean over those two. The third is shown as inconclusive, because its range crossed the 1.05× threshold.

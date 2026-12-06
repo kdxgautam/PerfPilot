@@ -12,3 +12,6 @@ frontend/tsconfig.tsbuildinfo
 .playwright-cli/
 .env
 .env.local
+
+# Personal local recording skill; never published.
+.agents/skills/demo-recording/

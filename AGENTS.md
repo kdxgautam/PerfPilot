@@ -52,9 +52,9 @@ State what changed, where it changed, which checks passed, and any meaningful re
 - Run `uv run pytest tests/unit -q`, the available Docker tests documented in README,
   `uv run ruff check .`, `uv run mypy src`, and `uv build` before handoff.
 - Keep the approved roadmap in `docs/roadmap.md`; milestone decisions, progress, evidence,
-  and limitations belong in `docs/milestones/M1.md`, `docs/milestones/M2.md`, `docs/milestones/M3.md`, and `docs/milestones/M4.md`.
+  and limitations belong in the matching file under `docs/milestones/` (M1–M13).
 - Never expose benchmark reference patches or Git history to workload interfaces.
-- Preserve original and prepared images. M4 is authorized; do not begin M5 before M4 report review.
+- Preserve original and prepared images. Start a new milestone only after operator review of the previous one.
 
 - M2 operator APIs live in `benchmarking`; sanitized task loading lives in `adapters`.
   Never expose trusted bundle installation, report retrieval, policy or cache mutation
@@ -79,3 +79,4 @@ State what changed, where it changed, which checks passed, and any meaningful re
   patch to the host repository without separate approval.
 - M8–M9 operator evaluation lives in `evaluation`; keep its real-task outcome denominator explicit. Trusted workload setup is outside timed M2 callable execution and outside M3 profiling. Baseline preflight precedes candidate generation. Preserve the successful 26063 evidence and all existing reservations. New image preparation and source transmission require concrete manifests; do not expose retained solutions to new agent contexts.
 - M11 presentation lives in `src/perfpilot/api` and `frontend`. The API serves a validated, Git-ignored historical bundle and binds to localhost; ordinary dashboard usage and playback must not invoke providers, Docker or patch application. Keep host verdicts authoritative and label model findings, initial measurements and historical evidence accurately.
+- M13 CLI lives in `src/perfpilot/cli` (entry point `perfpilot`). Keep it a thin wrapper: decisions stay in the engine, artifacts go under `artifacts/cli/`, and display uses the journal observer in `execution/artifacts.py`. Observers only see persisted, sanitized records and must never block or change execution. Only the local fixture may prepare images without approval; SymPy preparation needs an exact approval file; `--live` stays refused until general authorization is separately approved. Replay must not import Docker, provider or SIE code.

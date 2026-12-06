@@ -23,6 +23,17 @@ Open `http://127.0.0.1:5173/` in current Firefox or Chromium. The API binds to `
 
 The overview links to all three benchmark investigations. Within each, step through or play the recorded event order, inspect the runtime profile and source excerpts, review SIE traces and hypotheses, and compare generated diffs with separate initial and final verification. Then inspect the twelve-query SIE ablation, safety page and cumulative usage page. The 24884 run has only an initial inconclusive measurement; its duplicate candidate was denied.
 
+## Terminal replay and the developer CLI
+
+`uv sync --locked` installs the `perfpilot` command (`uv run perfpilot ...` also works). Replay plays the same validated bundle in the terminal and starts no Docker container, retrieval provider or inference:
+
+```sh
+uv run perfpilot replay --task sympy__sympy-26063 --speed 20 --max-gap 2
+uv run perfpilot replay --run-id 390e00e607794e4daa0d4c572b6486c1 --instant --json
+```
+
+With a Linux Docker Engine and the local `perfpilot-fixture:m5` image, `uv run perfpilot doctor` checks prerequisites, and `uv run perfpilot optimize --task algorithmic-fixture-v2` runs the controlled fixture. That run uses real Docker profiling and verification with scripted model responses. See [M13](milestones/M13.md) for every command, its exit codes and its limits.
+
 ## Verify the bundle without source artifacts
 
 The API checks each requested entry against `demo/evidence/manifest.json` and rejects missing, changed, oversized, escaped or symlinked entries. This command verifies every recorded file before starting the UI:

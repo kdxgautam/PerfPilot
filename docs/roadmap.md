@@ -1,6 +1,6 @@
 # PerfPilot roadmap
 
-Updated December 4, 2026. The Infer-a-Thon submission deadline is December 7, 2026. Detailed decisions and evidence remain in [`docs/milestones/`](milestones/).
+Updated December 6, 2026. The Infer-a-Thon submission deadline is December 7, 2026. Detailed decisions and evidence remain in [`docs/milestones/`](milestones/).
 
 | Milestone | Outcome | Status |
 | --- | --- | --- |
@@ -15,8 +15,9 @@ Updated December 4, 2026. The Infer-a-Thon submission deadline is December 7, 20
 | [M11](milestones/M11.md) | Read-only API and historical investigation dashboard | Approved |
 | [M12A](milestones/M12.md) | Local release package, portable evidence and final validation | Prepared locally; no publication |
 | M12B | Public read-only deployment preparation and deployment | Deployed to Cloud Run; redeployed December 6 with audit fixes (revision 00002) |
-| M12C | Publication and final submission | Repository public and pushed; demo video and form submission remaining |
+| M12C | Publication and final submission | Local demo video created; upload and form submission remaining |
+| [M13](milestones/M13.md) | Unified developer CLI with progressive event output and terminal replay | Released locally and feature-frozen: offline CLI, live event output, replay, interrupt hardening (M13.1), interactive menu (M13.2); 513 tests passing. Fixture measurement fix, general live authorization and native Windows support deferred; not yet published |
 
 PerfPilot accepts an optimization only after correctness, reliable performance evidence and fresh independent verification of the exact patch. Models propose; host-controlled code validates. No candidate is automatically applied to the host repository. Original benchmark images, failed attempts, cumulative ledgers and ignored operator artifacts remain preserved.
 
-M12A adds release documentation and a portable historical demo. It authorizes no new benchmark, paid inference, push, deployment or external submission. M12B must not expose the optimization engine, Docker daemon, inference credentials or writable accounting databases. A demo video script is in [submission materials](submission.md#demo-video-script); the recording is pending.
+M12A adds release documentation and a portable historical demo. It authorizes no new benchmark, paid inference, push, deployment or external submission. M12B must not expose the optimization engine, Docker daemon, inference credentials or writable accounting databases. The [local narrated demo](../demo/perfpilot-demo.mp4) is ready for review; external video upload and final submission remain pending.

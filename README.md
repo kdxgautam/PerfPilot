@@ -13,7 +13,7 @@ PerfPilot is a bounded autonomous performance engineering agent for approved Pyt
 | Independently verified optimizations | **2 of 3** intended cases |
 | Best verified speedup | **1.97×** on `sympy__sympy-26063` |
 | Source discovery Recall@10 | **37.50% BM25 → 94.44% dense SIE**, across 12 frozen queries |
-| Product validation | **386 passing tests** after the pre-submission audit: 349 unit, 33 Docker integration, 4 frontend |
+| Product validation | **513 passing tests** at the M13 release: 472 unit, 37 Docker integration, 4 frontend |
 
 The retrieval comparison measures code discovery on a frozen query set. It does **not** establish that SIE alone caused the downstream benchmark speedups. The four-way ablation, including lexical wins and ranking regressions, is in the [evaluation report](docs/evaluation.md).
 
@@ -41,6 +41,10 @@ The geometric mean is **1.605× across the two independently verified cases only
 
 The read-only dashboard is also available at [the public historical viewer](https://perfpilot-evidence-620483789265.asia-south1.run.app). It serves the same sanitized bundle and does not start benchmarks, providers or the optimization workflow.
 
+Watch the [2:25 captioned demo](demo/perfpilot-demo.mp4), assembled from the audited dashboard captures with Gnani narration. It presents historical evidence only.
+
+A separate [1:09 new fixture execution clip](demo/perfpilot-live-fixture.mp4) shows the timestamped trace from an offline run performed on December 6. Real Docker profiling and verification ran with scripted model responses. Five correctness tests passed, but candidate timing exceeded the 5% variability limit; the repeated patch was denied. The [sanitized run summary](demo/live-fixture-20261206.json) preserves the verdict and event timestamps. This fixture is excluded from the three real autonomous SymPy cases.
+
 The repository includes a sanitized, hashed [demo bundle](demo/evidence/). Historical replay starts no benchmark, Docker container, or paid inference request. After the first dependency installation, browsing needs no network access or credentials.
 
 Prerequisites: Python 3.12, [uv](https://docs.astral.sh/uv/), Node.js 24, and pnpm 10.
@@ -63,6 +67,38 @@ Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The API listens on `127.0.0
 Actual release-bundle captures: [overview](docs/assets/overview.png), [generated candidate diff](docs/assets/candidate-diff.png), [independent final verification](docs/assets/final-verification.png), and [SIE evaluation](docs/assets/sie-evaluation.png).
 
 ![PerfPilot historical overview with two verified cases and one inconclusive case](docs/assets/overview.png)
+
+## Developer CLI
+
+`uv sync --locked` installs a `perfpilot` command. It wraps the same engine functions as the scripts in `examples/`.
+
+Run `uv run perfpilot` with no arguments in an interactive terminal to open an arrow-key menu.
+- Every capability is listed. Fixture runs are labelled SCRIPTED and replays are labelled RECORDED.
+- Live optimization appears as unavailable, with the reason.
+- Before running, each action shows the exact direct command it will run and asks for confirmation where Docker or a server is involved.
+- When it finishes, you return to the menu.
+
+If arrow-key prompts are unavailable, the menu falls back to numbered prompts; `PERFPILOT_MENU=numbered` forces them. For screen recording in terminals that don't answer cursor-position requests, run `PROMPT_TOOLKIT_NO_CPR=1 uv run perfpilot` to avoid prompt-toolkit's CPR warning. Without a terminal, `perfpilot` with no arguments prints usage and exits 2. Direct commands are unchanged; run them from the repository root:
+
+```sh
+uv run perfpilot doctor                                   # read-only prerequisite checks
+uv run perfpilot tasks                                    # approved task allowlist
+uv run perfpilot replay --task sympy__sympy-26063 --speed 20   # recorded playback, no execution
+uv run perfpilot optimize --task algorithmic-fixture-v2   # real Docker, scripted model responses
+uv run perfpilot verify --task algorithmic-fixture-v2 --patch candidate.diff
+uv run perfpilot profile --task algorithmic-fixture-v2
+uv run perfpilot runs
+uv run perfpilot serve                                    # read-only viewer on 127.0.0.1:8000
+```
+
+- **Output:** events from the existing journal appear as they happen, each tagged with its source: host, Docker, tool, model or scripted. Add `--plain` for line output or `--json` for JSONL.
+- **Exit codes:** documented in `perfpilot --help`. An inconclusive result exits 4; it is never reported as success.
+- **Live and SymPy limits:** `--live` is refused in this release. A SymPy `verify` or `profile` that would prepare a new image requires an operator approval file.
+- **Fixture results:** the fixture uses scripted model responses and is not one of the three real cases. Its `verify` verdicts vary with measurement noise and are not independently verified optimizations.
+- **Ctrl+C:** the first Ctrl+C (or SIGTERM) cancels the run. Repeated presses are acknowledged and ignored while the run removes its own containers, up to 180 s, and then the CLI exits 130 with the cleanup outcome. SIGKILL, host crashes and Docker daemon failures are not covered; `perfpilot doctor` reports leftover containers.
+- **Paths:** defaults resolve from the working directory (`demo/evidence`, `artifacts/cli`, `.env.local`, the LLM ledger). From elsewhere, pass `--root <checkout>`, or `--bundle` and `--artifacts` explicitly; `doctor` prints the resolved paths. Credentials come only from the environment and `<root>/.env.local`.
+- **Platform:** Linux with a Linux Docker Engine. Native Windows execution is unsupported and has not been validated; the measurement lock uses `fcntl`.
+- **Details:** see [M13](docs/milestones/M13.md).
 
 ## Safety and limits
 
