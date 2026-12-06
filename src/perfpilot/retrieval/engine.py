@@ -39,6 +39,18 @@ from perfpilot.schemas.retrieval import (
 )
 
 
+class CacheMiss(ValueError):
+    """Cache-only indexing found chunks without an exact cached embedding."""
+
+    def __init__(self, missing: int, total: int) -> None:
+        super().__init__(
+            f"{missing} of {total} chunks have no cached embedding for this exact contract; "
+            "cache-only indexing refuses to generate embeddings"
+        )
+        self.missing = missing
+        self.total = total
+
+
 class Provider(Protocol):
     dimension: int
     model_key: str
@@ -92,6 +104,71 @@ class RetrievalIndex:
             "conservative_input_tokens": conservative_tokens,
             "minimum_requests": math.ceil(misses / self.config.batch_size),
         }
+
+    def cache_coverage(self, model_key: str, dimension: int) -> dict[str, int]:
+        """Exact cache identity coverage for a model contract, without any provider."""
+        hits = misses = tokens = 0
+        for chunk in self.chunks:
+            text = chunk.representation()
+            if self.store.has_cached(digest([model_key, text]), model_key, dimension):
+                hits += 1
+            else:
+                misses += 1
+                tokens += len(text.encode()) + 256
+        return {
+            "chunks": len(self.chunks),
+            "cache_hits": hits,
+            "cache_misses": misses,
+            "conservative_input_tokens": tokens,
+        }
+
+    async def link_from_cache(self, model_key: str, dimension: int) -> IndexManifest:
+        """Strict cache-only indexing: link existing vectors, never request embeddings.
+
+        Fails closed, without changing the index, if any chunk lacks a cached vector with the
+        exact same model contract and representation.
+        """
+        manifest = self.store.manifest(self.id)
+        if manifest.model_key not in {None, model_key}:
+            raise ValueError("Index uses a different embedding contract")
+        start = time.monotonic()
+        async with MeasurementLease():
+            entries = []
+            missing = 0
+            for chunk in self.chunks:
+                key = digest([model_key, chunk.representation()])
+                if self.store.has_cached(key, model_key, dimension):
+                    entries.append((chunk.id, key))
+                else:
+                    missing += 1
+            if missing:
+                raise CacheMiss(missing, len(self.chunks))
+            linked = self.store.linked(self.id)
+            pending = [entry for entry in entries if entry[0] not in linked]
+            for offset in range(0, len(pending), 512):
+                self.store.link_cached(self.id, pending[offset : offset + 512])
+            manifest.model_key = model_key
+            manifest.dimension = dimension
+            manifest.embedded = len(self.store.linked(self.id))
+            manifest.error = None
+            manifest.state = "ready" if manifest.embedded == manifest.chunks else "resumable"
+            manifest.durations["cache_link_seconds"] = time.monotonic() - start
+            self.store.update(manifest)
+            self.store.trace(
+                "indexing",
+                {
+                    "index": self.id,
+                    "mode": "cache_only",
+                    "state": manifest.state,
+                    "cache_hits": len(entries),
+                    "new_embeddings": 0,
+                    "embedded": manifest.embedded,
+                    "seconds": time.monotonic() - start,
+                },
+            )
+        self.manifest = manifest
+        self._vectors = None
+        return manifest
 
     async def embed(
         self, provider: Provider, selected: list[CodeChunk] | None = None

@@ -152,7 +152,11 @@ async def doctor(reporter: Reporter, paths: Paths | None = None) -> int:
         )
     )
     rows.append(
-        check("live optimization", "info", "refused in this CLI; general authorization deferred")
+        check(
+            "live optimization",
+            "info",
+            "sympy__sympy-26063 only, with an approved single-use authorization manifest",
+        )
     )
     failed = any(r["status"] == "fail" for r in rows)
     code = ExitCode.INFRASTRUCTURE if failed else ExitCode.OK

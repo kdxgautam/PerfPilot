@@ -159,11 +159,24 @@ def test_tasks_lists_explicit_allowlist(tmp_path, capsys):
 # Authorization and prerequisite refusals
 
 
-def test_live_optimize_is_refused_without_any_engine_call(tmp_path, capsys):
-    rt = runtime(tmp_path, preparation_status=forbidden)
-    code, out, _ = run(["optimize", "--task", SYMPY, "--live", "--json"], rt, capsys)
+def test_live_optimize_is_refused_for_unauthorized_tasks_before_any_call(tmp_path, capsys):
+    from perfpilot.cli.live import LiveRuntime
+    from perfpilot.cli.settings import resolve_paths
+
+    live = LiveRuntime(
+        paths=resolve_paths(tmp_path),
+        image_status=forbidden,
+        metadata=forbidden,
+        snapshot=forbidden,
+        build_index=forbidden,
+        make_search=forbidden,
+        make_model=forbidden,
+        run_optimization=forbidden,
+    )
+    code = app.main(["optimize", "--task", FIXTURE, "--live", "--json"], live=live)
+    out = capsys.readouterr().out
     assert code == ExitCode.REFUSED
-    assert "not enabled" in jsonl(out)[-1]["result"]["error"]
+    assert "only for sympy__sympy-26063" in jsonl(out)[-1]["result"]["error"]
 
 
 def test_offline_sympy_optimize_is_refused(tmp_path, capsys):

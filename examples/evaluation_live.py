@@ -2,18 +2,23 @@
 
 import argparse
 import asyncio
-import hashlib
 import json
 import os
-import sqlite3
 from pathlib import Path
 
 from perfpilot.adapters.swefficiency import sympy_task
 from perfpilot.agents.openai_provider import OpenAIProvider
 from perfpilot.agents.workflow import run_optimization
 from perfpilot.evaluation import BaselinePreflight, baseline_preflight
+from perfpilot.evaluation.authorization import (
+    consume_once,
+    encode_reservation,
+    llm_exposure,
+    representation_aggregate,
+    retrieval_reservation,
+)
 from perfpilot.retrieval import RetrievalConfig, build_index
-from perfpilot.retrieval.sie import SIEProvider, credentials, text_hash
+from perfpilot.retrieval.sie import SIEProvider, credentials
 from perfpilot.schemas.optimization import WorkflowConfig
 from perfpilot.schemas.retrieval import InferenceConfig
 
@@ -53,51 +58,37 @@ def authorize_corrected_run(
         or approved["conservative_tokens_one_attempt"] != reuse["conservative_input_tokens"]
     ):
         raise ValueError("Approved source or embedding contract changed")
-    representations = [text_hash(chunk.representation()) for chunk in index.chunks]
-    aggregate = hashlib.sha256("".join(sorted(representations)).encode()).hexdigest()
+    aggregate = representation_aggregate(chunk.representation() for chunk in index.chunks)
     if aggregate != approved["representation_hashes_sha256"]:
         raise ValueError("Approved source representation hashes changed")
     budget = index.store.budget()
-    llm_db = sqlite3.connect(
-        Path("artifacts/llm-ledger.sqlite").resolve().as_uri() + "?mode=ro", uri=True
-    )
-    try:
-        llm_exposure = llm_db.execute(
-            "SELECT coalesce(sum(coalesce(settled,reserved)),0) FROM attempts"
-        ).fetchone()[0]
-    finally:
-        llm_db.close()
-    max_retrieval_tokens = 12 * 30 * (8192 + 8192 + 512)
-    max_retrieval_usd = max_retrieval_tokens * 0.0425 / 1_000_000 + 12 * 0.00001
-    encode_tokens = 2 * reuse["conservative_input_tokens"]
-    encode_usd = 2 * (
-        reuse["conservative_input_tokens"] * 0.06 / 1_000_000 + reuse["minimum_requests"] * 0.00001
+    llm_exposure_usd = llm_exposure(Path("artifacts/llm-ledger.sqlite"))
+    max_retrieval_tokens, max_retrieval_usd = retrieval_reservation()
+    encode_tokens, encode_usd = encode_reservation(
+        reuse["conservative_input_tokens"], reuse["minimum_requests"]
     )
     if (
         budget["conservative_input_tokens"] + encode_tokens + max_retrieval_tokens > 100_000_000
         or budget["settled_plus_reserved_usd"] + encode_usd + max_retrieval_usd > 5
         or budget["http_attempts"] + 2 * reuse["minimum_requests"] + 12 > 3000
-        or llm_exposure + 10 > 20
+        or llm_exposure_usd + 10 > 20
     ):
         raise ValueError("Approved token, request or financial reservations cannot fit")
-    consumption = out / "live-run-consumed.json"
-    with consumption.open("x") as stream:
-        json.dump(
-            {
-                "task": approved["task"],
-                "snapshot_id": index.snapshot.id,
-                "approved_manifest": str(out / "live-authorization-manifest.json"),
-                "status": "consumed_before_dispatch",
-                "pre_dispatch_budget": budget,
-                "llm_exposure_usd": llm_exposure,
-                "max_encode_tokens": encode_tokens,
-                "max_retrieval_tokens": max_retrieval_tokens,
-                "max_encode_reservation_usd": encode_usd,
-                "max_retrieval_reservation_usd": max_retrieval_usd,
-            },
-            stream,
-            indent=2,
-        )
+    consume_once(
+        out / "live-run-consumed.json",
+        {
+            "task": approved["task"],
+            "snapshot_id": index.snapshot.id,
+            "approved_manifest": str(out / "live-authorization-manifest.json"),
+            "status": "consumed_before_dispatch",
+            "pre_dispatch_budget": budget,
+            "llm_exposure_usd": llm_exposure_usd,
+            "max_encode_tokens": encode_tokens,
+            "max_retrieval_tokens": max_retrieval_tokens,
+            "max_encode_reservation_usd": encode_usd,
+            "max_retrieval_reservation_usd": max_retrieval_usd,
+        },
+    )
 
 
 async def run(task: str, authorize_live: bool, corrected: bool, reuse_baseline: bool) -> None:

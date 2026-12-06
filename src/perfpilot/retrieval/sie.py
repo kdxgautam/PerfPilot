@@ -41,6 +41,64 @@ def text_hash(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def model_contract(
+    models: list[dict[str, Any]], config: InferenceConfig, base_url: str
+) -> tuple[dict[str, Any], str]:
+    """Validate the listed SIE models and derive the embedding cache identity."""
+    selected = {
+        m["name"]: m
+        for m in models
+        if m.get("name") in {config.embedding_model, config.reranking_model}
+    }
+    if len(selected) != 2:
+        raise ValueError("Required SIE models unavailable")
+    embedding = selected[config.embedding_model]
+    dimension = embedding.get("dims", {}).get("dense")
+    if dimension != config.dimension or "dense" not in embedding.get("outputs", []):
+        raise ValueError("Unexpected embedding model contract")
+    if "score" not in selected[config.reranking_model].get("outputs", []):
+        raise ValueError("Reranker unavailable")
+    if any(
+        not m.get("revision") or (m.get("max_sequence_length") or 0) < 8192
+        for m in selected.values()
+    ):
+        raise ValueError("Missing model revision or insufficient context")
+    key = digest(
+        [
+            base_url,
+            config.embedding_model,
+            embedding["revision"],
+            config.dimension,
+            "default",
+            INSTRUCTION,
+            "representation-v1",
+            "float32",
+        ]
+    )
+    return selected, key
+
+
+async def model_metadata(
+    base_url: str, key: str, config: InferenceConfig | None = None
+) -> dict[str, Any]:
+    """Documented model listing (GET /v1/models): no inference, reservation or store write."""
+    cfg = config or InferenceConfig()
+    client = SIEAsyncClient(base_url, api_key=key, timeout_s=30)
+    try:
+        models = await client.list_models()
+    finally:
+        await client.close()
+    selected, model_key = model_contract(models, cfg, base_url)
+    return {
+        "model_key": model_key,
+        "embedding_model": cfg.embedding_model,
+        "embedding_revision": selected[cfg.embedding_model]["revision"],
+        "reranking_model": cfg.reranking_model,
+        "reranking_revision": selected[cfg.reranking_model]["revision"],
+        "dimension": cfg.dimension,
+    }
+
+
 def credentials(path: Path | None = None) -> tuple[str, str]:
     values = {}
     if path is not None:
@@ -225,37 +283,8 @@ class SIEProvider:
 
     async def preflight(self) -> dict[str, Any]:
         models = await self.client.list_models()
-        selected = {
-            m["name"]: m
-            for m in models
-            if m.get("name") in {self.embedding_model, self.reranking_model}
-        }
-        if len(selected) != 2:
-            raise ValueError("Required SIE models unavailable")
-        embedding = selected[self.embedding_model]
-        dimension = embedding.get("dims", {}).get("dense")
-        if dimension != self.dimension or "dense" not in embedding.get("outputs", []):
-            raise ValueError("Unexpected embedding model contract")
-        if "score" not in selected[self.reranking_model].get("outputs", []):
-            raise ValueError("Reranker unavailable")
-        if any(
-            not m.get("revision") or (m.get("max_sequence_length") or 0) < 8192
-            for m in selected.values()
-        ):
-            raise ValueError("Missing model revision or insufficient context")
+        selected, self.model_key = model_contract(models, self.config, self.base_url)
         self.catalog = selected
-        self.model_key = digest(
-            [
-                self.base_url,
-                self.embedding_model,
-                embedding["revision"],
-                self.dimension,
-                "default",
-                INSTRUCTION,
-                "representation-v1",
-                "float32",
-            ]
-        )
         self.store.trace(
             "model_preflight",
             {

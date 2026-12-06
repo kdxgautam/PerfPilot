@@ -95,7 +95,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     optimize.add_argument("--task", required=True)
     optimize.add_argument(
-        "--live", action="store_true", help="live inference (refused in this release)"
+        "--live",
+        action="store_true",
+        help="live autonomous run (sympy__sympy-26063 only); without --approval, a free "
+        "preflight that writes an authorization request",
+    )
+    optimize.add_argument("--approval", type=Path, help="approved live authorization manifest")
+    optimize.add_argument(
+        "--provider",
+        choices=["gemini", "openai"],
+        default="gemini",
+        help="model provider for a new live authorization request (default gemini)",
     )
     verify = commands.add_parser(
         "verify", parents=[common, with_artifacts], help="verify a patch in isolated containers"
@@ -168,7 +178,9 @@ def run_docker(coroutine: Any, reporter: Reporter) -> int:
     return int(run_interruptible(coroutine, notify=notify, ignore_after_interrupt=True))
 
 
-def dispatch(args: argparse.Namespace, reporter: Reporter, runtime: Any = None) -> int:
+def dispatch(
+    args: argparse.Namespace, reporter: Reporter, runtime: Any = None, live: Any = None
+) -> int:
     paths = resolve_paths(
         args.root, getattr(args, "bundle", None), getattr(args, "artifacts", None)
     )
@@ -201,6 +213,16 @@ def dispatch(args: argparse.Namespace, reporter: Reporter, runtime: Any = None) 
     from perfpilot.cli import execute
 
     runtime = runtime or execute.Runtime(root=paths.artifacts)
+    if args.command == "optimize" and (args.live or args.approval):
+        from perfpilot.cli.live import LiveRuntime, optimize_live
+
+        if not args.live:
+            raise UsageError("--approval for optimize requires --live")
+        live_runtime = live or LiveRuntime(paths=paths)
+        return run_docker(
+            optimize_live(args.task, args.approval, args.provider, reporter, live_runtime),
+            reporter,
+        )
     if args.command == "optimize":
         return run_docker(execute.optimize(args.task, args.live, reporter, runtime), reporter)
     if args.command == "verify":
@@ -288,7 +310,7 @@ def interactive_terminal() -> bool:
     return sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb"
 
 
-def main(argv: Sequence[str] | None = None, *, runtime: Any = None) -> int:
+def main(argv: Sequence[str] | None = None, *, runtime: Any = None, live: Any = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     if not raw and interactive_terminal():
         from perfpilot.cli.menu import interactive
@@ -299,7 +321,7 @@ def main(argv: Sequence[str] | None = None, *, runtime: Any = None) -> int:
     command = args.command
     docker_command = command in {"optimize", "verify", "profile"}
     try:
-        return int(dispatch(args, reporter, runtime))
+        return int(dispatch(args, reporter, runtime, live))
     except Interrupted as error:
         reporter.close()
         return interrupted_report(reporter, command, error)

@@ -13,7 +13,7 @@ PerfPilot is a bounded autonomous performance engineering agent for approved Pyt
 | Independently verified optimizations | **2 of 3** intended cases |
 | Best verified speedup | **1.97×** on `sympy__sympy-26063` |
 | Source discovery Recall@10 | **37.50% BM25 → 94.44% dense SIE**, across 12 frozen queries |
-| Product validation | **513 passing tests** at the M13 release: 472 unit, 37 Docker integration, 4 frontend |
+| Product validation | **560 passing tests** after M14: 519 unit, 37 Docker integration, 4 frontend |
 
 The retrieval comparison measures code discovery on a frozen query set. It does **not** establish that SIE alone caused the downstream benchmark speedups. The four-way ablation, including lexical wins and ranking regressions, is in the [evaluation report](docs/evaluation.md).
 
@@ -41,9 +41,7 @@ The geometric mean is **1.605× across the two independently verified cases only
 
 The read-only dashboard is also available at [the public historical viewer](https://perfpilot-evidence-620483789265.asia-south1.run.app). It serves the same sanitized bundle and does not start benchmarks, providers or the optimization workflow.
 
-Watch the [2:25 captioned demo](demo/perfpilot-demo.mp4), assembled from the audited dashboard captures with Gnani narration. It presents historical evidence only.
-
-A separate [1:09 new fixture execution clip](demo/perfpilot-live-fixture.mp4) shows the timestamped trace from an offline run performed on December 6. Real Docker profiling and verification ran with scripted model responses. Five correctness tests passed, but candidate timing exceeded the 5% variability limit; the repeated patch was denied. The [sanitized run summary](demo/live-fixture-20261206.json) preserves the verdict and event timestamps. This fixture is excluded from the three real autonomous SymPy cases.
+The current demonstration is a live autonomous CLI run of `sympy__sympy-26063` on December 6, 2026, recorded in the interactive menu: real Docker baseline and profiling, Superlinked SIE retrieval, eight OpenAI `gpt-6.2-sol` requests, one generated patch, and an independent confirmation at 1.924×. It is a separate demonstration, not one of the three evaluation cases; see [M14](docs/milestones/M13.md#live-demonstration-run). The recording is kept locally and is not part of the repository.
 
 The repository includes a sanitized, hashed [demo bundle](demo/evidence/). Historical replay starts no benchmark, Docker container, or paid inference request. After the first dependency installation, browsing needs no network access or credentials.
 
@@ -93,7 +91,7 @@ uv run perfpilot serve                                    # read-only viewer on 
 
 - **Output:** events from the existing journal appear as they happen, each tagged with its source: host, Docker, tool, model or scripted. Add `--plain` for line output or `--json` for JSONL.
 - **Exit codes:** documented in `perfpilot --help`. An inconclusive result exits 4; it is never reported as success.
-- **Live and SymPy limits:** `--live` is refused in this release. A SymPy `verify` or `profile` that would prepare a new image requires an operator approval file.
+- **Live and SymPy limits:** live autonomous optimization is available only for `sympy__sympy-26063`. `optimize --live` first runs a free preflight and writes a pending authorization manifest; a run needs that manifest approved by the operator, and each manifest is single use. A SymPy `verify` or `profile` that would prepare a new image requires an operator approval file.
 - **Fixture results:** the fixture uses scripted model responses and is not one of the three real cases. Its `verify` verdicts vary with measurement noise and are not independently verified optimizations.
 - **Ctrl+C:** the first Ctrl+C (or SIGTERM) cancels the run. Repeated presses are acknowledged and ignored while the run removes its own containers, up to 180 s, and then the CLI exits 130 with the cleanup outcome. SIGKILL, host crashes and Docker daemon failures are not covered; `perfpilot doctor` reports leftover containers.
 - **Paths:** defaults resolve from the working directory (`demo/evidence`, `artifacts/cli`, `.env.local`, the LLM ledger). From elsewhere, pass `--root <checkout>`, or `--bundle` and `--artifacts` explicitly; `doctor` prints the resolved paths. Credentials come only from the environment and `<root>/.env.local`.

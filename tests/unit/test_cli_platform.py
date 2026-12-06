@@ -67,11 +67,14 @@ def test_numbered_prompter_treats_ctrl_c_as_cancel():
 def test_complete_numbered_menu_workflow_builds_the_same_commands():
     main_values = [o.value for o in menu.MAIN]
     pick = {v: str(main_values.index(v) + 1) for v in main_values}
-    fixture_number = str([o.value for o in menu.task_options("optimize")].index(FIXTURE) + 1)
+    tasks = [o.value for o in menu.task_options("optimize")]
+    fixture_number = str(tasks.index(FIXTURE) + 1)
+    sympy_number = str(tasks.index("sympy__sympy-26063") + 1)
     prompter, out = numbered(
         [
-            pick["live"],  # disabled: explained, not run
             pick["optimize"],
+            "1",  # scripted mode
+            sympy_number,  # disabled for scripted runs: explained, not run
             fixture_number,
             "y",
             "",
@@ -85,7 +88,7 @@ def test_complete_numbered_menu_workflow_builds_the_same_commands():
     code = menu.run_menu(prompter, runner=lambda argv: calls.append(argv) or 0, screen=screen)
     assert code == 0
     assert calls == [["optimize", "--task", FIXTURE], ["doctor"]]
-    assert "That option is unavailable: unavailable: live optimization" in "\n".join(out)
+    assert "That option is unavailable: unavailable here: scripted responses" in "\n".join(out)
 
 
 def test_choose_prompter_override_probe_and_fallback():

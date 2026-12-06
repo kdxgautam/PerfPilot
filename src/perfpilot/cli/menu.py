@@ -21,14 +21,13 @@ from perfpilot.cli.codes import ExitCode
 from perfpilot.cli.settings import resolve_paths
 from perfpilot.cli.tasks import TASKS
 
+LIVE_TASK_IDS = ("sympy__sympy-26063",)
+
 BACK = "__back__"
-LIVE_UNAVAILABLE = (
-    "unavailable: live optimization is not enabled in this CLI; it needs a provider-"
-    "specific operator authorization, a current dense index and ledger budget checks"
-)
+LIVE_ONLY_26063 = "unavailable live: only sympy__sympy-26063 is authorized for live runs"
 FIXTURE_ONLY = (
-    "unavailable offline: scripted responses exist only for the local fixture; "
-    "live optimization is not enabled"
+    "unavailable here: scripted responses exist only for the local fixture; "
+    "choose Live autonomous optimization for sympy__sympy-26063"
 )
 MEANINGS = {
     ExitCode.OK: "success",
@@ -245,9 +244,12 @@ def task_options(command: str) -> list[Option]:
         else:
             label = f"{task.id}  · real SymPy benchmark"
             disabled = FIXTURE_ONLY if command == "optimize" else None
+        if command == "live":
+            label = (
+                f"{task.id}  · LIVE autonomous investigation" if task.id in LIVE_TASK_IDS else label
+            )
+            disabled = None if task.id in LIVE_TASK_IDS else LIVE_ONLY_26063
         options.append(Option(task.id, label, disabled))
-    if command == "optimize":
-        options.append(Option("live", "Live optimization (model inference)", LIVE_UNAVAILABLE))
     return [*options, Option(BACK, "← Back")]
 
 
@@ -268,6 +270,18 @@ def approval_args(prompter: Prompter, task: str) -> list[str] | None:
 
 
 def plan_optimize(prompter: Prompter, state: State) -> Plan | None:
+    mode = prompter.select(
+        "Optimize a workload: choose the execution mode",
+        [
+            Option("scripted", "Scripted fixture · SCRIPTED model responses, real Docker"),
+            Option("live", "Live autonomous optimization · LIVE paid inference (needs approval)"),
+            Option(BACK, "← Back"),
+        ],
+    )
+    if mode in (None, BACK):
+        return None
+    if mode == "live":
+        return plan_live(prompter, state)
     task = choose_task(prompter, "optimize")
     if task is None:
         return None
@@ -283,6 +297,110 @@ def plan_optimize(prompter: Prompter, state: State) -> Plan | None:
         ],
         confirm=True,
     )
+
+
+def authorization_options(state: State) -> list[Option]:
+    """Manifests under the artifact directory: approved and unconsumed ones are selectable."""
+    from perfpilot.evaluation.authorization import load_authorization
+
+    paths = resolve_paths(state.root, state.bundle, state.artifacts)
+    folder = paths.artifacts / "authorizations"
+    options = []
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        if path.name.endswith((".consumed.json", ".outcome.json")):
+            continue
+        try:
+            auth = load_authorization(path)
+        except ValueError:
+            options.append(
+                Option(str(path), f"{path.name} · invalid", "unavailable: invalid manifest")
+            )
+            continue
+        label = (
+            f"{auth.authorization_id[:8]} · {auth.provider} {auth.model} · "
+            f"LLM ≤ ${auth.llm_run_usd:.2f} · prepared {auth.prepared_at[:16]}"
+        )
+        if auth.consumption_path(paths.artifacts).exists():
+            disabled: str | None = "unavailable: already consumed (single use)"
+        elif auth.authorization_status != "approved":
+            disabled = f"unavailable: pending operator approval; edit {path}"
+        else:
+            disabled = None
+        options.append(Option(str(path), label, disabled))
+    return options
+
+
+def plan_live(prompter: Prompter, state: State) -> Plan | None:
+    task = choose_task(prompter, "live")
+    if task is None:
+        return None
+    choice = prompter.select(
+        "Live authorization manifest",
+        [
+            *authorization_options(state),
+            Option("prepare", "Prepare a new authorization request (free preflight, no inference)"),
+            Option("path", "Enter a manifest path"),
+            Option(BACK, "← Back"),
+        ],
+    )
+    if choice in (None, BACK):
+        return None
+    paths_args = state.path_args(bundle=False, artifacts=True)
+    if choice == "prepare":
+        provider = prompter.select(
+            "Provider for the authorization request",
+            [
+                Option("gemini", "Gemini gemini-4-neon (default)"),
+                Option("openai", "OpenAI gpt-6.2-sol"),
+                Option(BACK, "← Back"),
+            ],
+        )
+        if provider in (None, BACK):
+            return None
+        return Plan(
+            "Live preflight (no paid inference)",
+            ["optimize", "--task", task, "--live", "--provider", provider, *paths_args],
+            [
+                "Checks prepared images (never builds), SIE model metadata (no inference)",
+                "Exports the source snapshot in Docker and links cached embeddings only",
+                "Writes a pending authorization manifest and exits 5 (refused until approved)",
+            ],
+            confirm=True,
+        )
+    if choice == "path":
+        entered = prompter.text("Path to an approved live authorization manifest")
+        if entered is None or not entered.strip():
+            return None
+        choice = entered.strip()
+    return Plan(
+        "LIVE autonomous optimization (paid inference)",
+        ["optimize", "--task", task, "--live", "--approval", choice, *paths_args],
+        [
+            *live_review(choice, state),
+            "All identity and budget checks run again; any failure refuses before payment",
+            "The authorization is consumed before dispatch and cannot be reused",
+            "Ctrl+C cancels and removes this run's containers; spent reservations remain",
+        ],
+        confirm=True,
+    )
+
+
+def live_review(path: str, state: State) -> list[str]:
+    from perfpilot.cli.live import manifest_rows
+    from perfpilot.evaluation.authorization import (
+        llm_exposure,
+        load_authorization,
+        sie_budget_readonly,
+    )
+
+    paths = resolve_paths(state.root, state.bundle, state.artifacts)
+    try:
+        auth = load_authorization(Path(path))
+        sie = sie_budget_readonly(paths.retrieval)
+        llm = llm_exposure(paths.ledger)
+    except (OSError, ValueError) as error:
+        return [f"manifest could not be reviewed: {str(error)[:200]}"]
+    return manifest_rows(auth, sie, llm)
 
 
 def plan_verify(prompter: Prompter, state: State) -> Plan | None:
@@ -437,8 +555,7 @@ def edit_settings(prompter: Prompter, state: State, show: Callable[[list[str]], 
 
 
 MAIN = [
-    Option("optimize", "Optimize · local fixture (SCRIPTED responses, real Docker execution)"),
-    Option("live", "Optimize · live model inference", LIVE_UNAVAILABLE),
+    Option("optimize", "Optimize a workload · SCRIPTED fixture or LIVE autonomous"),
     Option("replay", "Replay · RECORDED autonomous SymPy investigations"),
     Option("verify", "Verify a patch (isolated containers, host verdict)"),
     Option("profile", "Profile a task baseline"),
@@ -535,7 +652,6 @@ def run_menu(
             extra = state.path_args(bundle=True, artifacts=True)
             plan = Plan(choice.capitalize(), [choice, *extra], ["Read-only"])
         else:
-            screen.note(LIVE_UNAVAILABLE)
             continue
         if plan is None:
             continue

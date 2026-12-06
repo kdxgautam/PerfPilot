@@ -22,11 +22,10 @@ from perfpilot.execution.artifacts import ArtifactManager, observe_events
 
 MAX_PATCH_BYTES = 256 * 1024
 LIVE_REFUSAL = (
-    "Live optimization is not enabled in this CLI (M13 defers general live authorization). "
-    "Live runs need a provider-specific operator authorization manifest, a complete dense "
-    "index for the current chunker and budget checks against the cumulative ledgers; the "
-    "existing operator scripts in examples/ remain the only live path. No provider, SIE "
-    "or Docker call was made."
+    "Offline optimization uses scripted responses. Live autonomous optimization is "
+    "available only for sympy__sympy-26063 and only with an approved authorization: "
+    "run `perfpilot optimize --task sympy__sympy-26063 --live` for a free preflight that "
+    "writes the authorization request. No provider, SIE or Docker call was made."
 )
 
 

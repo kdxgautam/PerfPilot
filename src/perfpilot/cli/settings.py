@@ -16,6 +16,7 @@ ARTIFACT_ROOT = Path("artifacts/cli")
 DEFAULT_BUNDLE = Path("demo/evidence")
 LOCAL_SETTINGS = Path(".env.local")
 LLM_LEDGER = Path("artifacts/llm-ledger.sqlite")
+RETRIEVAL_STORE = Path("artifacts/retrieval")
 CREDENTIALS = {
     "openai": ("OPENAI_API_KEY",),
     "gemini": ("GOOGLE_CLOUD_PROJECT",),
@@ -30,6 +31,7 @@ class Paths:
     artifacts: Path
     settings: Path
     ledger: Path
+    retrieval: Path
 
     def describe(self) -> dict[str, str]:
         return {k: str(v) for k, v in self.__dict__.items()}
@@ -52,6 +54,7 @@ def resolve_paths(
         artifacts=under(artifacts, ARTIFACT_ROOT),
         settings=base / LOCAL_SETTINGS,
         ledger=base / LLM_LEDGER,
+        retrieval=base / RETRIEVAL_STORE,
     )
 
 
@@ -73,3 +76,19 @@ def configured_names(path: Path = LOCAL_SETTINGS) -> set[str]:
 def credential_presence(path: Path = LOCAL_SETTINGS) -> dict[str, bool]:
     names = configured_names(path)
     return {service: any(n in names for n in keys) for service, keys in CREDENTIALS.items()}
+
+
+def setting(name: str, path: Path = LOCAL_SETTINGS) -> str | None:
+    """One named value from the environment, else the given settings file. Never logged."""
+    if os.environ.get(name):
+        return os.environ[name]
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        if "=" in line and not line.lstrip().startswith("#"):
+            key, value = line.split("=", 1)
+            if key.strip() == name:
+                return value.strip().strip('"').strip("'") or None
+    return None

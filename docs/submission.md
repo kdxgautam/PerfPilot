@@ -1,6 +1,6 @@
 # Submission materials
 
-The [official Infer-a-Thon problem statement](https://docs.google.com/document/d/1WWQrRUKV_aTIXQmEFK6JAyJlaMu_EO0FhKWhgwlS-L8/edit?usp=drivesdk) sets the Track 2 requirements and December 7, 2026 deadline. The repository is public and the read-only viewer is deployed at <https://perfpilot-evidence-620483789265.asia-south1.run.app>. A [historical demo video](../demo/perfpilot-demo.mp4) and a separate [new fixture execution clip](../demo/perfpilot-live-fixture.mp4) are prepared locally; neither has been uploaded or submitted. The fixture clip renders the actual event trace from a new offline run with scripted model responses.
+The [official Infer-a-Thon problem statement](https://docs.google.com/document/d/1WWQrRUKV_aTIXQmEFK6JAyJlaMu_EO0FhKWhgwlS-L8/edit?usp=drivesdk) sets the Track 2 requirements and December 7, 2026 deadline. The repository is public and the read-only viewer is deployed at <https://perfpilot-evidence-620483789265.asia-south1.run.app>. The demo recordings, including a live autonomous CLI run of `sympy__sympy-26063` that was independently verified at 1.924×, are kept locally outside the repository; none has been uploaded or submitted. The fixture clip renders the actual event trace from a new offline run with scripted model responses.
 
 ## Requirement-to-evidence checklist
 

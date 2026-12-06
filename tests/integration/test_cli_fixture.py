@@ -240,6 +240,7 @@ def test_interactive_menu_complete_fixture_workflow(tmp_path, capsys):
             str(root),
             menu.BACK,
             "optimize",
+            "scripted",
             FIXTURE,
             True,
             "verify",

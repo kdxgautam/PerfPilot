@@ -60,13 +60,12 @@ def drive(answers, runner=None, state=None):
     return code, calls, prompter, out.console.file.getvalue()
 
 
-def test_main_menu_lists_every_capability_and_live_is_unavailable():
+def test_main_menu_lists_every_capability():
     code, calls, prompter, _ = drive(["quit"])
     options = {o.value: o for o in prompter.shown[0][2]}
     assert code == 0 and calls == []
     assert set(options) == {
         "optimize",
-        "live",
         "replay",
         "verify",
         "profile",
@@ -76,8 +75,7 @@ def test_main_menu_lists_every_capability_and_live_is_unavailable():
         "settings",
         "quit",
     }
-    assert options["live"].disabled and "not enabled" in options["live"].disabled
-    assert "SCRIPTED" in options["optimize"].label
+    assert "SCRIPTED" in options["optimize"].label and "LIVE" in options["optimize"].label
     assert "RECORDED" in options["replay"].label
 
 
@@ -89,26 +87,25 @@ def test_cancel_at_main_menu_asks_before_quitting():
 
 
 def test_optimize_offers_only_the_fixture_and_requires_confirmation():
-    code, calls, prompter, out = drive(["optimize", FIXTURE, True, "quit"])
-    tasks = {o.value: o for o in prompter.shown[1][2]}
+    code, calls, prompter, out = drive(["optimize", "scripted", FIXTURE, True, "quit"])
+    tasks = {o.value: o for o in prompter.shown[2][2]}
     assert calls == [["optimize", "--task", FIXTURE]]
     assert tasks[FIXTURE].disabled is None
     assert all(tasks[t].disabled for t in tasks if t.startswith("sympy__"))
-    assert "not enabled" in tasks["live"].disabled
     assert "SCRIPTED fixture responses" in out and "perfpilot optimize --task" in out
     assert prompter.pauses == 1
 
 
 def test_declined_confirmation_and_back_run_nothing():
-    _, calls, _, _ = drive(["optimize", FIXTURE, False, "optimize", menu.BACK, "quit"])
+    _, calls, _, _ = drive(["optimize", "scripted", FIXTURE, False, "optimize", menu.BACK, "quit"])
     assert calls == []
 
 
 def test_disabled_choices_cannot_be_selected():
     with pytest.raises(AssertionError, match="not selectable"):
-        drive(["live"])
+        drive(["optimize", "scripted", "sympy__sympy-26063"])
     with pytest.raises(AssertionError, match="not selectable"):
-        drive(["optimize", "sympy__sympy-26063"])
+        drive(["optimize", "live", FIXTURE])
 
 
 def test_verify_collects_patch_approval_and_refresh(tmp_path):
@@ -164,6 +161,7 @@ def test_settings_changes_paths_for_later_commands(tmp_path):
         str(tmp_path / "out"),
         menu.BACK,
         "optimize",
+        "scripted",
         FIXTURE,
         True,
         "doctor",
@@ -272,3 +270,106 @@ def test_menu_import_does_not_load_engine_or_providers():
     )
     done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def write_manifest(folder, auth_id, status, consumed=False):
+    from perfpilot.evaluation.authorization import LiveAuthorization
+
+    auth = LiveAuthorization(
+        authorization_id=auth_id,
+        authorization_status=status,
+        task="sympy__sympy-26063",
+        repository="sympy/sympy",
+        revision="0" * 40,
+        workload_sha256="0" * 64,
+        original_image_id="sha256:" + "1" * 64,
+        prepared_images={"verify": "2" * 64, "profile": "3" * 64},
+        snapshot_id="4" * 64,
+        index_id="5" * 64,
+        chunks=3,
+        representation_hashes_sha256="6" * 64,
+        sie_model_key="7" * 64,
+        embedding_model="Qwen/Qwen3-Embedding-4B",
+        embedding_revision="r1",
+        reranking_model="Qwen/Qwen3-Reranker-4B",
+        reranking_revision="r2",
+        provider="openai",
+        model="gpt-6.2-sol",
+        llm_run_usd=2,
+        llm_cumulative_usd=20,
+        sie_cumulative_usd=5,
+        sie_token_limit=100_000_000,
+        sie_request_limit=3000,
+        artifact_root=str(folder.parent),
+        prepared_at="2026-12-06T12:00:00+00:00",
+    )
+    path = folder / f"{auth_id}.json"
+    folder.mkdir(parents=True, exist_ok=True)
+    path.write_text(auth.model_dump_json())
+    if consumed:
+        (folder / f"{auth_id}.consumed.json").write_text("{}")
+    return path
+
+
+def test_live_journey_reviews_the_approved_manifest_before_running(tmp_path):
+    folder = tmp_path / "authorizations"
+    approved = write_manifest(folder, "a" * 32, "approved")
+    write_manifest(folder, "b" * 32, "pending_operator_approval")
+    write_manifest(folder, "c" * 32, "approved", consumed=True)
+    state = menu.State(artifacts=tmp_path)
+    code, calls, prompter, out = drive(
+        ["optimize", "live", "sympy__sympy-26063", str(approved), True, "quit"], state=state
+    )
+    assert calls == [
+        [
+            "optimize",
+            "--task",
+            "sympy__sympy-26063",
+            "--live",
+            "--approval",
+            str(approved),
+            "--artifacts",
+            str(tmp_path),
+        ]
+    ]
+    modes = {o.value: o for o in prompter.shown[1][2]}
+    assert "LIVE" in modes["live"].label and "SCRIPTED" in modes["scripted"].label
+    tasks = {o.value: o for o in prompter.shown[2][2]}
+    assert tasks["sympy__sympy-26063"].disabled is None
+    assert all(tasks[t].disabled for t in tasks if t not in {"sympy__sympy-26063", menu.BACK})
+    manifests = {o.value: o for o in prompter.shown[3][2]}
+    assert manifests[str(approved)].disabled is None
+    assert "pending operator approval" in manifests[str(folder / ("b" * 32 + ".json"))].disabled
+    assert "already consumed" in manifests[str(folder / ("c" * 32 + ".json"))].disabled
+    assert "openai gpt-6.2-sol" in out and "maximum new LLM charge: $2.00" in out
+    assert "consumed before dispatch" in out
+    assert [k for k, m, _ in prompter.shown if k == "confirm"] == ["confirm"]
+
+
+def test_live_journey_can_prepare_an_authorization_request(tmp_path):
+    state = menu.State(artifacts=tmp_path)
+    _, calls, _, out = drive(
+        ["optimize", "live", "sympy__sympy-26063", "prepare", "gemini", True, "quit"], state=state
+    )
+    assert calls == [
+        [
+            "optimize",
+            "--task",
+            "sympy__sympy-26063",
+            "--live",
+            "--provider",
+            "gemini",
+            "--artifacts",
+            str(tmp_path),
+        ]
+    ]
+    assert "no paid inference" in out.lower()
+
+
+def test_live_journey_declined_confirmation_runs_nothing(tmp_path):
+    approved = write_manifest(tmp_path / "authorizations", "a" * 32, "approved")
+    state = menu.State(artifacts=tmp_path)
+    _, calls, _, _ = drive(
+        ["optimize", "live", "sympy__sympy-26063", str(approved), False, "quit"], state=state
+    )
+    assert calls == []
