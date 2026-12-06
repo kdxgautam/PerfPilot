@@ -19,9 +19,9 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open `http://127.0.0.1:5173/` in current Firefox or Chromium. The API binds to `127.0.0.1:8000` and returns `{"schema_version":1,"status":"ready","mode":"historical_evidence"}` at `/api/v1/health`. The frontend's Vite proxy forwards `/api` to localhost. Stop both processes with Ctrl-C. The release bundle is a snapshot: its accounting values do not change during playback.
+Open `http://127.0.0.1:5173/` in current Firefox or Chromium. The API binds to `127.0.0.1:8000` and returns `{"schema_version":1,"status":"ready","mode":"historical_evidence"}` at `/api/v1/health`. The frontend's Vite proxy forwards `/api` to localhost. Stop both processes with Ctrl-C. The release bundle is a snapshot: its accounting values do not change while browsing.
 
-The overview links to all three benchmark investigations. Within each, step through or play the recorded event order, inspect the runtime profile and source excerpts, review SIE traces and hypotheses, and compare generated diffs with separate initial and final verification. Then inspect the twelve-query SIE ablation, safety page and cumulative usage page. The 24884 run has only an initial inconclusive measurement; its duplicate candidate was denied.
+The Investigations section links to the three benchmark investigations and the separate live #26063 repeat. Each has Summary, Timeline, Patch and Proof tabs: the summary's expandable sections hold the findings and hypotheses, the runtime profile (both rankings, direct calls and source excerpts) and the attributed SIE searches; the timeline lists the recorded events by step; Patch shows the generated diff; Proof shows the separate initial and final verification. Evaluation holds the twelve-query SIE ablation, per-query results and index reuse. Safety holds the controls, probes, the live run's own accounting and the historical ledger snapshot. The old `/retrieval` and `/usage` addresses redirect there. The 24884 run has only an initial inconclusive measurement; its duplicate candidate was denied.
 
 ## Terminal replay and the developer CLI
 

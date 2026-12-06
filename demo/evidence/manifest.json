@@ -22,6 +22,15 @@
     "usage.json": "a6fa1b5d535ad47db4f9eba67f6673cb4ea1a0b3826cd891c36e572a5683fe4d",
     "runs/54de8f1810c8407a857af5d24ebda584.json": "3abb898d0d2a7d4d1832ac8fcc7fce702f98dbce183207aa581f3483427423b2",
     "runs/390e00e607794e4daa0d4c572b6486c1.json": "d560479eecc0d8d6ab8d5d930f3dd55e897902b0bf2d1d65b55de7e5ddc67792",
-    "runs/3811b7d923584dc2954fab09e17a390f.json": "83a56b0dbb45236f86d2d9b62efe2d425ffb762d4f6860958bf489769c84b83f"
-  }
+    "runs/3811b7d923584dc2954fab09e17a390f.json": "83a56b0dbb45236f86d2d9b62efe2d425ffb762d4f6860958bf489769c84b83f",
+    "runs/b32997d55a204b659164b1d736b61f41.json": "365f32b544d81d621627f027c9f314f8ce4835bd30bde0752e4f9daf0e91e4b9",
+    "demonstrations.json": "64c14e4d37bbbcf46aefa9995741de53bdecff5e76e0020b509f00e957ea7ee6"
+  },
+  "demonstrations": [
+    {
+      "id": "b32997d55a204b659164b1d736b61f41",
+      "task": "sympy__sympy-26063",
+      "kind": "live_cli_demonstration"
+    }
+  ]
 }

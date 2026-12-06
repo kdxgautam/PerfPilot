@@ -1,10 +1,15 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router'
 import { Charges, Diff, Measurement, Timeline, status } from './App'
-import type { Outcome } from './api'
+import { phases } from './pages/Investigation'
+import { LiveRun } from './pages/Overview'
+import type { Demonstration, Event, Outcome } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
+
+const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
 test('inconclusive result is never labeled verified', () => {
   const outcome = { verified: false, candidate_states: ['inconclusive'] } as Outcome
@@ -27,22 +32,72 @@ test('missing usage evidence is never shown as zero charges', () => {
   expect(screen.getByText('Exposure $2.358')).toBeTruthy()
 })
 
-test('untrusted diff text is escaped', () => {
-  const { container } = render(<Diff patch={'diff --git a/x b/x\n+<script>alert(1)</script>\n'} />)
+test('untrusted diff text is escaped and numbered from hunk headers', () => {
+  const { container } = render(<Diff patch={'diff --git a/x b/x\n@@ -10,2 +10,2 @@\n-old\n+<script>alert(1)</script>\n same\n'} />)
   expect(container.querySelector('script')).toBeNull()
-  expect(screen.getByText('+<script>alert(1)</script>')).toBeTruthy()
+  const added = screen.getByText('+<script>alert(1)</script>').closest('tr')!
+  expect(within(added).getAllByRole('cell')[1].textContent).toBe('10')
+  const context = screen.getByText('same').closest('tr')!
+  expect(within(context).getAllByRole('cell').map(c => c.textContent).slice(0, 2)).toEqual(['11', '11'])
 })
 
-test('historical playback steps through recorded events and host terminal status', async () => {
+test('events are grouped into the story phases without inventing any', () => {
+  const events = [
+    { event: 'prepare' }, { event: 'stage_started', stage: 'baseline' }, { event: 'baseline' }, { event: 'profile' },
+    { event: 'search' }, { event: 'tool', tool: 'read_source' }, { event: 'investigation' },
+    { event: 'tool', tool: 'lookup_symbol' }, { event: 'candidate' }, { event: 'candidate_denied', reason: 'Duplicate candidate patch' },
+    { event: 'verification', verdict: 'accepted' }, { event: 'final_verification', verdict: 'accepted' }, { event: 'run_completed' },
+  ] as Event[]
+  const grouped = Object.fromEntries(phases(events).map(p => [p.id, p.events.map(e => e.event)]))
+  expect(grouped).toEqual({
+    problem: ['prepare', 'baseline', 'profile'],
+    discovery: ['search', 'tool', 'investigation'],
+    optimization: ['tool', 'candidate', 'candidate_denied'],
+    verification: ['verification', 'final_verification'],
+    result: ['run_completed'],
+  })
+})
+
+test('timeline shows recorded events, expandable details and the host terminal status', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({
-    items: [{ event: 'baseline', at: '2026-12-04T00:00:00Z' }, { event: 'verification', verdict: 'inconclusive' }], total: 2,
+    items: [
+      { event: 'baseline', at: '2026-12-04T00:00:00Z' },
+      { event: 'verification', at: '2026-12-04T00:01:05Z', verdict: 'inconclusive', speedup: 1.0488 },
+    ], total: 2, next_offset: null,
   }) })))
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={client}><Timeline runId={'a'.repeat(32)} terminal="duplicate_candidate" /></QueryClientProvider>)
-  await waitFor(() => expect(screen.getByText(/Showing 0 of 2/)).toBeTruthy())
-  fireEvent.click(screen.getByRole('button', { name: 'Step forward' }))
-  expect(screen.getByText('baseline')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Step forward' }))
-  expect(screen.getByText('duplicate candidate')).toBeTruthy()
-  expect(screen.getByText(/terminal timestamp unavailable/)).toBeTruthy()
+  render(<QueryClientProvider client={client()}><MemoryRouter><Timeline runId={'a'.repeat(32)} terminal="duplicate_candidate" verdict="Inconclusive" /></MemoryRouter></QueryClientProvider>)
+  await waitFor(() => expect(screen.getByText(/2 recorded events/)).toBeTruthy())
+  expect(screen.getByText('Details are not in this journal.')).toBeTruthy()
+  expect(screen.getByText('+1:05')).toBeTruthy()
+  fireEvent.click(screen.getByText('Host verified the patch'))
+  expect(screen.getByText('1.049×')).toBeTruthy()
+  expect(screen.getByText('No completion event was recorded in this journal.')).toBeTruthy()
+  expect(screen.getByText('Host workflow status: duplicate candidate')).toBeTruthy()
+})
+
+test('live run card reports recorded values and separates it from the benchmark', () => {
+  const demo = {
+    run_id: 'b'.repeat(32), task: 'sympy__sympy-26063', provider: 'openai', model: 'gpt-6.2-sol', recorded_at: '2026-12-06T15:59:58Z',
+    duration_seconds: 425.9, verified: true, speedup: 1.92361, final_correctness_passes: 457, baseline_median_seconds: 6.221,
+    candidate_median_seconds: 3.234, tool_calls: 24, model_requests: 8, new_embeddings: 0,
+    accounting: { total_increase_usd: 0.14699 },
+  } as unknown as Demonstration
+  render(<MemoryRouter><LiveRun demo={demo} /></MemoryRouter>)
+  expect(screen.getByText('1.924×')).toBeTruthy()
+  expect(screen.getByText('457')).toBeTruthy()
+  expect(screen.getByText('$0.147')).toBeTruthy()
+  expect(screen.getByText(/not a fourth benchmark problem/)).toBeTruthy()
+  expect(screen.getByText('1.92× faster')).toBeTruthy()
+})
+
+test('denial explanations follow the recorded type, with a generic fallback', async () => {
+  const { explainDenial } = await import('./pages/Safety')
+  expect(explainDenial({ event: 'candidate_denied', reason: 'Duplicate candidate patch' })).toMatch(/repeated one it had already submitted/)
+  expect(explainDenial({ event: 'candidate_denied', reason: 'Patch touches source outside the approved snapshot' }))
+    .toBe('The host refused the proposed patch before any test ran. Recorded reason: Patch touches source outside the approved snapshot.')
+  expect(explainDenial({ event: 'tool_denied', tool: 'read_source', reason: 'Tool is not allowed in this phase' })).toMatch(/read_source tool/)
+  expect(explainDenial({ event: 'tool_denied', tool: 'x', reason: 'Unsafe path' })).toBe('The host refused a tool request from the agent (x). Recorded reason: Unsafe path.')
+  const generic = explainDenial({ event: 'budget_denied' })
+  expect(generic).toBe('The host refused a request during this run.')
+  expect(generic).not.toMatch(/duplicate|resubmitted/i)
 })

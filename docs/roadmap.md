@@ -1,6 +1,6 @@
 # PerfPilot roadmap
 
-Updated December 6, 2026. The Infer-a-Thon submission deadline is December 7, 2026. Detailed decisions and evidence remain in [`docs/milestones/`](milestones/).
+Updated December 7, 2026. The Infer-a-Thon submission deadline is December 7, 2026. Detailed decisions and evidence remain in [`docs/milestones/`](milestones/).
 
 | Milestone | Outcome | Status |
 | --- | --- | --- |
@@ -18,6 +18,7 @@ Updated December 6, 2026. The Infer-a-Thon submission deadline is December 7, 20
 | M12C | Publication and final submission | Local demo video created; upload and form submission remaining |
 | [M13](milestones/M13.md) | Unified developer CLI with progressive event output and terminal replay | Released locally and feature-frozen: offline CLI, live event output, replay, interrupt hardening (M13.1), interactive menu (M13.2); 513 tests passing at release. Fixture measurement fix and native Windows support deferred; not yet published |
 | [M14](milestones/M14.md) | Live autonomous CLI execution with single-use operator authorization | Implemented for `sympy__sympy-26063` only; one approved live run independently verified at 1.924×; 519 unit and 37 Docker integration tests passing. Not added to the three-case evaluation; not yet published |
+| [M14.1](milestones/M14.md#m141--dashboard-redesign-and-evidence-integration) | Dashboard redesign and M14 evidence integration | Complete and approved: four-section dashboard; live run exported as a separate demonstration; 565 tests passing (521 unit, 37 Docker integration, 7 frontend); committed, pushed and deployed to Cloud Run (see [deployment](deployment.md)) |
 
 PerfPilot accepts an optimization only after correctness, reliable performance evidence and fresh independent verification of the exact patch. Models propose; host-controlled code validates. No candidate is automatically applied to the host repository. Original benchmark images, failed attempts, cumulative ledgers and ignored operator artifacts remain preserved.
 

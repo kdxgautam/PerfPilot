@@ -195,6 +195,209 @@ def _usage(root: Path) -> dict[str, Any]:
     }
 
 
+HISTORICAL_EVENT_KEYS = frozenset(
+    {
+        "event",
+        "at",
+        "tool",
+        "query",
+        "reason",
+        "verdict",
+        "hypotheses",
+        "hypothesis",
+        "patch_digest",
+        "paths",
+    }
+)
+# Metadata the M13 journal adds for new runs. It carries counts, timings, verdicts and public
+# function names only; host paths ("artifact"), model prose ("claim") and source text stay out.
+DEMONSTRATION_EVENT_KEYS = HISTORICAL_EVENT_KEYS | {
+    "stage",
+    "attempt",
+    "valid",
+    "cache_hit",
+    "tests_passed",
+    "tests_failed",
+    "median_seconds",
+    "cv",
+    "status",
+    "hotspots",
+    "method",
+    "hits",
+    "result",
+    "phase",
+    "response_type",
+    "requests",
+    "elapsed_seconds",
+    "tokens",
+    "speedup",
+    "observed_speedup_band",
+    "reasons",
+    "final_verdict",
+    "final_speedup",
+    "attempts",
+    "total_seconds",
+    "authoritative",
+}
+
+
+def _run_entry(
+    root: Path,
+    index: sqlite3.Connection,
+    outcome: Any,
+    workflow_path: Path,
+    namespace: str,
+    *,
+    event_keys: frozenset[str] = HISTORICAL_EVENT_KEYS,
+    workflow_searches: bool = False,
+) -> dict[str, Any]:
+    """Whitelisted projection of one validated workflow run."""
+    checked, _ = import_run(outcome.task, workflow_path)
+    if (
+        checked.verified != outcome.verified
+        or checked.candidate_states != outcome.candidate_states
+    ):
+        raise ValueError("Evaluation and workflow verdicts differ")
+    raw = WorkflowResult.model_validate_json(workflow_path.read_text())
+    if not RUN_ID.fullmatch(raw.run_id):
+        raise ValueError("Invalid workflow ID")
+    profile = _read_profile(root, raw.profile_id or "", namespace)
+    events_path = approved_file(workflow_path.with_name("events.jsonl"), root)
+    events = [json.loads(line) for line in events_path.read_text().splitlines()]
+    events = [{key: value for key, value in event.items() if key in event_keys} for event in events]
+    search_queries = {
+        str(e.get("query"))
+        for e in events
+        if e.get("event") == "tool" and e.get("tool") == "search_code"
+    }
+    workflow_queries = (
+        {str(e.get("query")) for e in events if e.get("event") == "search"}
+        if workflow_searches
+        else set()
+    )
+    rows = [
+        json.loads(data)
+        for (data,) in index.execute(
+            "SELECT data FROM traces WHERE kind='search' AND json_extract(data,'$.index')=?",
+            (raw.index_id,),
+        )
+    ]
+    # The journal caps recorded queries at 200 characters. A capped workflow query is
+    # attributed only when exactly one trace for this index starts with it.
+    for query in list(workflow_queries):
+        if len(query) == 200 and not any(r["query"] == query for r in rows):
+            matches = [r["query"] for r in rows if r["query"].startswith(query)]
+            workflow_queries.discard(query)
+            if len(matches) == 1:
+                workflow_queries.add(matches[0])
+    traces = []
+    for row in rows:
+        if row["query"] in search_queries or row["query"] in workflow_queries:
+            traces.append(
+                {
+                    "query": row["query"],
+                    "status": row["status"],
+                    "method": row["actual_method"],
+                    "latency": row["latency"],
+                    "models": row["models"],
+                    "hits": [
+                        {
+                            "chunk": {
+                                key: hit["chunk"].get(key)
+                                for key in ("id", "path", "start_line", "end_line")
+                            },
+                            **{
+                                key: hit.get(key)
+                                for key in (
+                                    "lexical_rank",
+                                    "dense_rank",
+                                    "hybrid_rank",
+                                    "reranked_rank",
+                                    "lexical_score",
+                                    "dense_score",
+                                    "fusion_score",
+                                    "reranker_score",
+                                )
+                            },
+                        }
+                        for hit in row["hits"][:8]
+                    ],
+                    "provenance": "matched_agent_tool_query"
+                    if row["query"] in search_queries
+                    else "matched_workflow_search_event",
+                }
+            )
+    source_ids = {
+        identifier
+        for h in (raw.investigation.hypotheses if raw.investigation else [])
+        for identifier in h.chunk_ids
+    }
+    for trace in traces:
+        source_ids.update(hit["chunk"]["id"] for hit in trace["hits"])
+    sources = _source_for_ids(index, raw.index_id or "", source_ids)
+    sources.update(_profile_sources(index, raw.index_id or "", profile))
+    candidates = []
+    for n, attempt in enumerate(raw.attempts, 1):
+        patch = approved_file(Path(attempt.patch_artifact or ""), root).read_text()
+        if hashlib.sha256(patch.encode()).hexdigest() != attempt.patch_digest:
+            raise ValueError("Candidate digest mismatch")
+        candidates.append(
+            {
+                "id": n,
+                "hypothesis_id": attempt.hypothesis_id,
+                "digest": attempt.patch_digest,
+                "verdict": attempt.verdict,
+                "reason": attempt.reason,
+                "speedup": attempt.speedup,
+                "patch": patch,
+                "initial": verification(Path(attempt.verification_artifact), root)
+                if attempt.verification_artifact
+                else None,
+                "final": verification(Path(raw.final_verification_artifact), root)
+                if raw.final_verification_artifact
+                and raw.selected_patch
+                and hashlib.sha256(raw.selected_patch.encode()).hexdigest()
+                == attempt.patch_digest
+                else None,
+            }
+        )
+    return {
+        "schema_version": 1,
+        "run_id": raw.run_id,
+        "task": outcome.task,
+        "environment_label": outcome.environment_label,
+        "revision": json.loads(
+            index.execute(
+                "SELECT data FROM snapshots WHERE id=(SELECT "
+                "json_extract(data,'$.snapshot_id') FROM indexes WHERE id=?)",
+                (raw.index_id,),
+            ).fetchone()[0]
+        )["revision"],
+        "provider": raw.provider,
+        "model": raw.model,
+        "workflow_status": raw.status,
+        "termination_reason": raw.status,
+        "historical": True,
+        "duration_seconds": raw.total_seconds,
+        "outcome": outcome.model_dump(
+            exclude={
+                "workflow_artifact",
+                "final_artifact",
+                "baseline_artifact",
+                "prior_baseline_artifact",
+                "timeline_artifact",
+            }
+        ),
+        "events": events,
+        "profile": profile,
+        "retrieval": {"traces": traces, "unattributed_traces_excluded": True},
+        "findings": raw.investigation.model_dump() if raw.investigation else None,
+        "findings_authority": "model_generated_host_validated_references",
+        "sources": sources,
+        "candidates": candidates,
+    }
+
+
 def export_bundle(artifact_root: Path, destination: Path) -> dict[str, Any]:
     """Produce only whitelisted projections; never copy raw provider logs or ledgers."""
     root = artifact_root.resolve(strict=True)
@@ -210,15 +413,6 @@ def export_bundle(artifact_root: Path, destination: Path) -> dict[str, Any]:
         entries = []
         for outcome in report.tasks:
             workflow_path = approved_file(Path(outcome.workflow_artifact or ""), root)
-            checked, _ = import_run(outcome.task, workflow_path)
-            if (
-                checked.verified != outcome.verified
-                or checked.candidate_states != outcome.candidate_states
-            ):
-                raise ValueError("Evaluation and workflow verdicts differ")
-            raw = WorkflowResult.model_validate_json(workflow_path.read_text())
-            if not RUN_ID.fullmatch(raw.run_id):
-                raise ValueError("Invalid workflow ID")
             namespace = (
                 "m5-sympy"
                 if outcome.task.endswith("26063")
@@ -226,144 +420,7 @@ def export_bundle(artifact_root: Path, destination: Path) -> dict[str, Any]:
                 + outcome.task
                 + ("-corrected" if outcome.task.endswith("24884") else "")
             )
-            profile = _read_profile(root, raw.profile_id or "", namespace)
-            events_path = approved_file(workflow_path.with_name("events.jsonl"), root)
-            events = [json.loads(line) for line in events_path.read_text().splitlines()]
-            events = [
-                {
-                    key: value
-                    for key, value in event.items()
-                    if key
-                    in {
-                        "event",
-                        "at",
-                        "tool",
-                        "query",
-                        "reason",
-                        "verdict",
-                        "hypotheses",
-                        "hypothesis",
-                        "patch_digest",
-                        "paths",
-                    }
-                }
-                for event in events
-            ]
-            search_queries = {
-                str(e.get("query"))
-                for e in events
-                if e.get("event") == "tool" and e.get("tool") == "search_code"
-            }
-            traces = []
-            for (data,) in index.execute(
-                "SELECT data FROM traces WHERE kind='search' AND json_extract(data,'$.index')=?",
-                (raw.index_id,),
-            ):
-                row = json.loads(data)
-                if row["query"] in search_queries:
-                    traces.append(
-                        {
-                            "query": row["query"],
-                            "status": row["status"],
-                            "method": row["actual_method"],
-                            "latency": row["latency"],
-                            "models": row["models"],
-                            "hits": [
-                                {
-                                    "chunk": {
-                                        key: hit["chunk"].get(key)
-                                        for key in ("id", "path", "start_line", "end_line")
-                                    },
-                                    **{
-                                        key: hit.get(key)
-                                        for key in (
-                                            "lexical_rank",
-                                            "dense_rank",
-                                            "hybrid_rank",
-                                            "reranked_rank",
-                                            "lexical_score",
-                                            "dense_score",
-                                            "fusion_score",
-                                            "reranker_score",
-                                        )
-                                    },
-                                }
-                                for hit in row["hits"][:8]
-                            ],
-                            "provenance": "matched_agent_tool_query",
-                        }
-                    )
-            source_ids = {
-                identifier
-                for h in (raw.investigation.hypotheses if raw.investigation else [])
-                for identifier in h.chunk_ids
-            }
-            for trace in traces:
-                source_ids.update(hit["chunk"]["id"] for hit in trace["hits"])
-            sources = _source_for_ids(index, raw.index_id or "", source_ids)
-            sources.update(_profile_sources(index, raw.index_id or "", profile))
-            candidates = []
-            for n, attempt in enumerate(raw.attempts, 1):
-                patch = approved_file(Path(attempt.patch_artifact or ""), root).read_text()
-                if hashlib.sha256(patch.encode()).hexdigest() != attempt.patch_digest:
-                    raise ValueError("Candidate digest mismatch")
-                candidates.append(
-                    {
-                        "id": n,
-                        "hypothesis_id": attempt.hypothesis_id,
-                        "digest": attempt.patch_digest,
-                        "verdict": attempt.verdict,
-                        "reason": attempt.reason,
-                        "speedup": attempt.speedup,
-                        "patch": patch,
-                        "initial": verification(Path(attempt.verification_artifact), root)
-                        if attempt.verification_artifact
-                        else None,
-                        "final": verification(Path(raw.final_verification_artifact), root)
-                        if raw.final_verification_artifact
-                        and raw.selected_patch
-                        and hashlib.sha256(raw.selected_patch.encode()).hexdigest()
-                        == attempt.patch_digest
-                        else None,
-                    }
-                )
-            entries.append(
-                {
-                    "schema_version": 1,
-                    "run_id": raw.run_id,
-                    "task": outcome.task,
-                    "environment_label": outcome.environment_label,
-                    "revision": json.loads(
-                        index.execute(
-                            "SELECT data FROM snapshots WHERE id=(SELECT "
-                            "json_extract(data,'$.snapshot_id') FROM indexes WHERE id=?)",
-                            (raw.index_id,),
-                        ).fetchone()[0]
-                    )["revision"],
-                    "provider": raw.provider,
-                    "model": raw.model,
-                    "workflow_status": raw.status,
-                    "termination_reason": raw.status,
-                    "historical": True,
-                    "duration_seconds": raw.total_seconds,
-                    "outcome": outcome.model_dump(
-                        exclude={
-                            "workflow_artifact",
-                            "final_artifact",
-                            "baseline_artifact",
-                            "prior_baseline_artifact",
-                            "timeline_artifact",
-                        }
-                    ),
-                    "events": events,
-                    "profile": profile,
-                    "retrieval": {"traces": traces, "unattributed_traces_excluded": True},
-                    "findings": raw.investigation.model_dump() if raw.investigation else None,
-                    "findings_authority": "model_generated_host_validated_references",
-                    "sources": sources,
-                    "candidates": candidates,
-                }
-            )
+            entries.append(_run_entry(root, index, outcome, workflow_path, namespace))
         m4 = json.loads(approved_file(root / "m4-sympy-final.json", root).read_text())
         manifests = [
             json.loads(
@@ -463,4 +520,171 @@ def export_bundle(artifact_root: Path, destination: Path) -> dict[str, Any]:
     }
     (destination / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     os.chmod(destination, 0o755)
+    return manifest
+
+
+DEMONSTRATION_KIND = "live_cli_demonstration"
+
+
+def _write_entry(path: Path, value: Any) -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x") as stream:
+        stream.write(json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n")
+    return digest(path)
+
+
+def _new_embeddings(index: sqlite3.Connection, index_id: str) -> list[dict[str, Any]]:
+    """Recorded indexing traces for the run's index; never inferred from the absence of rows."""
+    rows = []
+    for (data,) in index.execute(
+        "SELECT data FROM traces WHERE kind='indexing' AND json_extract(data,'$.index')=?",
+        (index_id,),
+    ):
+        row = json.loads(data)
+        rows.append(
+            {
+                key: row.get(key)
+                for key in ("mode", "state", "cache_hits", "new_embeddings", "embedded")
+            }
+        )
+    return rows
+
+
+def export_demonstration(
+    artifact_root: Path, bundle: Path, workflow_path: Path, outcome_record: Path, task: str
+) -> dict[str, Any]:
+    """Add one separate live CLI demonstration to an existing bundle without changing any
+    existing entry. The three-case evaluation files and their hashes are left byte-identical,
+    and the demonstration never enters ``overview.json`` or its denominator."""
+    root = artifact_root.resolve(strict=True)
+    bundle = bundle.resolve(strict=True)
+    manifest_path = bundle / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    if manifest.get("schema_version") != 1 or manifest.get("kind") != (
+        "recorded_evaluation_evidence"
+    ):
+        raise ValueError("Unsupported evidence bundle")
+    for name, expected in manifest["files"].items():
+        if digest(bundle / name) != expected:
+            raise ValueError(f"Existing bundle entry {name} does not match its hash")
+    workflow = approved_file(workflow_path, root)
+    record = json.loads(approved_file(outcome_record, root).read_text())
+    raw = WorkflowResult.model_validate_json(workflow.read_text())
+    known = {row["id"] for row in [*manifest["runs"], *manifest.get("demonstrations", [])]}
+    if raw.run_id in known:
+        raise ValueError("Run is already in the bundle")
+    if record.get("run_id") != raw.run_id or record.get("status") != raw.status:
+        raise ValueError("Outcome record does not describe this workflow run")
+    from perfpilot.evaluation.authorization import load_authorization
+
+    identifier = outcome_record.name.removesuffix(".outcome.json")
+    auth = load_authorization(approved_file(outcome_record.with_name(f"{identifier}.json"), root))
+    consumed = json.loads(
+        approved_file(outcome_record.with_name(f"{identifier}.consumed.json"), root).read_text()
+    )
+    if (
+        auth.authorization_id != identifier
+        or auth.authorization_status != "approved"
+        or auth.task != task
+        or auth.index_id != raw.index_id
+        or consumed.get("authorization_id") != identifier
+        or consumed.get("status") != "consumed_before_dispatch"
+    ):
+        raise ValueError("Authorization records do not match this demonstration")
+    outcome, _ = import_run(task, workflow)
+    index = sqlite3.connect(f"file:{root / 'retrieval/index.sqlite'}?mode=ro", uri=True)
+    try:
+        entry = _run_entry(
+            root,
+            index,
+            outcome,
+            workflow,
+            f"cli/{task}",
+            event_keys=DEMONSTRATION_EVENT_KEYS,
+            workflow_searches=True,
+        )
+        indexing = _new_embeddings(index, raw.index_id or "")
+    finally:
+        index.close()
+    if not indexing:
+        raise ValueError("No recorded indexing trace for the demonstration index")
+    accounting = record["accounting"]
+    llm_increase = accounting["llm_exposure_after_usd"] - accounting["llm_exposure_before_usd"]
+    sie_increase = accounting["sie_exposure_after_usd"] - accounting["sie_exposure_before_usd"]
+    demonstration = {
+        "kind": DEMONSTRATION_KIND,
+        "counts_toward_evaluation": False,
+        "interface": "perfpilot interactive CLI",
+        "authorization": "operator_approved_single_use",
+        "authorized_limits": {
+            "approved_live_runs": auth.approved_live_runs,
+            "consumed_before_dispatch": True,
+            "max_model_requests": auth.max_model_requests,
+            "max_searches": auth.max_searches,
+            "llm_run_usd": auth.llm_run_usd,
+            "llm_cumulative_usd": auth.llm_cumulative_usd,
+            "sie_cumulative_usd": auth.sie_cumulative_usd,
+            "sie_token_limit": auth.sie_token_limit,
+            "sie_request_limit": auth.sie_request_limit,
+            "expected_new_embeddings": auth.expected_new_embeddings,
+            "max_retrieval_reservation_usd": consumed["max_retrieval_reservation_usd"],
+        },
+        "accounting": {
+            "llm_exposure_before_usd": accounting["llm_exposure_before_usd"],
+            "llm_exposure_after_usd": accounting["llm_exposure_after_usd"],
+            "llm_increase_usd": llm_increase,
+            "sie_exposure_before_usd": accounting["sie_exposure_before_usd"],
+            "sie_exposure_after_usd": accounting["sie_exposure_after_usd"],
+            "sie_increase_usd": sie_increase,
+            "total_increase_usd": llm_increase + sie_increase,
+            "llm_tokens": [
+                {key: int(usage.get(key, 0)) for key in ("input", "output", "thinking")}
+                for usage in accounting["llm_usage"]
+            ],
+            "charge_types": {"llm": "adapter_estimate", "sie": "provider_reported"},
+        },
+        "indexing": indexing,
+        "new_embeddings": sum(int(row["new_embeddings"] or 0) for row in indexing),
+    }
+    entry["demonstration"] = demonstration
+    name = f"runs/{raw.run_id}.json"
+    hashes = {name: _write_entry(bundle / name, entry)}
+    listing_path = bundle / "demonstrations.json"
+    listing: dict[str, Any] = (
+        json.loads(listing_path.read_text())
+        if "demonstrations.json" in manifest["files"]
+        else {"schema_version": 1, "items": []}
+    )
+    out = entry["outcome"]
+    listing["items"].append(
+        {
+            "run_id": raw.run_id,
+            "task": task,
+            "provider": raw.provider,
+            "model": raw.model,
+            "recorded_at": entry["events"][0].get("at") if entry["events"] else None,
+            "duration_seconds": raw.total_seconds,
+            "verified": out["verified"],
+            "speedup": out["speedup"],
+            "final_correctness_passes": out["final_correctness_passes"],
+            "baseline_median_seconds": out["baseline_median_seconds"],
+            "candidate_median_seconds": out["candidate_median_seconds"],
+            "observed_speedup_band": out["observed_speedup_band"],
+            "tool_calls": out["tool_calls"],
+            "model_requests": out["model_requests"],
+            **demonstration,
+        }
+    )
+    listing_text = json.dumps(listing, ensure_ascii=False, separators=(",", ":")) + "\n"
+    temporary = listing_path.with_suffix(".json.tmp")
+    temporary.write_text(listing_text)
+    os.replace(temporary, listing_path)
+    hashes["demonstrations.json"] = digest(listing_path)
+    manifest["files"].update(hashes)
+    manifest.setdefault("demonstrations", []).append(
+        {"id": raw.run_id, "task": task, "kind": DEMONSTRATION_KIND}
+    )
+    temporary = manifest_path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(manifest, indent=2) + "\n")
+    os.replace(temporary, manifest_path)
     return manifest

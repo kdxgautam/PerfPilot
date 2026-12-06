@@ -32,7 +32,8 @@ class Bundle:
     def __init__(self, root: Path) -> None:
         self.root = root.resolve(strict=True)
         self.manifest = self._load_manifest()
-        self.runs = {row["id"] for row in self.manifest["runs"]}
+        self.demonstrations = list(self.manifest.get("demonstrations", []))
+        self.runs = {row["id"] for row in [*self.manifest["runs"], *self.demonstrations]}
 
     def _safe(self, name: str) -> Path:
         if name not in self.manifest["files"] or name.startswith("/") or ".." in Path(name).parts:
@@ -99,7 +100,18 @@ def create_app(bundle_root: Path | None = None) -> FastAPI:
 
     @app.get("/api/v1/investigations")
     def investigations() -> dict[str, Any]:
-        return {"schema_version": 1, "items": bundle.manifest["runs"]}
+        # "items" stays the three-case evaluation; separate demonstrations are listed apart.
+        return {
+            "schema_version": 1,
+            "items": bundle.manifest["runs"],
+            "demonstrations": bundle.demonstrations,
+        }
+
+    @app.get("/api/v1/demonstrations")
+    def demonstrations() -> dict[str, Any]:
+        if "demonstrations.json" not in bundle.manifest["files"]:
+            return {"schema_version": 1, "items": []}
+        return bundle.read("demonstrations.json")
 
     @app.get("/api/v1/investigations/{run_id}")
     def investigation(run_id: str) -> dict[str, Any]:

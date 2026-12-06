@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -11,12 +12,34 @@ from fastapi.testclient import TestClient
 from perfpilot.api.app import create_app
 
 ROOT = Path(__file__).resolve().parents[2] / "demo/evidence"
+DEMONSTRATION = "b32997d55a204b659164b1d736b61f41"
+HISTORICAL_HASHES = {
+    "overview.json": "03b6de5923a507ee102751ee742ca8be4277bc885d0956d9d09433071b512122",
+    "retrieval-evaluation.json": "23542849513ff7b5016117b3d11edc74c73496bdbb5bf4c0d9664816cf8edb61",
+    "safety.json": "8a5c24f8143e1ff27e2fc52d8069ca33d2c4eeab93c9c5408c77bb8070d093f3",
+    "usage.json": "a6fa1b5d535ad47db4f9eba67f6673cb4ea1a0b3826cd891c36e572a5683fe4d",
+    "runs/54de8f1810c8407a857af5d24ebda584.json": (
+        "3abb898d0d2a7d4d1832ac8fcc7fce702f98dbce183207aa581f3483427423b2"
+    ),
+    "runs/390e00e607794e4daa0d4c572b6486c1.json": (
+        "d560479eecc0d8d6ab8d5d930f3dd55e897902b0bf2d1d65b55de7e5ddc67792"
+    ),
+    "runs/3811b7d923584dc2954fab09e17a390f.json": (
+        "83a56b0dbb45236f86d2d9b62efe2d425ffb762d4f6860958bf489769c84b83f"
+    ),
+}
 
 
 def test_portable_release_bundle_and_verdicts() -> None:
     manifest = json.loads((ROOT / "manifest.json").read_text())
     assert len(manifest["runs"]) == 3
-    assert len(manifest["files"]) == 7
+    # The three-case evaluation entries keep their original hashes after M14.1 added the
+    # separate live demonstration.
+    assert {k: manifest["files"][k] for k in HISTORICAL_HASHES} == HISTORICAL_HASHES
+    assert set(manifest["files"]) - set(HISTORICAL_HASHES) == {
+        "demonstrations.json",
+        f"runs/{DEMONSTRATION}.json",
+    }
     for name, expected in manifest["files"].items():
         assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == expected
 
@@ -72,6 +95,60 @@ def test_portable_release_bundle_and_verdicts() -> None:
                 f"/api/v1/investigations/{identifier}/candidates/{len(candidates['items'])}"
             ).json()
             assert last["final"]["verdict"] == "accepted"
+
+
+def test_live_demonstration_is_separate_from_the_three_case_evaluation() -> None:
+    client = TestClient(create_app(ROOT))
+    listing = client.get("/api/v1/investigations").json()
+    assert [row["id"] for row in listing["items"]] == [
+        "54de8f1810c8407a857af5d24ebda584",
+        "390e00e607794e4daa0d4c572b6486c1",
+        "3811b7d923584dc2954fab09e17a390f",
+    ]
+    assert listing["demonstrations"] == [
+        {"id": DEMONSTRATION, "task": "sympy__sympy-26063", "kind": "live_cli_demonstration"}
+    ]
+    overview = client.get("/api/v1/overview").json()
+    assert overview["summary"]["attempted"] == 3
+    assert len(overview["tasks"]) == 3
+
+    (item,) = client.get("/api/v1/demonstrations").json()["items"]
+    assert item["counts_toward_evaluation"] is False
+    assert item["verified"] is True
+    assert round(item["speedup"], 3) == 1.924
+    assert item["final_correctness_passes"] == 457
+    assert item["tool_calls"] == 24
+    assert item["model_requests"] == 8
+    assert item["new_embeddings"] == 0
+    assert all(row["mode"] == "cache_only" for row in item["indexing"])
+    assert round(item["accounting"]["total_increase_usd"], 3) == 0.147
+
+    detail = client.get(f"/api/v1/investigations/{DEMONSTRATION}").json()
+    assert detail["demonstration"]["kind"] == "live_cli_demonstration"
+    assert detail["outcome"]["verified"] is True
+    timeline = client.get(f"/api/v1/investigations/{DEMONSTRATION}/timeline?limit=100").json()
+    events = timeline["items"]
+    assert timeline["total"] == 44
+    assert sum(e["event"] == "tool" for e in events) == 24
+    # Host paths and non-authoritative model prose never enter the bundle.
+    assert all("artifact" not in e and "claim" not in e for e in events)
+    (candidate,) = client.get(f"/api/v1/investigations/{DEMONSTRATION}/candidates").json()["items"]
+    full = client.get(f"/api/v1/investigations/{DEMONSTRATION}/candidates/1").json()
+    assert hashlib.sha256(full["patch"].encode()).hexdigest() == candidate["digest"]
+    assert full["final"]["verdict"] == "accepted"
+    assert full["final"]["correctness"]["passed"] == 457
+    traces = client.get(f"/api/v1/investigations/{DEMONSTRATION}/retrieval").json()["traces"]
+    assert [t["provenance"] for t in traces] == ["matched_workflow_search_event"] * 2
+
+
+def test_demonstration_export_refuses_a_tampered_bundle(tmp_path: Path) -> None:
+    from perfpilot.api.evidence import export_demonstration
+
+    bundle = tmp_path / "bundle"
+    shutil.copytree(ROOT, bundle)
+    (bundle / "usage.json").write_text("{}")
+    with pytest.raises(ValueError, match="does not match its hash"):
+        export_demonstration(tmp_path, bundle, tmp_path / "x", tmp_path / "y", "t")
 
 
 def test_static_frontend_fallback_excludes_api_paths(

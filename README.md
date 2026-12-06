@@ -13,7 +13,8 @@ PerfPilot is a bounded autonomous performance engineering agent for approved Pyt
 | Independently verified optimizations | **2 of 3** intended cases |
 | Best verified speedup | **1.97×** on `sympy__sympy-26063` |
 | Source discovery Recall@10 | **37.50% BM25 → 94.44% dense SIE**, across 12 frozen queries |
-| Product validation | **560 passing tests** after M14: 519 unit, 37 Docker integration, 4 frontend |
+| Separate live repeat of `sympy__sympy-26063` (M14) | **1.924×** independently verified, 6.22 s → 3.23 s; not counted as a fourth case |
+| Product validation | **565 passing tests** after M14.1: 521 unit, 37 Docker integration, 7 frontend |
 
 The retrieval comparison measures code discovery on a frozen query set. It does **not** establish that SIE alone caused the downstream benchmark speedups. The four-way ablation, including lexical wins and ranking regressions, is in the [evaluation report](docs/evaluation.md).
 
@@ -41,7 +42,7 @@ The geometric mean is **1.605× across the two independently verified cases only
 
 The read-only dashboard is also available at [the public historical viewer](https://perfpilot-evidence-620483789265.asia-south1.run.app). It serves the same sanitized bundle and does not start benchmarks, providers or the optimization workflow.
 
-The current demonstration is a live autonomous CLI run of `sympy__sympy-26063` on December 6, 2026, recorded in the interactive menu: real Docker baseline and profiling, Superlinked SIE retrieval, eight OpenAI `gpt-6.2-sol` requests, one generated patch, and an independent confirmation at 1.924×. It is a separate demonstration, not one of the three evaluation cases; see [M14](docs/milestones/M14.md#live-demonstration-run). The recording is kept locally and is not part of the repository.
+The current demonstration is a live autonomous CLI run of `sympy__sympy-26063` on December 6, 2026, started from the interactive menu with real Docker baseline and profiling, Superlinked SIE retrieval and OpenAI `gpt-6.2-sol`. It recorded a 1.924× independently verified speedup (6.22 s → 3.23 s median workload time), 457 passing correctness tests, 24 tool calls, 8 model requests, $0.147 total recorded inference cost (including the estimated LLM cost) and zero new source embeddings. It is a separate repeat investigation, not one of the three evaluation cases, and it is included in the bundle as a labeled demonstration; see [M14](docs/milestones/M14.md#live-demonstration-run). The recording is kept locally and is not part of the repository.
 
 The repository includes a sanitized, hashed [demo bundle](demo/evidence/). Historical replay starts no benchmark, Docker container, or paid inference request. After the first dependency installation, browsing needs no network access or credentials.
 
@@ -60,11 +61,11 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The API listens on `127.0.0.1:8000`; Vite proxies `/api` to it. Inspect the three investigations, runtime profiles, attributed retrieval traces, actual generated diffs, separate initial and final verification, SIE evaluation, ten simulated safety probes, one observed duplicate-candidate denial, and cumulative usage. The bundle is a historical snapshot, not a live optimization session. See [demo provenance](demo/README.md), [reproduction instructions](docs/reproduction.md) and [deployment preparation](docs/deployment.md).
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The API listens on `127.0.0.1:8000`; Vite proxies `/api` to it. The dashboard has four sections. **Overview** explains PerfPilot and its results. **Investigations** opens each of the three benchmark runs and the separate live repeat, with Summary, Timeline, Patch and Proof tabs; the summary's expandable sections hold the full findings, the runtime profile (both rankings, direct calls and source), the attributed SIE searches and run identifiers. **Evaluation** covers the three tasks, the inconclusive #24884 result and the SIE ablation, including per-query results and index reuse. **Safety** shows each control with its recorded evidence, the one observed duplicate-candidate denial, the ten deterministic probes, the live run's own accounting and the historical ledger snapshot. The bundle is a recorded snapshot, not a live optimization session. See [demo provenance](demo/README.md), [reproduction instructions](docs/reproduction.md) and [deployment preparation](docs/deployment.md).
 
-Actual release-bundle captures: [overview](docs/assets/overview.png), [generated candidate diff](docs/assets/candidate-diff.png), [independent final verification](docs/assets/final-verification.png), and [SIE evaluation](docs/assets/sie-evaluation.png).
+Actual release-bundle captures of the dashboard: [overview](docs/assets/overview.png), [live run summary](docs/assets/investigation-summary.png), [generated patch](docs/assets/candidate-diff.png), [proof and independent confirmation](docs/assets/final-verification.png), [evaluation](docs/assets/evaluation.png) and [safety](docs/assets/safety.png).
 
-![PerfPilot historical overview with two verified cases and one inconclusive case](docs/assets/overview.png)
+![PerfPilot overview: 1.97× best verified speedup, 2 of 3 benchmark tasks verified, 94.44% SIE Recall@10, and the live #26063 repeat at 1.924×](docs/assets/overview.png)
 
 ## Developer CLI
 
