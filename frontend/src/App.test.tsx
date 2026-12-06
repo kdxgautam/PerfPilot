@@ -101,3 +101,12 @@ test('denial explanations follow the recorded type, with a generic fallback', as
   expect(generic).toBe('The host refused a request during this run.')
   expect(generic).not.toMatch(/duplicate|resubmitted/i)
 })
+
+test('shell links to the public repository in a new tab', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503, json: async () => ({}) })))
+  const { default: App } = await import('./App')
+  render(<QueryClientProvider client={client()}><MemoryRouter><App /></MemoryRouter></QueryClientProvider>)
+  const links = screen.getAllByRole('link').filter(a => a.getAttribute('href') === 'https://github.com/kdxgautam/PerfPilot')
+  expect(links).toHaveLength(2)
+  links.forEach(a => { expect(a.getAttribute('target')).toBe('_blank'); expect(a.getAttribute('rel')).toBe('noopener noreferrer') })
+})
