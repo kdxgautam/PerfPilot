@@ -38,3 +38,18 @@ The image includes the pre-submission audit fixes. Before the push, a local run 
 - Content-Security-Policy, `nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer` on responses.
 - `no-cache` on the application shell and immutable caching on hashed assets.
 - The overview still reports 2 of 3 tasks verified and a 1.60512× geometric mean.
+
+## M14.1 deployment — December 7, 2026
+
+With operator approval, image `asia-south1-docker.pkg.dev/cineforge-515716/cineforge/perfpilot-evidence:m14.1-20261207-d97c1b1` (digest `sha256:5888d9e1ab654f99a86778674422896dd053c5c1a5fd580e0ada8275645836fb`) was built from a clean `git archive` of commit `d97c1b1` and deployed by digest. Revision `perfpilot-evidence-00003-gin` was first deployed with no traffic and validated at its tagged URL, then given 100% of traffic. Resources, scaling (maximum one instance), the 30-second timeout and the `allUsers` invoker policy are unchanged. Revisions `perfpilot-evidence-00002-c46` (M12 dashboard) and `00001-f4z` remain available for rollback:
+
+```sh
+gcloud run services update-traffic perfpilot-evidence --project cineforge-515716 \
+  --region asia-south1 --to-revisions perfpilot-evidence-00002-c46=100
+```
+
+Production checks against <https://perfpilot-evidence-620483789265.asia-south1.run.app>:
+
+- **API (59 checks, 0 failures).** Each whole-file endpoint (overview, safety, usage, retrieval evaluation, demonstrations) re-serializes to its `manifest.json` SHA-256, and all nine bundle files match locally. All four runs return the same outcome, timeline, retrieval traces, candidate patches, patch digests, initial and final verification, and source excerpts as the committed bundle; both profile rankings return rows and call edges. The M14 figures are 1.924×, 6.22 s → 3.23 s, 457 tests, 24 tool calls, 8 model requests, $0.147 and 0 new embeddings, marked as not counted toward the evaluation. Unknown runs and API paths return 404.
+- **Browser (35 checks, 0 failures, Chromium).** Overview results and live-run card; the three benchmark investigations and the live repeat, each with Summary, Timeline, Patch and Proof; #24884 shown as inconclusive with no independent confirmation; 50-row profile with two rankings, call relationships and source; Evaluation; Safety denials, probes, the live run's accounting and the separately labeled historical snapshot; `/usage` and `/retrieval` redirects; no horizontal overflow at 390 px on seven pages; no console errors.
+- **Headers.** Content-Security-Policy, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; `no-cache` on the shell and immutable caching on hashed assets; `HEAD /api/v1/health` returns 200 and a missing asset returns 404.
