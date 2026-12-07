@@ -5,6 +5,8 @@ Proof: Three real SymPy evaluations reached candidate verification; two optimiza
 
 # PerfPilot
 
+**[Live Dashboard](https://perfpilot-evidence-620483789265.asia-south1.run.app/)** · **[Demo Video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view)** · **[Presentation](https://docs.google.com/presentation/d/1PN9mmdo2j-n6s-XvE43wy_YifGUJHjeP/edit)**
+
 PerfPilot is a bounded autonomous performance engineering agent for approved Python benchmarks. Its two model roles investigate a bottleneck and propose patches; deterministic code checks, correctness tests, performance measurements, and a fresh final confirmation decide whether a candidate is accepted. No candidate is applied to the host repository automatically.
 
 | Recorded result | Evidence |
@@ -40,9 +42,9 @@ The geometric mean is **1.605× across the two independently verified cases only
 
 ## Explore the historical evidence offline
 
-The read-only dashboard is also available at [the public historical viewer](https://perfpilot-evidence-620483789265.asia-south1.run.app). It serves the same sanitized bundle and does not start benchmarks, providers or the optimization workflow.
+The read-only dashboard is also available at [the public historical viewer](https://perfpilot-evidence-620483789265.asia-south1.run.app/). It serves the same sanitized bundle and does not start benchmarks, providers or the optimization workflow.
 
-The current demonstration is a live autonomous CLI run of `sympy__sympy-26063` on December 6, 2026, started from the interactive menu with real Docker baseline and profiling, Superlinked SIE retrieval and OpenAI `gpt-6.2-sol`. It recorded a 1.924× independently verified speedup (6.22 s → 3.23 s median workload time), 457 passing correctness tests, 24 tool calls, 8 model requests, $0.147 total recorded inference cost (including the estimated LLM cost) and zero new source embeddings. It is a separate repeat investigation, not one of the three evaluation cases, and it is included in the bundle as a labeled demonstration; see [M14](docs/milestones/M14.md#live-demonstration-run). The recording is kept locally and is not part of the repository.
+The current demonstration is a live autonomous CLI run of `sympy__sympy-26063` on December 6, 2026, started from the interactive menu with real Docker baseline and profiling, Superlinked SIE retrieval and OpenAI `gpt-6.2-sol`. It recorded a 1.924× independently verified speedup (6.22 s → 3.23 s median workload time), 457 passing correctness tests, 24 tool calls, 8 model requests, $0.147 total recorded inference cost (including the estimated LLM cost) and zero new source embeddings. It is a separate repeat investigation, not one of the three evaluation cases, and it is included in the bundle as a labeled demonstration; see [M14](docs/milestones/M14.md#live-demonstration-run). The [demo video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view) shows this recorded run, with long waits sped up and labeled.
 
 The repository includes a sanitized, hashed [demo bundle](demo/evidence/). Historical replay starts no benchmark, Docker container, or paid inference request. After the first dependency installation, browsing needs no network access or credentials.
 
@@ -73,7 +75,7 @@ Actual release-bundle captures of the dashboard: [overview](docs/assets/overview
 
 Run `uv run perfpilot` with no arguments in an interactive terminal to open an arrow-key menu.
 - Every capability is listed. Fixture runs are labelled SCRIPTED and replays are labelled RECORDED.
-- Live optimization appears as unavailable, with the reason.
+- "Live autonomous optimization" runs `sympy__sympy-26063` with paid inference. It needs an operator-approved, single-use authorization manifest and shows the maximum cost for confirmation first. Other tasks are listed as unavailable for live runs, with the reason.
 - Before running, each action shows the exact direct command it will run and asks for confirmation where Docker or a server is involved.
 - When it finishes, you return to the menu.
 
@@ -103,7 +105,7 @@ uv run perfpilot serve                                    # read-only viewer on 
 
 Agents receive bounded search and source tools, not an arbitrary shell or filesystem. Candidate patches can change approved existing source files only inside isolated evaluation environments. Tests, trusted workload configuration, evaluation resources, and host repository files are protected. Model findings are labeled as model generated; host workflow state supplies authoritative verdicts and termination reasons. Ten simulated adversarial probes exercised specific denials, and the 24884 run recorded a real duplicate-patch denial. These controls do not establish comprehensive malicious-code or prompt-injection resistance. The Docker runner is not a public hostile-code sandbox.
 
-Current scope is the approved SymPy benchmarks and controlled fixture, not arbitrary repository onboarding or production deployment. Live workflow launch in the dashboard is deferred. The public viewer is read-only. New source transmission, inference spending and external patch application require separate operator decisions.
+Current scope is the approved SymPy benchmarks and controlled fixture, not arbitrary repository onboarding or production deployment. Live optimization runs from the CLI for `sympy__sympy-26063` with a single-use operator authorization; the dashboard does not launch runs. The public viewer is read-only. New source transmission, inference spending and external patch application require separate operator decisions.
 
 ## Repository guide
 

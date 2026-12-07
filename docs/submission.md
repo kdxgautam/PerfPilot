@@ -1,6 +1,13 @@
 # Submission materials
 
-The [official Infer-a-Thon problem statement](https://docs.google.com/document/d/1WWQrRUKV_aTIXQmEFK6JAyJlaMu_EO0FhKWhgwlS-L8/edit?usp=drivesdk) sets the Track 2 requirements and December 7, 2026 deadline. The repository is public and the read-only viewer is deployed at <https://perfpilot-evidence-620483789265.asia-south1.run.app>. The demo recordings are kept locally outside the repository; none has been uploaded or submitted. They include a live autonomous CLI run of `sympy__sympy-26063`, a separate repeat investigation that recorded a 1.924× independently verified speedup (6.22 s → 3.23 s median workload time), 457 passing correctness tests, 24 tool calls, 8 model requests, $0.147 total recorded inference cost (including the estimated LLM cost) and zero new source embeddings. The fixture clip renders the actual event trace from a new offline run with scripted model responses.
+The [official Infer-a-Thon problem statement](https://docs.google.com/document/d/1WWQrRUKV_aTIXQmEFK6JAyJlaMu_EO0FhKWhgwlS-L8/edit?usp=drivesdk) sets the Track 2 requirements and December 7, 2026 deadline. ## Links
+
+- **Repository:** <https://github.com/kdxgautam/PerfPilot>
+- **Live Dashboard:** <https://perfpilot-evidence-620483789265.asia-south1.run.app/>
+- **Demo Video:** <https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view>
+- **Presentation:** <https://docs.google.com/presentation/d/1PN9mmdo2j-n6s-XvE43wy_YifGUJHjeP/edit>
+
+The repository is public and the read-only viewer is deployed at the dashboard link above. The 4-minute [demo video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view) shows a live autonomous CLI run of `sympy__sympy-26063`, a separate repeat investigation that recorded a 1.924× independently verified speedup (6.22 s → 3.23 s median workload time), 457 passing correctness tests, 24 tool calls, 8 model requests, $0.147 total recorded inference cost (including the estimated LLM cost) and zero new source embeddings. The fixture clip renders the actual event trace from a new offline run with scripted model responses.
 
 ## Requirement-to-evidence checklist
 
@@ -13,11 +20,11 @@ The [official Infer-a-Thon problem statement](https://docs.google.com/document/d
 | SIE used for a supporting capability | Qwen3 embeddings and reranking in code discovery; twelve-query frozen ablation | Demonstrated |
 | Agent acts through tools and checks its work | Search/source tools, isolated patch verification, correctness tests and fresh confirmation | Demonstrated |
 | Controlled actions, human approval and action log | Protected paths, bounded tool/model budgets, retained event logs; no host patch application | Demonstrated within stated limits |
-| Demo shows three real cases and how each was checked | 26063 and 26710 verified; 24884 correct but performance inconclusive | Historical playback live; local video created |
+| Demo shows three real cases and how each was checked | 26063 and 26710 verified; 24884 correct but performance inconclusive | Shown in the demo video and the public dashboard |
 | Demo shows a measured number | Two fresh speedups and four-way retrieval ablation | Prepared; retrieval and downstream speedups separated |
 | Demo shows unsafe action blocked or uncertainty | Real 24884 duplicate denial; separate ten simulated probes | Prepared |
 
-Remaining before submitting: review and upload the demo video, then submit the repository URL, live viewer URL and video link through the official form.
+Submission links: the repository, live dashboard, demo video and presentation listed above.
 
 ## Submission copy
 
@@ -31,25 +38,20 @@ Remaining before submitting: review and upload the demo video, then submit the r
 
 **Measured evidence:** Three real SymPy cases reached candidate verification. Two passed independent confirmation at 1.971× and 1.307×; their geometric mean is 1.605× across those two verified cases only. The third passed 1,925 correctness tests under a dependency-corrected environment but was performance-inconclusive and received no final confirmation. On twelve frozen code-discovery queries, SIE dense Recall@10 was 94.44% versus BM25's 37.50%. That ablation evaluates retrieval, not the cause of the benchmark speedups. Separately, a later live CLI repeat of `sympy__sympy-26063` recorded a 1.924× independently verified speedup (6.22 s → 3.23 s median workload time), 457 passing correctness tests, 24 tool calls, 8 model requests, $0.147 total recorded inference cost (including the estimated LLM cost) and zero new source embeddings; it is reported apart from the three-case results.
 
-**Safety and limitations:** Agents cannot access arbitrary shell or filesystem tools or change protected tests and workload configuration. Ten simulated adversarial probes preserved protected state; a real duplicate patch was denied. The controlled live fixture remains inconclusive. The Docker runner is not a hostile-code sandbox. The release supports three approved SymPy tasks and a historical offline demo; arbitrary repository onboarding, live dashboard launch and automatic host patch application are deferred.
+**Safety and limitations:** Agents cannot access arbitrary shell or filesystem tools or change protected tests and workload configuration. Ten simulated adversarial probes preserved protected state; a real duplicate patch was denied. The controlled live fixture remains inconclusive. The Docker runner is not a hostile-code sandbox. Live autonomous optimization runs from the CLI for `sympy__sympy-26063` only, with a single-use operator authorization. Arbitrary repository onboarding, launching runs from the dashboard and automatic host patch application are not supported.
 
 **Long description:** PerfPilot performs a specific engineering job from runtime evidence through a verified patch proposal. It combines baseline-only profiling with an AST source index, exact symbol lookup, lexical search, Superlinked SIE embeddings and reranking. A bounded single workflow lets investigation and optimization roles choose source evidence and propose candidates while host code controls budgets, path policy, diff validation, correctness and measurement. The result is an auditable series of attempts, including failures and uncertainty. The portable dashboard shows actual source excerpts, generated diffs, retrieval traces, measured samples, safety denials and cumulative usage without starting a model or Docker. The three-case evaluation yielded two independently verified optimizations and one inconclusive candidate; the latter is reported under its approved NumPy-corrected environment. No candidate was automatically applied to the host repository.
 
-## Demo video script
+## Demo video
 
-> This script describes the earlier M11 dashboard (five pages, timeline playback, Usage page) and the existing 2:25 recording. The M14.1 dashboard has four sections; revise the script during video production.
+The [final demo video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view) runs about 4 minutes at 1080p, with narration and subtitles. Long waits in the terminal recording are sped up, and each terminal shot is labeled with its real speed. All numbers were checked against the committed evidence bundle.
 
-The current video runs 2:25, assembled from audited [public viewer](https://perfpilot-evidence-620483789265.asia-south1.run.app) captures with Gnani narration. Every number below appears on screen; the outline's original three-minute timestamps are approximate.
+1. **Problem (0:00).** Finding the real bottleneck, changing it safely and proving the speedup.
+2. **CLI (0:25).** The interactive menu, live autonomous optimization and the single-use authorization with its cost limits.
+3. **Investigation (0:51).** Baseline (457 tests, 6.23 s median), profile, Superlinked SIE searches, tool calls and the agent's hypotheses.
+4. **Patch (1:40).** Host validation and the exact generated diff.
+5. **Verification (1:57).** Initial verification at 1.976×, then the independent confirmation from a fresh baseline.
+6. **Result (2:20).** 6.22 s to 3.23 s, a 1.924× verified speedup, 8 model requests and $0.147 of recorded inference. The patch was not applied.
+7. **Dashboard (2:44).** Overview, investigation pages, the runtime profile, the three benchmark cases, the SIE evaluation and safety evidence.
 
-1. **Problem (0:00–0:20), Overview page.** Performance work needs three things: finding the slow code in a large repository, a plausible fix, and proof that the fix is correct and faster. A model's confidence is not proof. PerfPilot accepts a patch only after host-controlled verification.
-2. **Results (0:20–0:45), Overview.** Three real SymPy tasks. Two independently verified: 1.971× and 1.307×, a 1.605× geometric mean over those two. The third is shown as inconclusive, because its range crossed the 1.05× threshold.
-3. **One case end to end (0:45–1:45), Investigations → #26063.**
-   - Runtime profile: the hot functions the agent started from.
-   - Retrieval: source chunks found through SIE embeddings and reranking.
-   - Candidate diff: the actual generated patch.
-   - Timeline replay: step through tool calls; the first candidate failed and the second passed.
-   - Initial versus final verification: 457 tests passing, then a fresh rerun of the exact patch against a refreshed baseline, 5.987 s → 3.037 s.
-4. **Honest uncertainty (1:45–2:10), Investigations → #24884.** 1,925 tests passed, point estimate 1.049×, observed range 0.978–1.142×. Not accepted, no final confirmation, and the corrected NumPy environment is labeled.
-5. **SIE (2:10–2:35), SIE evaluation page.** Twelve frozen discovery queries: Recall@10 rises from 37.5% with BM25 to 94.4% with SIE. This measures code discovery, not the cause of the speedups.
-6. **Safety (2:35–2:55), Safety page.** Ten simulated probes blocked with protected state unchanged, plus one real duplicate patch denied during the 24884 run. No patch is ever applied to the host repository.
-7. **Close (2:55–3:00), Usage page.** $1.64 of recorded charges for the whole evaluation. Browsing the viewer makes no model calls and starts no containers.
+The [presentation](https://docs.google.com/presentation/d/1PN9mmdo2j-n6s-XvE43wy_YifGUJHjeP/edit) summarizes the same material.
