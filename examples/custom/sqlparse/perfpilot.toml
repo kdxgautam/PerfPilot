@@ -1,0 +1,91 @@
+# PerfPilot custom repository config for sqlparse 0.6.1 (M16 validation).
+# Build the image yourself first (see Dockerfile and docs/custom-repositories.md), then set
+# image.id to the ID printed by `docker image inspect perfpilot-custom/sqlparse:0.6.1`.
+schema_version = 1
+
+[task]
+id = "sqlparse-format"
+repository = "andialbrecht/sqlparse"
+revision = "09dbe1eec31ed1b3cd05366748865f11ba427d32"
+description = "Parse, reindent and split a 180-statement mixed SQL script"
+
+[image]
+reference = "perfpilot-custom/sqlparse:0.6.1"
+id = "sha256:78ad0f198c78d3a672d1c68027ede387d4435b646a8e1dfe85f2f726163208f9"
+repository_dir = "/workspace/repo"
+
+[workload]
+file = "workload.py"
+callable = "workload"
+setup = "setup"
+
+[correctness]
+# Frozen for M16 (December 8, 2026); used unchanged for baseline, candidates and confirmation.
+# test_cli.py runs the console module in a subprocess; it is left out of the selection.
+# tests/test_regressions.py is listed by test function so that exactly one test is excluded:
+#   tests/test_regressions.py::test_issue484_comments_and_newlines
+# It carries @pytest.mark.xfail(reason='Needs to be fixed') upstream but passes at this
+# revision. PerfPilot treats any baseline xpass as invalid, and a non-strict xfail cannot fail
+# a run either way, so it gives no correctness protection. Upstream files are unchanged.
+selections = [[
+  "tests/test_dos_prevention.py",
+  "tests/test_format.py",
+  "tests/test_grouping.py",
+  "tests/test_keywords.py",
+  "tests/test_parse.py",
+  "tests/test_split.py",
+  "tests/test_tokenize.py",
+  "tests/test_utils.py",
+  "tests/test_regressions.py::test_issue9",
+  "tests/test_regressions.py::test_issue13",
+  "tests/test_regressions.py::test_issue26",
+  "tests/test_regressions.py::test_issue34",
+  "tests/test_regressions.py::test_issue35",
+  "tests/test_regressions.py::test_issue38",
+  "tests/test_regressions.py::test_issue39",
+  "tests/test_regressions.py::test_issue40",
+  "tests/test_regressions.py::test_issue78",
+  "tests/test_regressions.py::test_issue83",
+  "tests/test_regressions.py::test_comment_encoding_when_reindent",
+  "tests/test_regressions.py::test_parse_sql_with_binary",
+  "tests/test_regressions.py::test_dont_alias_keywords",
+  "tests/test_regressions.py::test_format_accepts_encoding",
+  "tests/test_regressions.py::test_stream",
+  "tests/test_regressions.py::test_issue90",
+  "tests/test_regressions.py::test_except_formatting",
+  "tests/test_regressions.py::test_null_with_as",
+  "tests/test_regressions.py::test_issue190_open_file",
+  "tests/test_regressions.py::test_issue193_splitting_function",
+  "tests/test_regressions.py::test_issue194_splitting_function",
+  "tests/test_regressions.py::test_issue186_get_type",
+  "tests/test_regressions.py::test_issue212_py2unicode",
+  "tests/test_regressions.py::test_issue213_leadingws",
+  "tests/test_regressions.py::test_issue227_gettype_cte",
+  "tests/test_regressions.py::test_issue207_runaway_format",
+  "tests/test_regressions.py::test_token_next_doesnt_ignore_skip_cm",
+  "tests/test_regressions.py::test_issue284_as_grouping",
+  "tests/test_regressions.py::test_issue315_utf8_by_default",
+  "tests/test_regressions.py::test_issue322_concurrently_is_keyword",
+  "tests/test_regressions.py::test_issue359_index_error_assignments",
+  "tests/test_regressions.py::test_issue469_copy_as_psql_command",
+  "tests/test_regressions.py::test_issue485_split_multi",
+  "tests/test_regressions.py::test_issue489_tzcasts",
+  "tests/test_regressions.py::test_issue562_tzcasts",
+  "tests/test_regressions.py::test_as_in_parentheses_indents",
+  "tests/test_regressions.py::test_format_invalid_where_clause",
+  "tests/test_regressions.py::test_splitting_at_and_backticks_issue588",
+  "tests/test_regressions.py::test_comment_between_cte_clauses_issue632",
+  "tests/test_regressions.py::test_copy_issue672",
+  "tests/test_regressions.py::test_primary_key_issue740",
+  "tests/test_regressions.py::test_alter_table_row_format_issue773",
+  "tests/test_regressions.py::test_materialized_view_issue752",
+  "tests/test_regressions.py::test_between_leading_dot_float_issue601",
+  "tests/test_regressions.py::test_keyword_before_qualified_name_still_grouped",
+  "tests/test_regressions.py::test_max_recursion",
+  "tests/test_regressions.py::test_format_malformed_input_does_not_crash",
+]]
+
+[paths]
+writable = ["sqlparse"]
+# tests/ and conftest.py are covered by the built-in defaults.
+protected = ["benchmarks", "examples"]

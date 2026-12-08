@@ -1,0 +1,357 @@
+{
+  "index_id_prefix": "2ff84c6201c4f756",
+  "searches": [
+    {
+      "query": "Find Python implementation and supporting helpers for sqlparse.lexer.Lexer.get_tokens. Signature: def get_tokens(self, text, encoding=None). \n        Return an iterable of (tokentype, value) pairs generated from\n        `text`. If `unfiltered` is set to `True`, the filtering mechanism\n        is bypassed even if filters are defined.\n\n        Also preprocess the text, i.e. expand tabs and strip it if\n        wanted and applies registered  Related runtime symbols: get_tokens, split_unquoted_newlines.",
+      "requested_method": "reranked",
+      "actual_method": "reranked",
+      "status": "complete",
+      "failures": [],
+      "models": {
+        "embedding": "Qwen/Qwen3-Embedding-4B",
+        "reranking": "Qwen/Qwen3-Reranker-4B"
+      },
+      "latency_seconds": {
+        "lexical_seconds": 0.0020981529996788595,
+        "query_encoding_seconds": 0.7917597939995176,
+        "dense_fusion_seconds": 0.02059333099896321,
+        "reranking_seconds": 1.3032047790002252,
+        "total_seconds": 2.118163719002041
+      },
+      "hits": [
+        {
+          "rank": 1,
+          "path": "sqlparse/lexer.py",
+          "qualified_name": "tokenize",
+          "lines": [
+            168,
+            174
+          ],
+          "dense_score": 0.7246413826942444
+        },
+        {
+          "rank": 2,
+          "path": "sqlparse/lexer.py",
+          "qualified_name": "Lexer.is_keyword",
+          "lines": [
+            93,
+            104
+          ],
+          "dense_score": null
+        },
+        {
+          "rank": 3,
+          "path": "sqlparse/lexer.py",
+          "qualified_name": "<module>",
+          "lines": [
+            8,
+            19
+          ],
+          "dense_score": 0.6141871809959412
+        },
+        {
+          "rank": 4,
+          "path": "sqlparse/tokens.py",
+          "qualified_name": "<module>",
+          "lines": [
+            35,
+            71
+          ],
+          "dense_score": 0.606651782989502
+        },
+        {
+          "rank": 5,
+          "path": "sqlparse/filters/tokens.py",
+          "qualified_name": "<module>",
+          "lines": [
+            8,
+            8
+          ],
+          "dense_score": 0.639751672744751
+        },
+        {
+          "rank": 6,
+          "path": "sqlparse/sql.py",
+          "qualified_name": "Token",
+          "lines": [
+            42,
+            48
+          ],
+          "dense_score": 0.6016746759414673
+        },
+        {
+          "rank": 7,
+          "path": "sqlparse/filters/others.py",
+          "qualified_name": "StripCommentsFilter._process.get_next_comment",
+          "lines": [
+            19,
+            21
+          ],
+          "dense_score": null
+        },
+        {
+          "rank": 8,
+          "path": "sqlparse/sql.py",
+          "qualified_name": "TokenList.token_next",
+          "lines": [
+            294,
+            308
+          ],
+          "dense_score": null
+        }
+      ]
+    },
+    {
+      "query": "Find Python implementation and supporting helpers for sqlparse.format. Signature: def format(sql: str, encoding: str | None=None, **options: Any) -> str. Format *sql* according to *options*.\n\n    Available options are documented in :ref:`formatting`.\n\n    In addition to the formatting options this function accepts the\n    keyword \"encoding\" which determines the encoding of the statement.\n\n    :returns: The formatted SQL statement as string.\n     Related runtime symbols: format, parse.",
+      "requested_method": "reranked",
+      "actual_method": "reranked",
+      "status": "complete",
+      "failures": [],
+      "models": {
+        "embedding": "Qwen/Qwen3-Embedding-4B",
+        "reranking": "Qwen/Qwen3-Reranker-4B"
+      },
+      "latency_seconds": {
+        "lexical_seconds": 0.0015835730009712279,
+        "query_encoding_seconds": 1.229055251002137,
+        "dense_fusion_seconds": 0.007661273000849178,
+        "reranking_seconds": 1.1351982909982326,
+        "total_seconds": 2.37387826000122
+      },
+      "hits": [
+        {
+          "rank": 1,
+          "path": "sqlparse/formatter.py",
+          "qualified_name": "validate_options",
+          "lines": [
+            14,
+            110
+          ],
+          "dense_score": 0.6647038459777832
+        },
+        {
+          "rank": 2,
+          "path": "sqlparse/formatter.py",
+          "qualified_name": "<module>",
+          "lines": [
+            8,
+            11
+          ],
+          "dense_score": 0.7539103627204895
+        },
+        {
+          "rank": 3,
+          "path": "sqlparse/formatter.py",
+          "qualified_name": "build_filter_stack",
+          "lines": [
+            137,
+            204
+          ],
+          "dense_score": 0.6179860830307007
+        },
+        {
+          "rank": 4,
+          "path": "sqlparse/__init__.py",
+          "qualified_name": "<module>",
+          "lines": [
+            8,
+            17
+          ],
+          "dense_score": 0.565302312374115
+        },
+        {
+          "rank": 5,
+          "path": "sqlparse/cli.py",
+          "qualified_name": "create_parser",
+          "lines": [
+            30,
+            163
+          ],
+          "dense_score": 0.7088725566864014
+        },
+        {
+          "rank": 6,
+          "path": "sqlparse/cli.py",
+          "qualified_name": "_process_file",
+          "lines": [
+            172,
+            223
+          ],
+          "dense_score": 0.6581183671951294
+        },
+        {
+          "rank": 7,
+          "path": "sqlparse/__init__.py",
+          "qualified_name": "parsestream",
+          "lines": [
+            32,
+            43
+          ],
+          "dense_score": 0.57686448097229
+        },
+        {
+          "rank": 8,
+          "path": "sqlparse/filters/output.py",
+          "qualified_name": "<module>",
+          "lines": [
+            8,
+            9
+          ],
+          "dense_score": 0.5632437467575073
+        }
+      ]
+    }
+  ],
+  "requests": [
+    {
+      "id": 1238,
+      "kind": "encode",
+      "model": "Qwen/Qwen3-Embedding-4B",
+      "reserved_usd": 0.0020028999999999997,
+      "settled_usd": 0.00035,
+      "conservative_tokens": 33215,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1239,
+      "kind": "encode",
+      "model": "Qwen/Qwen3-Embedding-4B",
+      "reserved_usd": 0.00186322,
+      "settled_usd": 0.00031,
+      "conservative_tokens": 30887,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1240,
+      "kind": "encode",
+      "model": "Qwen/Qwen3-Embedding-4B",
+      "reserved_usd": 0.00178228,
+      "settled_usd": 0.00032,
+      "conservative_tokens": 29538,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1241,
+      "kind": "encode",
+      "model": "Qwen/Qwen3-Embedding-4B",
+      "reserved_usd": 0.00177556,
+      "settled_usd": 0.00031,
+      "conservative_tokens": 29426,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1242,
+      "kind": "encode",
+      "model": "Qwen/Qwen3-Embedding-4B",
+      "reserved_usd": 0.00225928,
+      "settled_usd": 0.00045,
+      "conservative_tokens": 37488,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1243,
+      "kind": "encode",
+      "model": "Qwen/Qwen3-Embedding-4B",
+      "reserved_usd": 0.00160006,
+      "settled_usd": 0.00027,
+      "conservative_tokens": 26501,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1244,
+      "kind": "encode",
+      "model": "Qwen/Qwen3-Embedding-4B",
+      "reserved_usd": 0.00164398,
+      "settled_usd": 0.00029,
+      "conservative_tokens": 27233,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1245,
+      "kind": "encode",
+      "model": "Qwen/Qwen3-Embedding-4B",
+      "reserved_usd": 0.00202666,
+      "settled_usd": 0.00037,
+      "conservative_tokens": 33611,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1246,
+      "kind": "encode",
+      "model": "Qwen/Qwen3-Embedding-4B",
+      "reserved_usd": 0.00185182,
+      "settled_usd": 0.00033,
+      "conservative_tokens": 30697,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1247,
+      "kind": "encode",
+      "model": "Qwen/Qwen3-Embedding-4B",
+      "reserved_usd": 0.00187324,
+      "settled_usd": 0.00033,
+      "conservative_tokens": 31054,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1248,
+      "kind": "encode",
+      "model": "Qwen/Qwen3-Embedding-4B",
+      "reserved_usd": 0.00040426000000000004,
+      "settled_usd": 7e-05,
+      "conservative_tokens": 6571,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1249,
+      "kind": "query",
+      "model": "Qwen/Qwen3-Embedding-4B",
+      "reserved_usd": 5.554e-05,
+      "settled_usd": 1e-05,
+      "conservative_tokens": 759,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1250,
+      "kind": "score",
+      "model": "Qwen/Qwen3-Reranker-4B",
+      "reserved_usd": 0.0023421875,
+      "settled_usd": 0.0004,
+      "conservative_tokens": 54875,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1251,
+      "kind": "query",
+      "model": "Qwen/Qwen3-Embedding-4B",
+      "reserved_usd": 5.4699999999999995e-05,
+      "settled_usd": 1e-05,
+      "conservative_tokens": 745,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1252,
+      "kind": "score",
+      "model": "Qwen/Qwen3-Reranker-4B",
+      "reserved_usd": 0.0026430875000000003,
+      "settled_usd": 0.00046,
+      "conservative_tokens": 61955,
+      "status": "response",
+      "http_status": 200
+    }
+  ]
+}

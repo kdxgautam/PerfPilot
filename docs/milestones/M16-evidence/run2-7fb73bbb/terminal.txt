@@ -1,0 +1,120 @@
+LIVE AUTONOMOUS RUN — paid inference via openai gpt-6.2-sol and Superlinked SIE retrieval. Model findings are 
+model-generated; host verdicts decide.
+AUTHORIZED LIMITS
+  task: sqlparse-format · andialbrecht/sqlparse @ 09dbe1eec31e
+  workload sha256: d9e17db8db790725…
+  model: openai gpt-6.2-sol (reasoning medium), at most 20 requests
+  retrieval: index 2ff84c6201c4f756… · 329 chunks · Qwen/Qwen3-Embedding-4B @ 5cf2132abc99 + Qwen/Qwen3-Reranker-4B @ 
+22e683669bc0 · new embeddings: 0
+  maximum new LLM charge: $2.00 (reservation cap); cumulative exposure now $1.9723 of $20.00
+  maximum new SIE charge: $0.2586 for at most 12 searches (6,082,560 conservative tokens); cumulative exposure now 
+$1.1094 of $1.37
+  one autonomous investigation; the authorization is consumed before dispatch
++00:11.3 HOST     ▶ live_dispatch started · reason=68b2f111bfc44082af80c5c918783cd5
++00:11.3 HOST     workflow prepared · index 2ff84c6201c4
++00:11.3 HOST     ▶ baseline started
++00:11.3 DOCKER   correctness run started (untouched source)
++00:13.8 DOCKER   correctness run ok (untouched) · 2.515 s
++00:13.8 DOCKER   performance run started (untouched source)
++00:15.3 DOCKER   performance run ok (untouched) · workload 0.8392 s · 1.484 s
++00:15.3 DOCKER   performance run started (untouched source)
++00:16.7 DOCKER   performance run ok (untouched) · workload 0.8080 s · 1.413 s
++00:16.7 DOCKER   performance run started (untouched source)
++00:18.2 DOCKER   performance run ok (untouched) · workload 0.8169 s · 1.462 s
++00:18.2 DOCKER   performance run started (untouched source)
++00:19.7 DOCKER   performance run ok (untouched) · workload 0.8189 s · 1.457 s
++00:19.7 DOCKER   performance run started (untouched source)
++00:21.1 DOCKER   performance run ok (untouched) · workload 0.8137 s · 1.42 s
++00:21.1 DOCKER   performance run started (untouched source)
++00:22.5 DOCKER   performance run ok (untouched) · workload 0.8154 s · 1.41 s
++00:22.5 DOCKER   performance run started (untouched source)
++00:23.9 DOCKER   performance run ok (untouched) · workload 0.8244 s · 1.449 s
++00:24.0 HOST     ✓ baseline valid · measured · 512 tests passed · median 0.8169 s · CV 0.50%
++00:24.0 HOST     ▶ profile started
++00:24.1 DOCKER   container running
++00:27.1 DOCKER   container stopped
++00:27.1 HOST     ✓ profile succeeded · hotspots: <method 'match' of 're.Pattern' objects> 0.2771 s, workload 0.0001 s, 
+run 0.0014 s
++00:27.1 HOST     ▶ investigate started
++00:30.3 HOST     retrieval search 'Find Python implementation and supporting helpers for sqlparse.lexer.Lexer.get_t' · 
+complete · reranked · 8 hits
++00:34.1 HOST     retrieval search 'Find Python implementation and supporting helpers for sqlparse.format. Signature' · 
+complete · reranked · 8 hits
++00:40.1 TOOL     get_profile('') → functions=8, top=<method 'match' of 're.Pattern' objects>
++00:40.1 TOOL     get_call_context('7213e5e5d30a2d29065fed228382afe05d44c6884ad21af700d1a62d0fc3c5a8') → edges=6
++00:40.1 TOOL     get_call_context('084fb9f80bb61aa98500a580600ffad396a006be5d15e9d10d39a31b9ca8f14e') → edges=10
++00:40.1 TOOL     get_call_context('380dc9d2e7dfee370ef10ca0a29afecc8534a7d42a492ec0c1e13a0b00e8515d') → edges=9
++00:40.1 TOOL     get_call_context('08b373c967ff026c0c3dc5b566b58e2bd15026ac90939f4caf666890478413b7') → edges=7
++00:50.9 TOOL     get_profile('cb4396c64e7e24b20f604d58597f2fdb116993b02103730c684e004e9120652d') → functions=1, 
+top=<method 'join' of 'str' objects>
++00:50.9 TOOL     get_profile('0cef480c33ff6868dd25faf637bec7f3c5d00e4c7883f2812768bfc926d03fc4') → functions=1, 
+top=group
++00:50.9 TOOL     get_profile('060659b885a4f8b825f43c4aefcf7e335a0b38e0e1dc024479cda3358a336714') → functions=1, 
+top=process
++00:50.9 TOOL     get_profile('5cc9ea36c539467136c4404dcb19a10bf5408ada9c73641982e5c9d4cd939e95') → functions=1, 
+top=process
++00:50.9 TOOL     get_profile('c7d8c44fb07ba8571732aef07f907f612ebb833768999c706c39e8d7796c937a') → functions=1, 
+top=process
++00:50.9 TOOL     get_profile('bc4769a42c910617efbf148c795976efc80039aa9647d9cbe16b5b6ac530aae0') → functions=1, 
+top=process
++00:50.9 DENIED   get_profile('9a603c61163983950620351031a4ff1e0318d917e16bf39a51f653f28745') denied: Unknown runtime 
+identity; use an exact ID or empty query
++00:50.9 TOOL     read_source('0fb19c9f3a0741cbe3ae170ad0e568c4da81e4294704e25550d2fb79ff63ab7f') → 
+path=sqlparse/formatter.py, line=137, characters=2436
++00:50.9 TOOL     read_source('29b297d7cbc778b8bfb7a9944040545177f0a13de25678e5a51d3b1b71ba360b') → 
+path=sqlparse/filters/others.py, line=19, characters=192
++00:50.9 TOOL     get_call_context('0cef480c33ff6868dd25faf637bec7f3c5d00e4c7883f2812768bfc926d03fc4') → edges=10
++01:08.5 TOOL     read_source('b2e928be92df985f72f2d6714ace76d8d0ac3028f1d833ebd90fa4db97350a8d') → 
+path=sqlparse/engine/grouping.py, line=446, characters=687
++01:08.5 TOOL     read_source('2f4d97061e9fe68019a748a2623c08b45228c983e107109741130151e09a1574') → 
+path=sqlparse/engine/statement_splitter.py, line=151, characters=2289
++01:08.5 TOOL     read_source('8144c1dee057ec23697a3c4c3db3eb461968f80ef544f709f406fa1cba20c096') → 
+path=sqlparse/filters/tokens.py, line=18, characters=178
++01:08.5 TOOL     read_source('25b5c41cb7910a85097dac496e614cb962c57053f46b15478ad8b0647b5939f4') → 
+path=sqlparse/utils.py, line=112, characters=155
++01:08.5 TOOL     read_source('1b53fd69e3ed0274faee3e2eeee971dbaee3a5c3b9404ce4696c905b1ec06c4c') → 
+path=sqlparse/utils.py, line=85, characters=816
++01:08.5 TOOL     read_source('ac5a78ea2f7bf849ebba8ae87363927263696a36fbe61405e29d3421b144acad') → 
+path=sqlparse/sql.py, line=235, characters=659
++01:08.5 TOOL     read_source('c1b57544a0ff35c0d72a6b64e55b709e143b39eadf3ad6247b599481b4e9c746') → 
+path=sqlparse/utils.py, line=74, characters=185
++01:08.5 TOOL     read_source('57deb2327f0aae93ebe46a916a9032e04eb126d503e76aabf130ca37b929caa8') → 
+path=sqlparse/engine/grouping.py, line=138, characters=1087
++01:08.5 TOOL     get_call_context('bc4769a42c910617efbf148c795976efc80039aa9647d9cbe16b5b6ac530aae0') → edges=4
++01:08.5 DENIED   get_profile('{"runtime_id": "9a603c61163983950620351031a4ff1e0318d917e16b') denied: 
+tool_budget_exhausted
++01:08.5 DENIED   get_profile('{"runtime_id": "2e58ffffb48bf3289e0606b51e192e19983f36782ed8') denied: 
+tool_budget_exhausted
++01:51.8 LIVE     InvestigationResult received (investigation) after 77.613 s · request 4 · tokens input=18561, 
+output=1606, thinking=104
++01:51.8 LIVE     termination claim 'tool_budget_exhausted' (not authoritative)
++01:51.8 DENIED   investigation cited unsupported IDs: 
+['380dc9d2e7dfee370ef10ca0a29afecc8534a7d42a492ec0c1e13a0b38e0e1dc024479cda3358a336714']
++01:51.8 HOST     ■ workflow completed: insufficient_evidence · final not run · 0 attempt(s) · 100.485 s
+LIVE MODEL FINDINGS (model-generated; references host-validated)
+  bottleneck: The measured format call spent 1.14624 of its 1.14642 seconds in FilterStack.run while the outer str.join 
+consumed its generator. The bottleneck is work inside the statement pipeline, not string joining itself. Grouping is the
+largest measured stage across the shared pipeline; lexer regex dispatch is the clearest individual hotspot. The profile 
+does not establish which of those costs dominates format alone.
+  lexer-regex-dispatch: Repeated rule attempts before a token matches likely account for much of the lexer cost. The 
+profile supports high call volume but does not identify individual patterns or show that any one pattern is unusually 
+expensive. (risk: Rule order affects which token wins, and the delimiter-resolution path can bypass the regex loop. 
+Aggregate timings do not show which attempts could be avoided without changing tokenization.)
+  repeated-grouping-traversals: Multiple grouping passes likely revisit the same nested token lists. Repeated traversal,
+token scans, and predicate calls can accumulate substantial cost even when individual checks are cheap. (risk: The 
+profile does not isolate the format-only share or establish that any pass is redundant. Earlier passes can change the 
+token structure seen by later passes.)
+  host termination assessment: insufficient_evidence
+HOST VERDICT (authoritative)
+  workflow status: insufficient_evidence
+  independent confirmation: not run
+  selected patch: none; nothing was applied to the host repository
+  report: 
+<repo>/artifacts/cli/custom/sqlparse-format/7fb73bbb2cce4c72b56c3d0176
+75287c/7fb73bbb2cce4c72b56c3d017675287c/result.json
+INFERENCE ACCOUNTING
+  LLM exposure $1.9723 → $2.0869 (+$0.1147, estimated)
+  SIE exposure $1.1094 → $1.1104 · 26 unresolved reservation(s)
+  authorization 68b2f111bfc44082af80c5c918783cd5 consumed; outcome 
+<repo>/artifacts/cli/custom/sqlparse-format/authorizations/68b2f111bfc
+44082af80c5c918783cd5.outcome.json

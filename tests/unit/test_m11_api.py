@@ -142,8 +142,12 @@ def test_export_retains_real_verdicts_without_credentials(tmp_path: Path) -> Non
     assert len(safety["simulated"]) == 10
     assert all(row["evidence_ref"].startswith("safety.json#") for row in safety["simulated"])
     usage = json.loads((root / "usage.json").read_text())
-    assert usage["sie"]["unresolved"] == 25
-    assert usage["llm"]["unresolved"] == 3
+    # This re-export reads the live, append-only local ledgers, so unresolved reservations can
+    # only grow after the submission snapshot (25 SIE, 3 LLM; M16 added one of each). The exact
+    # committed snapshot, including these counts and every file digest, is checked by
+    # test_m12_release.py against demo/evidence.
+    assert usage["sie"]["unresolved"] >= 25
+    assert usage["llm"]["unresolved"] >= 3
     assert usage["sie"]["exposure_usd"] > usage["sie"]["settled_usd"]
     for path in root.rglob("*.json"):
         text = path.read_text()

@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "kind": "perfpilot_custom_run_report",
+  "task": {
+    "id": "sqlparse-format",
+    "repository": "andialbrecht/sqlparse",
+    "revision": "09dbe1eec31ed1b3cd05366748865f11ba427d32",
+    "image_reference": "perfpilot-custom/sqlparse:0.6.1",
+    "image_id": "sha256:78ad0f198c78d3a672d1c68027ede387d4435b646a8e1dfe85f2f726163208f9",
+    "config_sha256": "37d9639eac8c249aaff1f0d24c03eee96c748a5b1950a5893e5415f4a04c4465",
+    "workload_sha256": "d9e17db8db7907253bb11812688e3d9cce64acada498cfc3338715df41ce722e",
+    "spec_sha256": "f0e2dd58d6732c207849c5a76254b7b524bdddb84b89fc0f5eb99df59dc05091",
+    "minimum_speedup": 1.05
+  },
+  "workflow": {
+    "run_id": "903bc68e31494f779171d38e629eeb91",
+    "status": "TimeoutError",
+    "termination_reason": "TimeoutError",
+    "exit_classification": "infrastructure",
+    "error_type": "TimeoutError",
+    "error_message": "",
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "total_seconds": 180.45602203400267,
+    "baseline_id": "63eea6079979456ab9153be086918d90",
+    "profile_id": "4d34008d7a954a949f1d9578424c6384",
+    "index_id": "2ff84c6201c4f756fa88cf6c9bf6e62e32c70c181807c30334de93daaddd7a15",
+    "tool_calls": 23,
+    "denied_operations": 2
+  },
+  "host_verdict": {
+    "authority": "host_measured_authoritative",
+    "verdict": null,
+    "stage": "no_candidate",
+    "independently_verified": false,
+    "speedup": null
+  },
+  "attempts": [],
+  "final_verification": null,
+  "model_findings": {
+    "authority": "model_generated_not_authoritative",
+    "investigation": {
+      "bottleneck": "The profiled sqlparse.format call spent 1.190 s almost entirely consuming the formatting pipeline, not concatenating its output. Grouping was the largest measured stage across the mixed workload (1.263 s across format and parse), but the supplied call edges do not isolate its format-only time. Reindentation accounted for 0.217 s on the format path, and lexer regex dispatch was the largest self-time hotspot across the full profile.",
+      "observations": [
+        "The single format call took 1.189883 s cumulative. Its direct str.join call took 1.189816 s cumulative but only 0.000122 s self; consuming FilterStack.run beneath that join accounted for 1.189694 s.",
+        "FilterStack.run also served parse (0.902406 s) and split (0.247190 s). Its outgoing edges aggregate those callers: grouping took 1.262661 s over 360 calls, and statement splitting took 0.806530 s over 543 calls, including downstream lexing.",
+        "The formatter installs ReindentFilter when reindent is enabled and enables grouping for that option. ReindentFilter.process took 0.217369 s over 180 calls; 0.201430 s was attributed to one direct child.",
+        "Lexer.get_tokens took 0.197326 s self and 0.547099 s cumulative across the workload. Its direct re.Pattern.match edge recorded 1,204,839 calls and 0.276134 s, more than 99% of all measured regex match calls and time.",
+        "The lexer source tries regex rules in order at each reached position that is not handled as a delimited span, continuing after a failed match and stopping at the first successful rule. The find_delimited_spans edge took only 0.000040 s over three calls.",
+        "split_unquoted_newlines took 0.019334 s cumulative over 180 calls, including 0.001658 s in regex matching."
+      ],
+      "hypotheses": [
+        {
+          "id": "lexer-regex-dispatch",
+          "observation": "The lexer accounts for nearly all measured regex matching, and its source shows an ordered loop that retries after each failed rule.",
+          "mechanism": "Repeated failed rule probes likely explain a substantial share of lexing cost on this workload, rather than the delimiter pre-scan. The profile does not attribute probes or time to individual rules.",
+          "risk": "Rule order determines which token wins when patterns overlap. Changing dispatch without preserving precedence could change tokenization and formatted output.",
+          "function_ids": [
+            "380dc9d2e7dfee370ef10ca0a29afecc8534a7d42a492ec0c1e13a0b00e8515d",
+            "3b46210689f7e3d1b21d1e9fc5394ccfbf38b7f51ac69603f5016c9cf8a2b80e"
+          ],
+          "chunk_ids": [
+            "2f8c35fd6defd69514a77c47b5727b40cabeda267f5afd93faa53db093bf59b0"
+          ]
+        }
+      ],
+      "uncertainty": "The mixed profile does not partition shared grouping, splitting, or lexer costs by top-level caller, so it cannot establish a definitive format-only ranking for those stages. It also does not report per-rule regex success counts or timing, or establish which grouping pass accounts for the most format time.",
+      "termination_reason": "evidence_ready"
+    }
+  },
+  "accounting": {
+    "model_requests": 7,
+    "tokens": {
+      "input": 51726,
+      "output": 2032,
+      "thinking": 0
+    },
+    "llm_budget": {
+      "estimated_settled_usd": 1.2256387,
+      "estimated_exposure_usd": 1.9722877,
+      "unknown_charges": 4
+    },
+    "sie_budget": {
+      "settled_usd": 0.97971,
+      "settled_plus_reserved_usd": 1.109442115,
+      "http_attempts": 1252,
+      "conservative_input_tokens": 77104068,
+      "unknown_charges": 25
+    },
+    "authorization_outcomes": [
+      {
+        "authorization_id": "cc52a6d79c4d4199a585ff1c4e1be97f",
+        "status": "TimeoutError",
+        "final_verdict": null,
+        "accounting": {
+          "llm_exposure_before_usd": 1.7108976,
+          "llm_exposure_after_usd": 1.9722877,
+          "llm_run_increase_usd": 0.26139010000000007,
+          "sie_exposure_before_usd": 1.108562115,
+          "sie_exposure_after_usd": 1.109442115,
+          "sie_unresolved_after": 25,
+          "llm_usage": [
+            {
+              "input": 4626,
+              "output": 245,
+              "thinking": 0
+            },
+            {
+              "input": 10795,
+              "output": 418,
+              "thinking": 0
+            },
+            {
+              "input": 14000,
+              "output": 290,
+              "thinking": 0
+            },
+            {
+              "input": 17201,
+              "output": 784,
+              "thinking": 0
+            },
+            {
+              "input": 1174,
+              "output": 57,
+              "thinking": 0
+            },
+            {
+              "input": 1873,
+              "output": 51,
+              "thinking": 0
+            },
+            {
+              "input": 2057,
+              "output": 187,
+              "thinking": 0
+            }
+          ],
+          "note": "LLM charges are adapter estimates; unresolved reservations are not settlements"
+        }
+      }
+    ]
+  },
+  "candidate_patch": {
+    "file": null,
+    "attempt": null,
+    "patch_digest": null,
+    "host_verdict": null,
+    "selection": null,
+    "applied_to_repository": false
+  },
+  "limitations": [
+    "Single workflow run: the numbers come from one baseline and one candidate measurement series, not repeated independent runs.",
+    "One machine: timings were taken on the host that ran the workflow and may not transfer to other hardware, load or Python builds.",
+    "The workload is operator-written: the speedup is measured only on that workload and the configured pytest selections, which may not represent real usage or full coverage.",
+    "PerfPilot never applied the candidate patch to the operator's repository; review and apply it separately."
+  ],
+  "sources": {
+    "903bc68e31494f779171d38e629eeb91/903bc68e31494f779171d38e629eeb91/events.jsonl": "f5b21783217bc6d97276830fb14ac3eaf12d3eb55e7191b3c723dfbb3b9b8417",
+    "903bc68e31494f779171d38e629eeb91/903bc68e31494f779171d38e629eeb91/result.json": "0b8677c006968c23a537b298d2ae55c2935d812801b5887521eecfdb368db4e7",
+    "authorizations/cc52a6d79c4d4199a585ff1c4e1be97f.outcome.json": "28aa55829567d535189dc08897d36bf54b43c5f599e88ba50abf3b66aa1715bb"
+  }
+}

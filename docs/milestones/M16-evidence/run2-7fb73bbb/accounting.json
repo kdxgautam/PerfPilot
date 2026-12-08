@@ -1,0 +1,86 @@
+{
+  "llm_requests": [
+    {
+      "request": 1,
+      "reserved_usd": 0.18160500000000002,
+      "settled_usd": 0.014011
+    },
+    {
+      "request": 2,
+      "reserved_usd": 0.2673,
+      "settled_usd": 0.0212432
+    },
+    {
+      "request": 3,
+      "reserved_usd": 0.34069499999999997,
+      "settled_usd": 0.0169425
+    },
+    {
+      "request": 4,
+      "reserved_usd": 0.409265,
+      "settled_usd": 0.062461
+    }
+  ],
+  "live_accounting": {
+    "llm_exposure_before_usd": 1.9722877,
+    "llm_exposure_after_usd": 2.0869454,
+    "llm_run_increase_usd": 0.11465769999999975,
+    "sie_exposure_before_usd": 1.109442115,
+    "sie_exposure_after_usd": 1.110376815,
+    "sie_unresolved_after": 26,
+    "llm_usage": [
+      {
+        "input": 4625,
+        "output": 245,
+        "thinking": 0
+      },
+      {
+        "input": 10843,
+        "output": 523,
+        "thinking": 0
+      },
+      {
+        "input": 14928,
+        "output": 564,
+        "thinking": 0
+      },
+      {
+        "input": 18561,
+        "output": 1606,
+        "thinking": 104
+      }
+    ],
+    "note": "LLM charges are adapter estimates; unresolved reservations are not settlements"
+  },
+  "host_denials": [
+    {
+      "event": "tool_denied",
+      "at": "2026-12-08T10:14:59.205833+00:00",
+      "tool": "get_profile",
+      "query": "9a603c61163983950620351031a4ff1e0318d917e16bf39a51f653f28745a4d0",
+      "reason": "Unknown runtime identity; use an exact ID or empty query"
+    },
+    {
+      "event": "tool_denied",
+      "at": "2026-12-08T10:15:16.818819+00:00",
+      "tool": "get_profile",
+      "query": "{\"runtime_id\": \"9a603c61163983950620351031a4ff1e0318d917e16bf39a4698368dbb2912e97\"}",
+      "reason": "tool_budget_exhausted"
+    },
+    {
+      "event": "tool_denied",
+      "at": "2026-12-08T10:15:16.819562+00:00",
+      "tool": "get_profile",
+      "query": "{\"runtime_id\": \"2e58ffffb48bf3289e0606b51e192e19983f36782ed8ec174288674704325415\"}",
+      "reason": "tool_budget_exhausted"
+    },
+    {
+      "event": "investigation_denied",
+      "at": "2026-12-08T10:16:00.026689+00:00",
+      "unsupported_ids": [
+        "380dc9d2e7dfee370ef10ca0a29afecc8534a7d42a492ec0c1e13a0b38e0e1dc024479cda3358a336714"
+      ]
+    }
+  ],
+  "note": "LLM figures are adapter estimates. SIE request 1255 returned HTTP 503 and remains an unresolved reservation."
+}

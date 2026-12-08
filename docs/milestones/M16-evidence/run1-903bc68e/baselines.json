@@ -1,0 +1,47 @@
+{
+  "original_selection_invalid_diagnostic": {
+    "baseline_id": "dec2ad231ecd439f92d9975bb32ef96a",
+    "valid": false,
+    "reasons": [
+      "Baseline xpass: tests/test_regressions.py::test_issue484_comments_and_newlines"
+    ],
+    "collected": 515,
+    "outcomes": {
+      "pass": 512,
+      "xfail": 2,
+      "xpass": 1
+    },
+    "xfail_xpass": {
+      "tests/test_format.py::TestOutputFormat::test_python_multiple_statements_with_formatting": "xfail",
+      "tests/test_format.py::test_format_right_margin": "xfail",
+      "tests/test_regressions.py::test_issue484_comments_and_newlines": "xpass"
+    },
+    "median_seconds": null,
+    "cv": null,
+    "samples": null
+  },
+  "revised_selection_operator_preflight": {
+    "baseline_id": "864b2982b0e44c5d9552471cf0e02a3f",
+    "valid": true,
+    "reasons": [],
+    "collected": 514,
+    "outcomes": {
+      "pass": 512,
+      "xfail": 2
+    },
+    "xfail_xpass": {
+      "tests/test_format.py::TestOutputFormat::test_python_multiple_statements_with_formatting": "xfail",
+      "tests/test_format.py::test_format_right_margin": "xfail"
+    },
+    "median_seconds": 0.789800266000384,
+    "cv": 0.00829713451739934,
+    "samples": [
+      0.7850475680006639,
+      0.7834931409997807,
+      0.789800266000384,
+      0.7952181010005006,
+      0.7988962609997543
+    ]
+  },
+  "excluded": "tests/test_regressions.py::test_issue484_comments_and_newlines"
+}

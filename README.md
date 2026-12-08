@@ -16,7 +16,8 @@ PerfPilot is a bounded autonomous performance engineering agent for approved Pyt
 | Best verified speedup | **1.97×** on `sympy__sympy-26063` |
 | Source discovery Recall@10 | **37.50% BM25 → 94.44% dense SIE**, across 12 frozen queries |
 | Separate live repeat of `sympy__sympy-26063` (M14) | **1.924×** independently verified, 6.22 s → 3.23 s; not counted as a fourth case |
-| Product validation | **565 passing tests** after M14.1: 521 unit, 37 Docker integration, 7 frontend |
+| Custom repository validation (M15–M16) | python-tabulate and sqlparse: 4 approved live investigations, **0 independently verified** (2 inconclusive, 2 without a candidate); separate from the three cases |
+| Product validation | **658 passing tests** after M16: 612 unit, 38 Docker integration, 8 frontend |
 
 The retrieval comparison measures code discovery on a frozen query set. It does **not** establish that SIE alone caused the downstream benchmark speedups. The four-way ablation, including lexical wins and ranking regressions, is in the [evaluation report](docs/evaluation.md).
 
@@ -132,7 +133,10 @@ uv run perfpilot repo report  --config F --run RUN_ID      # standalone report, 
 - **Results so far:** two approved python-tabulate investigations, both **inconclusive**. Both
   found the same `_type` change, measured at about 1.05× against a fresh baseline, which is at the
   acceptance threshold; no speedup is claimed. See [M15](docs/milestones/M15.md).
-- **Limits:** one example repository on one machine with an operator-written workload. Retrieval
+  Two approved sqlparse 0.6.1 investigations produced no candidate: one ended on a provider
+  timeout, the other when the host refused a hypothesis citing a malformed runtime ID. See
+  [M16](docs/milestones/M16.md).
+- **Limits:** two example repositories on one machine with an operator-written workload. Retrieval
   quality on custom repositories is not evaluated. The workflow can spend every candidate slot on
   one hypothesis.
 
@@ -147,7 +151,7 @@ Current scope is the approved SymPy benchmarks, the controlled fixture and opera
 - `src/perfpilot/`: execution, benchmarking, profiling, retrieval, agents, evidence evaluation, and read-only API.
 - `frontend/`: React investigation workspace.
 - `demo/evidence/`: portable recorded evidence with manifest hashes and SymPy license.
-- `examples/custom/`: operator repository configs (fixture and python-tabulate).
+- `examples/custom/`: operator repository configs (fixture, python-tabulate and sqlparse).
 - `tests/`: unit and Docker integration suites.
 - `docs/`: [architecture](docs/architecture.md), [evaluation](docs/evaluation.md), [reproduction](docs/reproduction.md), [custom repositories](docs/custom-repositories.md), [submission materials](docs/submission.md), [roadmap](docs/roadmap.md), and milestone evidence.
 

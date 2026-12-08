@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "kind": "perfpilot_custom_run_report",
+  "task": {
+    "id": "sqlparse-format",
+    "repository": "andialbrecht/sqlparse",
+    "revision": "09dbe1eec31ed1b3cd05366748865f11ba427d32",
+    "image_reference": "perfpilot-custom/sqlparse:0.6.1",
+    "image_id": "sha256:78ad0f198c78d3a672d1c68027ede387d4435b646a8e1dfe85f2f726163208f9",
+    "config_sha256": "37d9639eac8c249aaff1f0d24c03eee96c748a5b1950a5893e5415f4a04c4465",
+    "workload_sha256": "d9e17db8db7907253bb11812688e3d9cce64acada498cfc3338715df41ce722e",
+    "spec_sha256": "f0e2dd58d6732c207849c5a76254b7b524bdddb84b89fc0f5eb99df59dc05091",
+    "minimum_speedup": 1.05
+  },
+  "workflow": {
+    "run_id": "7fb73bbb2cce4c72b56c3d017675287c",
+    "status": "insufficient_evidence",
+    "termination_reason": "insufficient_evidence",
+    "exit_classification": "not_accepted",
+    "error_type": null,
+    "error_message": null,
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "total_seconds": 100.4847047559997,
+    "baseline_id": "7f41dda0ca444609bb6b82b00a94e5f2",
+    "profile_id": "e5c8ea0f5bf140f9a59d7097d5e59ed7",
+    "index_id": "2ff84c6201c4f756fa88cf6c9bf6e62e32c70c181807c30334de93daaddd7a15",
+    "tool_calls": 23,
+    "denied_operations": 3
+  },
+  "host_verdict": {
+    "authority": "host_measured_authoritative",
+    "verdict": null,
+    "stage": "no_candidate",
+    "independently_verified": false,
+    "speedup": null
+  },
+  "attempts": [],
+  "final_verification": null,
+  "model_findings": {
+    "authority": "model_generated_not_authoritative",
+    "investigation": {
+      "bottleneck": "The measured format call spent 1.14624 of its 1.14642 seconds in FilterStack.run while the outer str.join consumed its generator. The bottleneck is work inside the statement pipeline, not string joining itself. Grouping is the largest measured stage across the shared pipeline; lexer regex dispatch is the clearest individual hotspot. The profile does not establish which of those costs dominates format alone.",
+      "observations": [
+        "The format \u2192 str.join edge took 1.14635 s cumulatively but only 0.000110 s in join itself. The join \u2192 FilterStack.run edge accounted for 1.14624 s. Runtime IDs: 7213e5e5d30a2d29065fed228382afe05d44c6884ad21af700d1a62d0fc3c5a8, cb4396c64e7e24b20f604d58597f2fdb116993b02103730c684e004e9120652d, 084fb9f80bb61aa98500a580600ffad396a006be5d15e9d10d39a31b9ca8f14e.",
+        "Across the shared FilterStack.run, grouping took 1.23552 s cumulatively over 360 calls, while StatementSplitter.process took 0.79690 s cumulatively over 543 calls, including time spent pulling upstream tokens. Those totals are not format-only. Runtime IDs: 084fb9f80bb61aa98500a580600ffad396a006be5d15e9d10d39a31b9ca8f14e, 0cef480c33ff6868dd25faf637bec7f3c5d00e4c7883f2812768bfc926d03fc4, 060659b885a4f8b825f43c4aefcf7e335a0b38e0e1dc024479cda3358a336714.",
+        "Lexer.get_tokens directly accounted for 1,204,839 of the 1,207,359 re.Pattern.match calls and 0.27552 of their 0.27706 s. The other 2,520 calls came from split_unquoted_newlines, so newline splitting is not the source of the regex hotspot. Runtime IDs: 380dc9d2e7dfee370ef10ca0a29afecc8534a7d42a492ec0c1e13a0b00e8515d, 3b46210689f7e3d1b21d1e9fc5394ccfbf38b7f51ac69603f5016c9cf8a2b80e, 08b373c967ff026c0c3dc5b566b58e2bd15026ac90939f4caf666890478413b7."
+      ],
+      "hypotheses": [
+        {
+          "id": "lexer-regex-dispatch",
+          "observation": "The lexer calls regex matchers in order at each position it reaches, stopping at the first match. Its direct regex calls account for nearly all measured native regex-match time.",
+          "mechanism": "Repeated rule attempts before a token matches likely account for much of the lexer cost. The profile supports high call volume but does not identify individual patterns or show that any one pattern is unusually expensive.",
+          "risk": "Rule order affects which token wins, and the delimiter-resolution path can bypass the regex loop. Aggregate timings do not show which attempts could be avoided without changing tokenization.",
+          "function_ids": [
+            "380dc9d2e7dfee370ef10ca0a29afecc8534a7d42a492ec0c1e13a0b38e0e1dc024479cda3358a336714",
+            "3b46210689f7e3d1b21d1e9fc5394ccfbf38b7f51ac69603f5016c9cf8a2b80e"
+          ],
+          "chunk_ids": [
+            "2f8c35fd6defd69514a77c47b5727b40cabeda267f5afd93faa53db093bf59b0"
+          ]
+        },
+        {
+          "id": "repeated-grouping-traversals",
+          "observation": "group runs a fixed sequence of grouping passes on each statement. Its recursive wrapper is the largest recorded direct child at 0.58358 s cumulative over 2,880 calls; imt and _token_matching are also prominent self-time entries in the aggregate profile.",
+          "mechanism": "Multiple grouping passes likely revisit the same nested token lists. Repeated traversal, token scans, and predicate calls can accumulate substantial cost even when individual checks are cheap.",
+          "risk": "The profile does not isolate the format-only share or establish that any pass is redundant. Earlier passes can change the token structure seen by later passes.",
+          "function_ids": [
+            "0cef480c33ff6868dd25faf637bec7f3c5d00e4c7883f2812768bfc926d03fc4",
+            "2e58ffffb48bf3289e0606b51e192e19983f36782ed8ec174288674704325415",
+            "35127de7a832e43f2f4425b398dc00459434fe12c4d3ab4905977304c79a5796",
+            "20b1743a245e72ba053ec89d5c94b76e4b6905224899ad825a29d451851fd248"
+          ],
+          "chunk_ids": [
+            "b2e928be92df985f72f2d6714ace76d8d0ac3028f1d833ebd90fa4db97350a8d",
+            "c1b57544a0ff35c0d72a6b64e55b709e143b39eadf3ad6247b599481b4e9c746",
+            "1b53fd69e3ed0274faee3e2eeee971dbaee3a5c3b9404ce4696c905b1ec06c4c",
+            "ac5a78ea2f7bf849ebba8ae87363927263696a36fbe61405e29d3421b144acad"
+          ]
+        }
+      ],
+      "uncertainty": "The profile separates format, parse, and split at the entry to FilterStack.run, but its outgoing edges aggregate those callers. Cumulative times include nested work and cannot be added to estimate format time. The evidence identifies hotspots and plausible mechanisms, not a format-only ranking, a specific expensive regex, or an expected speedup.",
+      "termination_reason": "insufficient_evidence"
+    }
+  },
+  "accounting": {
+    "model_requests": 4,
+    "tokens": {
+      "input": 48957,
+      "output": 2938,
+      "thinking": 104
+    },
+    "llm_budget": {
+      "estimated_settled_usd": 1.3402964,
+      "estimated_exposure_usd": 2.0869454,
+      "unknown_charges": 4
+    },
+    "sie_budget": {
+      "settled_usd": 0.98059,
+      "settled_plus_reserved_usd": 1.110376815,
+      "http_attempts": 1257,
+      "conservative_input_tokens": 77223147,
+      "unknown_charges": 26
+    },
+    "authorization_outcomes": [
+      {
+        "authorization_id": "68b2f111bfc44082af80c5c918783cd5",
+        "status": "insufficient_evidence",
+        "final_verdict": null,
+        "accounting": {
+          "llm_exposure_before_usd": 1.9722877,
+          "llm_exposure_after_usd": 2.0869454,
+          "llm_run_increase_usd": 0.11465769999999975,
+          "sie_exposure_before_usd": 1.109442115,
+          "sie_exposure_after_usd": 1.110376815,
+          "sie_unresolved_after": 26,
+          "llm_usage": [
+            {
+              "input": 4625,
+              "output": 245,
+              "thinking": 0
+            },
+            {
+              "input": 10843,
+              "output": 523,
+              "thinking": 0
+            },
+            {
+              "input": 14928,
+              "output": 564,
+              "thinking": 0
+            },
+            {
+              "input": 18561,
+              "output": 1606,
+              "thinking": 104
+            }
+          ],
+          "note": "LLM charges are adapter estimates; unresolved reservations are not settlements"
+        }
+      }
+    ]
+  },
+  "candidate_patch": {
+    "file": null,
+    "attempt": null,
+    "patch_digest": null,
+    "host_verdict": null,
+    "selection": null,
+    "applied_to_repository": false
+  },
+  "limitations": [
+    "Single workflow run: the numbers come from one baseline and one candidate measurement series, not repeated independent runs.",
+    "One machine: timings were taken on the host that ran the workflow and may not transfer to other hardware, load or Python builds.",
+    "The workload is operator-written: the speedup is measured only on that workload and the configured pytest selections, which may not represent real usage or full coverage.",
+    "PerfPilot never applied the candidate patch to the operator's repository; review and apply it separately."
+  ],
+  "sources": {
+    "7fb73bbb2cce4c72b56c3d017675287c/7fb73bbb2cce4c72b56c3d017675287c/events.jsonl": "7130586cfa8d1bd6d400f84b01bb06a39f35ae533e54a27e43da7c5592069147",
+    "7fb73bbb2cce4c72b56c3d017675287c/7fb73bbb2cce4c72b56c3d017675287c/result.json": "1e9ce998788684f8818d9751271660cb9d3af368569491755ef1cad2804441d9",
+    "authorizations/68b2f111bfc44082af80c5c918783cd5.outcome.json": "cbe1fbfc39954cc730f3a36b8e84462dd20abda60980331d7fa4bc1e185a7ba6"
+  }
+}

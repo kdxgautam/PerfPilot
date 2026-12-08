@@ -1,0 +1,111 @@
+{
+  "llm_requests": [
+    {
+      "request": 1,
+      "reserved_usd": 0.181595,
+      "settled_usd": 0.0140135
+    },
+    {
+      "request": 2,
+      "reserved_usd": 0.26661,
+      "settled_usd": 0.0200708
+    },
+    {
+      "request": 3,
+      "reserved_usd": 0.33027,
+      "settled_usd": 0.0119977
+    },
+    {
+      "request": 4,
+      "reserved_usd": 0.37907,
+      "settled_usd": 0.050841
+    },
+    {
+      "request": 5,
+      "reserved_usd": 0.12782000000000002,
+      "settled_usd": 0.0035035
+    },
+    {
+      "request": 6,
+      "reserved_usd": 0.14336500000000002,
+      "settled_usd": 0.0023806
+    },
+    {
+      "request": 7,
+      "reserved_usd": 0.14812,
+      "settled_usd": 0.002523
+    },
+    {
+      "request": 8,
+      "reserved_usd": 0.15606,
+      "settled_usd": null
+    }
+  ],
+  "live_accounting": {
+    "llm_exposure_before_usd": 1.7108976,
+    "llm_exposure_after_usd": 1.9722877,
+    "llm_run_increase_usd": 0.26139010000000007,
+    "sie_exposure_before_usd": 1.108562115,
+    "sie_exposure_after_usd": 1.109442115,
+    "sie_unresolved_after": 25,
+    "llm_usage": [
+      {
+        "input": 4626,
+        "output": 245,
+        "thinking": 0
+      },
+      {
+        "input": 10795,
+        "output": 418,
+        "thinking": 0
+      },
+      {
+        "input": 14000,
+        "output": 290,
+        "thinking": 0
+      },
+      {
+        "input": 17201,
+        "output": 784,
+        "thinking": 0
+      },
+      {
+        "input": 1174,
+        "output": 57,
+        "thinking": 0
+      },
+      {
+        "input": 1873,
+        "output": 51,
+        "thinking": 0
+      },
+      {
+        "input": 2057,
+        "output": 187,
+        "thinking": 0
+      }
+    ],
+    "note": "LLM charges are adapter estimates; unresolved reservations are not settlements"
+  },
+  "index_outcome": {
+    "state": "ready",
+    "embedded": 329,
+    "chunks": 329,
+    "cache_misses_after": 0,
+    "sie_before": {
+      "settled_usd": 0.97543,
+      "settled_plus_reserved_usd": 1.105162115,
+      "http_attempts": 1237,
+      "conservative_input_tokens": 76669513,
+      "unknown_charges": 25
+    },
+    "sie_after": {
+      "settled_usd": 0.97883,
+      "settled_plus_reserved_usd": 1.108562115,
+      "http_attempts": 1248,
+      "conservative_input_tokens": 76985734,
+      "unknown_charges": 25
+    }
+  },
+  "note": "LLM figures are adapter estimates; the unsettled request timed out and remains an unresolved reservation."
+}
