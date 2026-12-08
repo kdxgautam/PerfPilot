@@ -11,14 +11,172 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import google.auth
+import httpx
+import openai
 from google import genai
 from google.auth.credentials import Credentials
+from google.genai import errors as genai_errors
 from google.genai import types
 from pydantic import BaseModel
+
+_HTTPX2_TRANSIENT: tuple[type[BaseException], ...] = ()
+try:  # google-genai may use the httpx2 fork, whose classes are distinct from httpx's.
+    import httpx2
+
+    _HTTPX2_TRANSIENT = (httpx2.TimeoutException, httpx2.ConnectError, httpx2.RemoteProtocolError)
+except ImportError:  # pragma: no cover - depends on the installed SDK transport
+    pass
 
 # Match the OpenAI adapter's per-call and per-response-chain tool output bounds.
 MAX_TOOL_RESPONSE_BYTES = 16 * 1024
 MAX_TOOL_HISTORY_BYTES = 48 * 1024
+RETRY_BACKOFF_SECONDS = 1.0
+GENERIC_TOOL_DESCRIPTION = "Read bounded, approved performance or source evidence"
+TOOL_DESCRIPTIONS = {
+    "get_profile": (
+        "Return the top runtime functions for an empty runtime_id, or one function for an exact "
+        "runtime reference (FN-<run>-<number>) as shown in supplied evidence."
+    ),
+    "get_call_context": (
+        "Return caller and callee edges for one exact runtime reference (FN-<run>-<number>). "
+        "Never a source or definition reference, path or prose."
+    ),
+    "lookup_symbol": (
+        "Find source chunks by a symbol name, such as a Python function name. "
+        "Returns SRC and DEF references."
+    ),
+    "read_source": (
+        "Read one exact source reference (SRC-<run>-<number>) or definition reference "
+        "(DEF-<run>-<number>) as shown in supplied evidence. Append @<decimal offset> to "
+        "continue. Pass one reference only, with no path or description."
+    ),
+    "search_code": "Search approved source using a short natural-language query.",
+}
+TOOL_ARGUMENTS = {
+    "get_profile": "runtime_id",
+    "get_call_context": "runtime_id",
+    "lookup_symbol": "symbol",
+    "read_source": "source_ref",
+    "search_code": "query",
+}
+EXHAUSTED_TOOLS_INSTRUCTION = (
+    " Tool access is exhausted. Cite only FN and SRC references whose content was already "
+    "supplied. If the evidence is insufficient, return hypotheses=[] and "
+    "termination_reason='insufficient_evidence'. Do not invent findings."
+)
+
+_OPENAI_RETRYABLE: tuple[type[BaseException], ...] = (
+    TimeoutError,
+    openai.APITimeoutError,
+    openai.APIConnectionError,
+    openai.InternalServerError,
+)
+_GEMINI_RETRYABLE: tuple[type[BaseException], ...] = (
+    TimeoutError,
+    httpx.TimeoutException,
+    httpx.ConnectError,
+    httpx.RemoteProtocolError,
+    genai_errors.ServerError,
+    *_HTTPX2_TRANSIENT,
+)
+
+
+class LedgerRefused(ValueError):
+    """The ledger refused a reservation before any request was sent."""
+
+
+def openai_retryable(error: BaseException) -> bool:
+    """Transport timeouts, connection failures and 5xx only; never 429 or other 4xx."""
+    if isinstance(error, (ValueError, asyncio.CancelledError)):
+        return False
+    return isinstance(error, _OPENAI_RETRYABLE)
+
+
+def gemini_retryable(error: BaseException) -> bool:
+    """Transport timeouts, connection failures and 5xx only; never ClientError (4xx)."""
+    if isinstance(error, (ValueError, asyncio.CancelledError, genai_errors.ClientError)):
+        return False
+    return isinstance(error, _GEMINI_RETRYABLE)
+
+
+class RetryingProvider(Protocol):
+    requests: int
+    retries: int
+    can_request: Callable[[], bool] | None
+    on_retry: Callable[[str, dict[str, Any]], Awaitable[None]] | None
+
+
+async def _emit(provider: RetryingProvider, event: str, payload: dict[str, Any]) -> None:
+    if provider.on_retry is not None:
+        await provider.on_retry(event, payload)
+
+
+async def call_with_retry(
+    provider: RetryingProvider,
+    attempt: Callable[[], Awaitable[Any]],
+    *,
+    retry_limit: int,
+    retryable: Callable[[BaseException], bool],
+) -> Any:
+    """Run one logical request with bounded transport retries.
+
+    Every physical attempt reserves its own ledger row inside ``attempt``. A retry is made
+    only while ``provider.requests < retry_limit``, the deadline allows it and the ledger
+    accepts the new reservation; otherwise the triggering error is raised unchanged.
+    Cancellation is never caught, including during backoff.
+    """
+    retries_used = 0
+    failure: Exception | None = None
+    while True:
+        try:
+            return await attempt()
+        except LedgerRefused:
+            if failure is None:
+                raise
+            await _skip(provider, "budget", failure)
+            raise failure from None
+        except Exception as error:
+            if not retryable(error):
+                raise
+            failure = error
+        reason = _skip_reason(provider, retry_limit)
+        if reason is None and retries_used >= provider.retries:
+            reason = "retries_exhausted"
+        if reason is not None:
+            await _skip(provider, reason, failure)
+            raise failure
+        retries_used += 1
+        await _emit(
+            provider,
+            "model_retry",
+            {"attempt": retries_used + 1, "error_type": type(failure).__name__},
+        )
+        await asyncio.sleep(RETRY_BACKOFF_SECONDS)
+        reason = _skip_reason(provider, retry_limit)
+        if reason is not None:
+            await _skip(provider, reason, failure)
+            raise failure
+
+
+def _skip_reason(provider: RetryingProvider, retry_limit: int) -> str | None:
+    if provider.requests >= retry_limit:
+        return "request_limit"
+    if provider.can_request is not None and not provider.can_request():
+        return "deadline"
+    return None
+
+
+async def _skip(provider: RetryingProvider, reason: str, error: BaseException) -> None:
+    await _emit(
+        provider, "model_retry_skipped", {"reason": reason, "error_type": type(error).__name__}
+    )
+
+
+def final_retry_limit(provider: Any, max_requests: int) -> int:
+    """A final-request retry may exceed the phase cap only under an explicit ceiling."""
+    if provider.request_ceiling is None:
+        return max_requests
+    return int(min(provider.request_ceiling, max_requests + provider.retries))
 
 
 def open_ledger(path: Path) -> sqlite3.Connection:
@@ -61,7 +219,7 @@ def reserve_request(
             (run_id,),
         ).fetchone()[0]
         if total + reservation > cumulative_limit or run + reservation > run_limit:
-            raise ValueError("LLM financial budget exhausted")
+            raise LedgerRefused("LLM financial budget exhausted")
         db.execute(
             "INSERT INTO attempts(id,run,reserved,settled,provider,model) VALUES(?,?,?,NULL,?,?)",
             (attempt, run_id, reservation, provider, model),
@@ -126,9 +284,12 @@ class GeminiProvider:
         self.model = model
         self.provider_name = "gemini"
         self.requests = 0
+        self.retries = 1
+        self.request_ceiling: int | None = None
         self.usage: list[dict[str, int]] = []
         self.can_request: Callable[[], bool] | None = None
         self.on_tool_denied: Callable[[str, str, str], Awaitable[None]] | None = None
+        self.on_retry: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None
 
     async def close(self) -> None:
         await self.client.aio.aclose()
@@ -161,7 +322,7 @@ class GeminiProvider:
         declarations = [
             types.FunctionDeclaration(
                 name=name,
-                description="Read bounded, approved performance or source evidence",
+                description=TOOL_DESCRIPTIONS.get(name, GENERIC_TOOL_DESCRIPTION),
                 parameters=types.Schema(
                     type=types.Type.OBJECT,
                     properties={"query": types.Schema(type=types.Type.STRING)},
@@ -181,6 +342,7 @@ class GeminiProvider:
                     thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.MEDIUM),
                     max_output_tokens=8192,
                 ),
+                retry_limit=max_requests - 1,
             )
             candidate = (response.candidates or [None])[0]
             if candidate is None or candidate.content is None:
@@ -226,11 +388,7 @@ class GeminiProvider:
             raise ValueError("Model request budget exhausted")
         final_instruction = "Return the final structured result now."
         if exhausted and schema.__name__ == "InvestigationResult":
-            final_instruction += (
-                " Tool access is exhausted. Cite only runtime and source IDs already supplied. "
-                "If the evidence is insufficient, return hypotheses=[] and "
-                "termination_reason='insufficient_evidence'. Do not invent findings."
-            )
+            final_instruction += EXHAUSTED_TOOLS_INSTRUCTION
         contents.append(
             types.Content(role="user", parts=[types.Part.from_text(text=final_instruction)])
         )
@@ -242,12 +400,29 @@ class GeminiProvider:
                 thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.MEDIUM),
                 max_output_tokens=8192,
             ),
+            retry_limit=final_retry_limit(self, max_requests),
         )
         if not response.text:
             raise ValueError("Missing structured model output")
         return schema.model_validate(json.loads(response.text))
 
     async def _call(
+        self,
+        contents: list[types.Content],
+        config: types.GenerateContentConfig,
+        retry_limit: int | None = None,
+    ) -> Any:
+        """One logical request; ``retry_limit=None`` disables transport retry."""
+        if retry_limit is None:
+            return await self._attempt(contents, config)
+        return await call_with_retry(
+            self,
+            lambda: self._attempt(contents, config),
+            retry_limit=retry_limit,
+            retryable=gemini_retryable,
+        )
+
+    async def _attempt(
         self, contents: list[types.Content], config: types.GenerateContentConfig
     ) -> Any:
         if self.can_request is not None and not self.can_request():

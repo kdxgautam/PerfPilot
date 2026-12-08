@@ -59,7 +59,7 @@ async def test_manual_sdk_tool_call_preserves_signed_content(tmp_path, monkeypat
     )
     calls = []
 
-    async def fake_call(contents, config):
+    async def fake_call(contents, config, retry_limit=None):
         calls.append((list(contents), config))
         assert config.store is None  # Vertex GenerateContent rejects the store field.
         provider.requests += 1
@@ -116,7 +116,7 @@ async def test_parallel_calls_keep_ids_order_and_one_response_turn(tmp_path, mon
     )
     calls = []
 
-    async def fake_call(contents, config):
+    async def fake_call(contents, config, retry_limit=None):
         calls.append(list(contents))
         provider.requests += 1
         if len(calls) == 1:
@@ -221,7 +221,7 @@ async def test_parallel_calls_over_tool_budget_are_denied_not_fatal(tmp_path, mo
     provider = offline_provider(tmp_path)
     calls = []
 
-    async def fake_call(contents, config):
+    async def fake_call(contents, config, retry_limit=None):
         calls.append((list(contents), config))
         provider.requests += 1
         if len(calls) == 1:
@@ -265,13 +265,11 @@ async def test_parallel_calls_over_tool_budget_are_denied_not_fatal(tmp_path, mo
         (("big", "a"), ["tool_response_budget_exhausted", "tool_budget_exhausted"]),
     ],
 )
-async def test_tool_output_byte_caps_match_openai_adapter(
-    tmp_path, monkeypatch, queries, expected
-):
+async def test_tool_output_byte_caps_match_openai_adapter(tmp_path, monkeypatch, queries, expected):
     provider = offline_provider(tmp_path)
     calls = []
 
-    async def fake_call(contents, config):
+    async def fake_call(contents, config, retry_limit=None):
         calls.append(list(contents))
         provider.requests += 1
         return function_calls(*queries) if len(calls) == 1 else FINAL_PROPOSAL

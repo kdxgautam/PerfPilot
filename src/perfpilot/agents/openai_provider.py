@@ -12,34 +12,36 @@ from typing import Any
 from openai import AsyncOpenAI
 from pydantic import BaseModel
 
-from perfpilot.agents.provider import open_ledger, reserve_request
+from perfpilot.agents.provider import (
+    EXHAUSTED_TOOLS_INSTRUCTION,
+    TOOL_ARGUMENTS,
+    TOOL_DESCRIPTIONS,
+    call_with_retry,
+    final_retry_limit,
+    open_ledger,
+    openai_retryable,
+    reserve_request,
+)
 
-TOOL_DESCRIPTIONS = {
-    "get_profile": (
-        "Return the top runtime functions for an empty runtime_id, or one function for its exact "
-        "64-character runtime function ID. Runtime IDs are in anchor runtime.function_id."
-    ),
-    "get_call_context": (
-        "Return caller and callee edges for one exact 64-character runtime function ID. "
-        "Use runtime.function_id, not a source chunk ID, path, or prose."
-    ),
-    "lookup_symbol": "Find source chunks by a symbol name, such as a Python function name.",
-    "read_source": (
-        "Read an exact 64-character source chunk ID, or definition:<64-character definition ID>. "
-        "Append @<decimal offset> to continue. IDs are in anchor.id or search hits; "
-        "do not add a path or description to the ID."
-    ),
-    "search_code": "Search approved source using a short natural-language query.",
-}
-TOOL_ARGUMENTS = {
-    "get_profile": "runtime_id",
-    "get_call_context": "runtime_id",
-    "lookup_symbol": "symbol",
-    "read_source": "source_ref",
-    "search_code": "query",
-}
 MAX_TOOL_RESPONSE_BYTES = 16 * 1024
 MAX_TOOL_HISTORY_BYTES = 48 * 1024
+
+
+def _logged_argument(name: str, raw: Any) -> str:
+    """Parse arguments for denial logging only; fall back to the raw string."""
+    argument_name = TOOL_ARGUMENTS.get(name)
+    try:
+        arguments = json.loads(raw)
+    except (TypeError, ValueError):
+        arguments = None
+    if (
+        argument_name is not None
+        and isinstance(arguments, dict)
+        and set(arguments) == {argument_name}
+        and isinstance(arguments[argument_name], str)
+    ):
+        return str(arguments[argument_name])[:200]
+    return str(raw)[:200]
 
 
 class OpenAIProvider:
@@ -67,9 +69,12 @@ class OpenAIProvider:
         self.run_limit = run_limit
         self.cumulative_limit = cumulative_limit
         self.requests = 0
+        self.retries = 1
+        self.request_ceiling: int | None = None
         self.usage: list[dict[str, int]] = []
         self.can_request: Callable[[], bool] | None = None
         self.on_tool_denied: Callable[[str, str, str], Awaitable[None]] | None = None
+        self.on_retry: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None
 
     async def close(self) -> None:
         await self.client.close()
@@ -121,7 +126,7 @@ class OpenAIProvider:
         tool_bytes = 0
         exhausted = max_tools == 0
         while declarations and not exhausted and self.requests < max_requests - 1:
-            response = await self._call(history, tools=declarations)
+            response = await self._call(history, retry_limit=max_requests - 1, tools=declarations)
             history.extend(response.output)
             calls = [item for item in response.output if item.type == "function_call"]
             if not calls:
@@ -174,7 +179,9 @@ class OpenAIProvider:
                     output = json.dumps(result)
                 tool_bytes += len(output.encode())
                 if reason and self.on_tool_denied is not None:
-                    await self.on_tool_denied(call.name[:100], str(call.arguments)[:200], reason)
+                    await self.on_tool_denied(
+                        call.name[:100], _logged_argument(call.name, call.arguments), reason
+                    )
                 history.append(
                     {
                         "type": "function_call_output",
@@ -189,14 +196,11 @@ class OpenAIProvider:
             raise ValueError("Model request budget exhausted")
         final_instruction = "Return the final structured result now using only supplied evidence."
         if exhausted and schema.__name__ == "InvestigationResult":
-            final_instruction += (
-                " Tool access is exhausted. Cite only runtime and source IDs already supplied. "
-                "If the evidence is insufficient, return hypotheses=[] and "
-                "termination_reason='insufficient_evidence'. Do not invent findings."
-            )
+            final_instruction += EXHAUSTED_TOOLS_INSTRUCTION
         history.append({"role": "user", "content": final_instruction})
         response = await self._call(
             history,
+            retry_limit=final_retry_limit(self, max_requests),
             text={
                 "format": {
                     "type": "json_schema",
@@ -210,7 +214,20 @@ class OpenAIProvider:
             raise ValueError("Missing structured model output")
         return schema.model_validate(json.loads(response.output_text))
 
-    async def _call(self, history: list[Any], **options: Any) -> Any:
+    async def _call(
+        self, history: list[Any], retry_limit: int | None = None, **options: Any
+    ) -> Any:
+        """One logical request; ``retry_limit=None`` disables transport retry."""
+        if retry_limit is None:
+            return await self._attempt(history, **options)
+        return await call_with_retry(
+            self,
+            lambda: self._attempt(history, **options),
+            retry_limit=retry_limit,
+            retryable=openai_retryable,
+        )
+
+    async def _attempt(self, history: list[Any], **options: Any) -> Any:
         if self.can_request is not None and not self.can_request():
             raise ValueError("Deadline reserve prevents another model request")
         payload = [

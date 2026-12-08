@@ -32,6 +32,7 @@ class FakeProvider:
         self.profile = profile
         self.chunk = chunks[0]
         self.requests = 0
+        self.source_ref: str | None = None
 
     async def respond(
         self,
@@ -45,15 +46,17 @@ class FakeProvider:
         self.requests += 1
         chunk = self.chunk
         if schema.__name__ == "InvestigationResult":
-            for name, query in (("get_profile", ""), ("read_source", chunk.id)):
-                if name in tool_names:
-                    await tool(name, {"query": query})
-            assert self.profile.report is not None
-            function_id = next(
-                f.identity.id
-                for f in self.profile.report.functions
-                if f.identity.name == "unique_members"
+            # References come from host tool results, exactly as a live model receives them.
+            matches = await tool("lookup_symbol", {"query": chunk.qualified_name})
+            source_ref = next(m["id"] for m in matches.get("value", []) if m["path"] == chunk.path)
+            await tool("read_source", {"query": source_ref})
+            top = await tool("get_profile", {"query": ""})
+            function_ref = next(
+                f["identity"]["id"]
+                for f in top.get("value", [])
+                if f["identity"]["name"] == "unique_members"
             )
+            self.source_ref = source_ref
             return schema.model_validate(
                 {
                     "bottleneck": "Repeated linear membership on integer inputs",
@@ -64,16 +67,16 @@ class FakeProvider:
                             "observation": "Repeated membership",
                             "mechanism": "Use a hash table for plain integers",
                             "risk": "Preserve equality and unhashable inputs",
-                            "function_ids": [function_id],
-                            "chunk_ids": [chunk.id],
+                            "function_ids": [function_ref],
+                            "chunk_ids": [source_ref],
                         }
                     ],
                     "uncertainty": "Scripted fixture finding",
                     "termination_reason": "fixture",
                 }
             )
-        if "read_source" in tool_names:
-            await tool("read_source", {"query": chunk.id})
+        if "read_source" in tool_names and self.source_ref:
+            await tool("read_source", {"query": self.source_ref})
         old = next(f.content for f in self.index.snapshot.files if f.path == chunk.path)
         new = old.replace(
             "    seen = []\n",

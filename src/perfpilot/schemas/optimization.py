@@ -14,8 +14,16 @@ class Hypothesis(Model):
     observation: str = Field(min_length=1, max_length=2000)
     mechanism: str = Field(min_length=1, max_length=2000)
     risk: str = Field(max_length=2000)
-    function_ids: list[str] = Field(min_length=1, max_length=8)
-    chunk_ids: list[str] = Field(min_length=1, max_length=8)
+    function_ids: list[str] = Field(
+        min_length=1,
+        max_length=8,
+        description="Runtime function references (FN-<run>-<number>) whose evidence was supplied",
+    )
+    chunk_ids: list[str] = Field(
+        min_length=1,
+        max_length=8,
+        description="Source chunk references (SRC-<run>-<number>) whose source was supplied",
+    )
 
 
 class InvestigationResult(Model):
@@ -45,6 +53,9 @@ class WorkflowConfig(Model):
     sie_token_allowance: int = Field(default=75_000_000, ge=50_516_436)
     # Re-measure the baseline instead of reusing a cached one (custom live runs).
     fresh_baseline: bool = False
+    # M17: bounded recovery. Corrections are per workflow run; retries are per failed request.
+    hypothesis_corrections: int = Field(default=2, ge=0, le=2)
+    provider_retries: int = Field(default=1, ge=0, le=1)
     deadline_seconds: float = Field(default=1200, gt=0)
     final_reserve_seconds: float = Field(default=300, gt=0)
     llm_run_usd: float = Field(default=10, gt=0, le=10)

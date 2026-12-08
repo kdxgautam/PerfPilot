@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from test_optimization import cite, shown
 
 import perfpilot.agents.workflow as workflow
 from perfpilot.agents.workflow import run_optimization
@@ -55,9 +56,9 @@ class FakeProvider:
 
     async def respond(self, prompt, schema, tool, tool_names, max_tools, max_requests):
         self.requests += 1
-        await tool("read_source", {"query": "chunk"})
+        await tool("read_source", {"query": shown(prompt, "SRC")})
         self.usage.append({"input": 11, "output": 7})
-        return schema.model_validate(next(self.outputs))
+        return schema.model_validate(cite(next(self.outputs), prompt))
 
 
 class FakeVerifier:

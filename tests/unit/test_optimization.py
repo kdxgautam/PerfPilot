@@ -2,6 +2,7 @@ import asyncio
 import difflib
 import hashlib
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -31,6 +32,36 @@ PATCH = "diff --git a/src/algorithm.py b/src/algorithm.py\n" + "".join(
 )
 
 
+REFERENCE = re.compile(r"\b(FN|SRC|DEF)-[0-9a-f]{6}-\d{3,4}\b")
+
+
+def shown(prompt, kind):
+    """The first reference of a kind that the host put in the prompt."""
+    return next(m[0] for m in REFERENCE.finditer(prompt) if m[1] == kind)
+
+
+def cite(value, prompt):
+    """Scripted outputs use the placeholders "function" and "chunk"; a model sees references."""
+    if not isinstance(value, InvestigationResult):
+        return value
+    names = {"function": "FN", "chunk": "SRC"}
+    return value.model_copy(
+        update={
+            "hypotheses": [
+                h.model_copy(
+                    update={
+                        field: [
+                            shown(prompt, names[i]) if i in names else i for i in getattr(h, field)
+                        ]
+                        for field in ("function_ids", "chunk_ids")
+                    }
+                )
+                for h in value.hypotheses
+            ]
+        }
+    )
+
+
 class FakeProvider:
     def __init__(self, outputs, deny_tool=False):
         self.outputs = iter(outputs)
@@ -41,16 +72,14 @@ class FakeProvider:
 
     async def respond(self, prompt, schema, tool, tool_names, max_tools, max_requests):
         if self.deny_tool and schema is InvestigationResult:
-            assert await tool("get_call_context", {"query": "missing"}) == {
-                "error": "Unknown runtime identity"
-            }
-            assert await tool("read_source", {"query": "missing"}) == {
-                "error": "Unknown source chunk"
-            }
+            assert (await tool("get_call_context", {"query": "missing"}))["error"] == (
+                "REF_MALFORMED"
+            )
+            assert (await tool("read_source", {"query": "missing"}))["error"] == "REF_MALFORMED"
         self.requests += 1
         self.prompts.append(prompt)
         self.call_limits.append((max_tools, max_requests))
-        return schema.model_validate(next(self.outputs))
+        return schema.model_validate(cite(next(self.outputs), prompt))
 
 
 class FakeVerifier:
@@ -202,7 +231,8 @@ async def test_generation_phase_denies_tools_outside_its_allowlist(tmp_path, mon
             outputs["names"] = tool_names
             outputs["search"] = await tool("search_code", {"query": "paid"})
             outputs["profile"] = await tool("get_profile", {"query": ""})
-            outputs["read"] = await tool("read_source", {"query": "chunk"})
+            outputs["read"] = await tool("read_source", {"query": shown(prompt, "SRC")})
+            outputs["source_ref"] = shown(prompt, "SRC")
         return await FakeProvider.respond(
             self, prompt, schema, tool, tool_names, max_tools, max_requests
         )
@@ -235,7 +265,7 @@ async def test_generation_phase_denies_tools_outside_its_allowlist(tmp_path, mon
     assert outputs["names"] == ["lookup_symbol", "read_source"]
     assert outputs["search"] == denied
     assert outputs["profile"] == denied
-    assert outputs["read"]["value"]["chunk_id"] == "chunk"
+    assert outputs["read"]["value"]["chunk_id"] == outputs["source_ref"]
     assert searched == []
     events = Path(result.report_artifact).with_name("events.jsonl").read_text()
     assert events.count("Tool is not allowed in this phase") == 2
@@ -425,14 +455,19 @@ async def test_insufficient_or_unexposed_evidence_stops_before_candidate(tmp_pat
             ]
         }
     )
-    result = await run_optimization(
-        spec, index, FakeProvider([fabricated]), profile=profile, engine=verifier
-    )
+    # The unexposed chunk can never be cited; two corrections are allowed, then the run stops.
+    provider = FakeProvider([fabricated, fabricated, fabricated])
+    result = await run_optimization(spec, index, provider, profile=profile, engine=verifier)
     assert result.status == "insufficient_evidence"
-    assert result.investigation == fabricated
+    assert provider.requests == 3
+    [hypothesis] = result.investigation.hypotheses
+    assert hypothesis.chunk_ids == ["unexposed"]  # the rejected value is preserved, not repaired
+    assert hypothesis.function_ids == ["function"]  # resolved references are canonical
     assert verifier.calls == []
     events = Path(result.report_artifact).with_name("events.jsonl").read_text()
-    assert '"event": "investigation_denied"' in events
+    assert events.count('"event": "investigation_rejected"') == 3
+    assert events.count('"event": "investigation_correction_requested"') == 2
+    assert '"event": "investigation_denied"' in events and "correction_limit" in events
 
 
 @pytest.mark.asyncio
@@ -457,15 +492,15 @@ async def test_exact_source_reference_and_enclosing_definition_continuation(tmp_
 
     class SourceInspectProvider(FakeProvider):
         async def respond(self, prompt, schema, tool, tool_names, max_tools, max_requests):
-            first = await tool("read_source", {"query": "definition:definition"})
-            assert first["value"]["chunk_id"] == "chunk"
+            definition = shown(prompt, "DEF")
+            first = await tool("read_source", {"query": definition})
+            assert first["value"]["chunk_id"] == shown(prompt, "SRC")
             assert first["value"]["next_offset"] == 4096
-            second = await tool("read_source", {"query": "definition:definition@4096"})
+            second = await tool("read_source", {"query": f"{definition}@4096"})
             assert second["value"]["next_offset"] is None
             assert first["value"]["source"] + second["value"]["source"] == long_source
-            assert await tool("read_source", {"query": "src/algorithm.py chunk"}) == {
-                "error": "Unknown source chunk"
-            }
+            denied = await tool("read_source", {"query": "src/algorithm.py chunk"})
+            assert denied["error"] == "REF_MALFORMED"
             return await super().respond(prompt, schema, tool, tool_names, max_tools, max_requests)
 
     empty = InvestigationResult(
