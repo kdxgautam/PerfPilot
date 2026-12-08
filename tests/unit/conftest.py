@@ -61,3 +61,17 @@ def no_real_access(monkeypatch: pytest.MonkeyPatch) -> None:
         return await real(task_id, approval, provider, reporter, rt)
 
     monkeypatch.setattr(live, "optimize_live", guarded)
+    from perfpilot.cli import custom_live
+
+    real_custom = custom_live.run
+
+    async def guarded_custom(
+        command: str, config: Any, approval: Any, reporter: Any, rt: Any, **kwargs: Any
+    ) -> int:
+        if Path(rt.paths.artifacts).resolve().is_relative_to(REPOSITORY):
+            raise RealAccessBlocked(
+                "unit tests may not dispatch custom indexing or live runs against the repository"
+            )
+        return await real_custom(command, config, approval, reporter, rt, **kwargs)
+
+    monkeypatch.setattr(custom_live, "run", guarded_custom)

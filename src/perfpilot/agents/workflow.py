@@ -463,7 +463,11 @@ async def run_optimization(
             return await skipped("baseline", "deadline_before_baseline")
         await trace("stage_started", stage="baseline")
         async with asyncio.timeout(180):
-            base = await verifier.establish_baseline(spec)
+            base = await (
+                verifier.establish_baseline(spec, force=True)
+                if cfg.fresh_baseline
+                else verifier.establish_baseline(spec)
+            )
         result.baseline_id = base.baseline_id
         await trace(
             "baseline", valid=base.valid, cache_hit=base.cache_hit, **baseline_summary(base)

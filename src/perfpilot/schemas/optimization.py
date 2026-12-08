@@ -43,6 +43,8 @@ class WorkflowConfig(Model):
     optimization_tools: int = Field(default=12, ge=0, le=12)
     sie_searches: int = Field(default=12, ge=0, le=12)
     sie_token_allowance: int = Field(default=75_000_000, ge=50_516_436)
+    # Re-measure the baseline instead of reusing a cached one (custom live runs).
+    fresh_baseline: bool = False
     deadline_seconds: float = Field(default=1200, gt=0)
     final_reserve_seconds: float = Field(default=300, gt=0)
     llm_run_usd: float = Field(default=10, gt=0, le=10)

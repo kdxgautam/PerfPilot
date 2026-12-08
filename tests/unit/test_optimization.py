@@ -668,3 +668,27 @@ async def test_verifier_exception_records_validated_candidate(tmp_path, monkeypa
     assert attempt.patch_digest == hashlib.sha256(PATCH.encode()).hexdigest()
     assert "verification stalled" in attempt.reason
     assert Path(attempt.patch_artifact).read_text() == PATCH
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fresh", [False, True])
+async def test_fresh_baseline_option_forces_a_new_measurement(tmp_path, monkeypatch, fresh):
+    spec, index, profile, _ = fixture(tmp_path)
+    monkeypatch.setattr(workflow, "validate_snapshot", lambda *_: None)
+    monkeypatch.setattr(workflow, "validate_profile", lambda *_: None)
+    seen = []
+
+    class Recording(FakeVerifier):
+        async def establish_baseline(self, spec, **kwargs):
+            seen.append(kwargs)
+            return await super().establish_baseline(spec)
+
+    await run_optimization(
+        spec,
+        index,
+        FakeProvider([]),
+        profile=profile,
+        engine=Recording(),
+        config=WorkflowConfig(fresh_baseline=fresh),
+    )
+    assert seen == ([{"force": True}] if fresh else [{}])

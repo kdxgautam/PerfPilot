@@ -1,0 +1,35 @@
+diff --git a/tabulate/__init__.py b/tabulate/__init__.py
+--- a/tabulate/__init__.py
++++ b/tabulate/__init__.py
+@@ -1015,21 +1015,19 @@
+         return str
+     elif _isbool(string):
+         return bool
+-    elif numparse and (
+-        _isint(string)
+-        or (
++    elif numparse:
++        if _isint(string):
++            return int
++        grouped = (
+             isinstance(string, str)
+             and _isnumber_with_thousands_separator(string)
+-            and "." not in string
+         )
+-    ):
+-        return int
+-    elif numparse and (
+-        _isnumber(string)
+-        or (isinstance(string, str) and _isnumber_with_thousands_separator(string))
+-    ):
+-        return float
+-    elif isinstance(string, bytes):
++        if grouped and "." not in string:
++            return int
++        if _isnumber(string) or grouped:
++            return float
++
++    if isinstance(string, bytes):
+         return bytes
+     else:
+         return str

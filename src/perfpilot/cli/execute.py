@@ -17,7 +17,7 @@ from perfpilot.cli.codes import ExitCode, Refused, UsageError, verdict_exit, wor
 from perfpilot.cli.codes import profile_exit as profile_code
 from perfpilot.cli.output import Reporter
 from perfpilot.cli.settings import ARTIFACT_ROOT
-from perfpilot.cli.tasks import Task, artifact_dir, build_spec, get_task
+from perfpilot.cli.tasks import Task, artifact_dir, build_spec, get_task, resolve
 from perfpilot.execution.artifacts import ArtifactManager, observe_events
 
 MAX_PATCH_BYTES = 256 * 1024
@@ -186,16 +186,16 @@ def _verification_rows(payload: dict[str, Any]) -> list[str]:
 
 
 async def verify(
-    task_id: str,
+    task_id: str | None,
     patch_path: Path,
     approval: Path | None,
     refresh: bool,
     reporter: Reporter,
     runtime: Runtime,
+    config: Path | None = None,
 ) -> int:
-    task = get_task(task_id)
+    task, spec = resolve(task_id, config, runtime.root)
     patch = read_patch(patch_path)
-    spec = build_spec(task.id, runtime.root)
     status = await runtime.preparation_status(spec, "verify")
     basis = authorize_preparation(task, "verify", status, approval, runtime.root)
     session = Session(runtime.root)
@@ -222,9 +222,14 @@ async def verify(
     return code
 
 
-async def profile(task_id: str, approval: Path | None, reporter: Reporter, runtime: Runtime) -> int:
-    task = get_task(task_id)
-    spec = build_spec(task.id, runtime.root)
+async def profile(
+    task_id: str | None,
+    approval: Path | None,
+    reporter: Reporter,
+    runtime: Runtime,
+    config: Path | None = None,
+) -> int:
+    task, spec = resolve(task_id, config, runtime.root)
     status = await runtime.preparation_status(spec, "profile")
     basis = authorize_preparation(task, "profile", status, approval, runtime.root)
     session = Session(runtime.root)

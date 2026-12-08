@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "kind": "perfpilot_custom_run_report",
+  "task": {
+    "id": "tabulate-format",
+    "repository": "astanin/python-tabulate",
+    "revision": "3b4cd509820e4c45cd2aaba833aa585ea6308b94",
+    "image_reference": "perfpilot-custom/tabulate:0.10.0",
+    "image_id": "sha256:002ab18f2a96705e798d6ff2c1c376ac57db8add4be31cb6945e1b3a753c9dc9",
+    "config_sha256": "cd983f96bff99aec4445cdc8e23c0101cfd703da19f5f9109801858206e44f65",
+    "workload_sha256": "f57e9956daa9ddaef6c1e6a954ba0822a3f836000e249a46fb5460c300cfddbb",
+    "spec_sha256": "ef7a60aa8a99923a8a3feca34aeafd422168ebed8a193e6b8d60b4f7c090a867",
+    "minimum_speedup": 1.05
+  },
+  "workflow": {
+    "run_id": "0e700453ecdf4b65a0d727bf0f1f9ea6",
+    "status": "final_verification_failed",
+    "termination_reason": "final_verification_failed",
+    "exit_classification": "inconclusive",
+    "error_type": null,
+    "error_message": null,
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "total_seconds": 109.35238383999967,
+    "baseline_id": "43be6cdf59f94ce6a0f35b72e12226c1",
+    "profile_id": "384c20389fd845bf9a27cb651216ed37",
+    "index_id": "9df8ef8d2b46860fcb9942a1fe1a1d9aa5774014ff62a6f01771c42986439857",
+    "tool_calls": 21,
+    "denied_operations": 0
+  },
+  "host_verdict": {
+    "authority": "host_measured_authoritative",
+    "verdict": "inconclusive",
+    "stage": "independent_confirmation",
+    "independently_verified": false,
+    "speedup": 1.0959583707635223
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "hypothesis_id": "numeric-type-probes",
+      "patch_digest": "1fae58038e02b0b3f729b0cf68936023c1552323c87a4772d48e492a165af8cd",
+      "host_verdict": "accepted",
+      "stage": "initial",
+      "reason": "Observed speedup band clears the configured minimum",
+      "speedup": 1.6208215679535865,
+      "patch_artifact": "0e700453ecdf4b65a0d727bf0f1f9ea6/41fc356ae8b444c09a6b8e5e27d84635/patch.diff",
+      "verification_artifact": "ccf4d6dd8576402ab009676fa211846c/ccf4d6dd8576402ab009676fa211846c/result.json",
+      "host_reasons": [
+        "Observed speedup band clears the configured minimum"
+      ],
+      "observed_speedup_band": [
+        1.5711818661964343,
+        1.7136534266157264
+      ],
+      "tests_passed": 296,
+      "tests_failed": 0,
+      "test_errors": 0,
+      "baseline_valid": true,
+      "baseline_tests_passed": 296,
+      "baseline_median_seconds": 1.0141196679999211,
+      "baseline_cv": 0.02050240999542444,
+      "candidate_median_seconds": 0.625682486000187,
+      "candidate_cv": 0.018256485066669614
+    }
+  ],
+  "final_verification": {
+    "stage": "independent_confirmation",
+    "patch_digest": "1fae58038e02b0b3f729b0cf68936023c1552323c87a4772d48e492a165af8cd",
+    "verification_artifact": "d8e1bd3102a04830b28adc2f1fab9137/d8e1bd3102a04830b28adc2f1fab9137/result.json",
+    "host_verdict": "inconclusive",
+    "host_reasons": [
+      "Observed band crosses the acceptance threshold"
+    ],
+    "speedup": 1.0959583707635223,
+    "observed_speedup_band": [
+      0.9943987893483691,
+      1.1462754152089651
+    ],
+    "tests_passed": 296,
+    "tests_failed": 0,
+    "test_errors": 0,
+    "baseline_valid": true,
+    "baseline_tests_passed": 296,
+    "baseline_median_seconds": 0.6990562040000441,
+    "baseline_cv": 0.017228799736928285,
+    "candidate_median_seconds": 0.6378492310004731,
+    "candidate_cv": 0.04404848955928851
+  },
+  "model_findings": {
+    "authority": "model_generated_not_authoritative",
+    "investigation": {
+      "bottleneck": "For the profiled tabulate-format workload, column type inference is the largest measured stage: _column_type accounts for 0.846 s of tabulate's 1.731 s cumulative time (49%). Column alignment is next at 0.458 s (26%), with a separate width scan before rendering. Per-value formatting and final table assembly are much smaller at 0.084 s and 0.047 s, respectively.",
+      "observations": [
+        "Four tabulate calls took 1.731 s cumulative and 0.018 s self time; most of the measured cost is in callees.",
+        "_column_type calls _type for every value before reducing the inferred types. The profile records 96,000 _type calls at 0.697 s cumulative, included in the 0.846 s for _column_type.",
+        "_type called _isnumber_with_thousands_separator 76,368 times, accounting for 0.246 s cumulative within _type. The helper attempts decode and then calls re.match.",
+        "_align_column made 96,000 direct wcswidth calls at 0.127 s cumulative. The later width generator at line 2493 made another 96,000 wcswidth calls at 0.152 s cumulative. Across all callers, wcswidth had the highest self time in the returned profile: 0.266 s.",
+        "_align_column_choose_padfn accounted for 0.207 s cumulative within _align_column, of which 0.016 s was self time. Its largest child edge had 48,000 calls and 0.185 s cumulative."
+      ],
+      "hypotheses": [
+        {
+          "id": "numeric-type-probes",
+          "observation": "The thousands-separator helper is the largest measured direct child of _type, and _type can reach it in both its integer and float branches.",
+          "mechanism": "When a string fails the integer checks and then the ordinary number check, type inference can run the same thousands-separator test twice for that value. Repeated regex calls on that path may explain part of the type-inference cost; the aggregate count does not identify how many were repeats.",
+          "risk": "Changing the order or conditions of these checks could alter integer-versus-float inference or the handling of grouped numeric strings.",
+          "function_ids": [
+            "001c19dc2ef82bb12cbd179aff05ff1a67eae5aab2c1427d343282da2898cfbb",
+            "e0b5612a3defc13d33aaa9c3e2c80c600e6875f3d4439ca309275efbb4b16d2a",
+            "ea81c2de217f3584ec68c563ecae0473d731b1d5542e671785c18ac07ec9b8ff"
+          ],
+          "chunk_ids": [
+            "73b6ce0ca59188baf43b7d439ba674832312ad4b970328e5e9d114a366ec5818",
+            "c36509cee5ee0df7ee216f7e8ff6c38eec71e05ceb3c2c03b8c782f5b548c6f8",
+            "4a3867b43c3ae0c6dc5a5934ad671cc8383430b5f6186c64ff4ea928d3e42774"
+          ]
+        },
+        {
+          "id": "second-display-width-pass",
+          "observation": "The alignment pass measures strings before padding, and the later width generator takes per-column maxima before rendering. Both passes made 96,000 direct wcswidth calls.",
+          "mechanism": "The later pass may repeat width work that alignment has already done for cells whose display widths are unchanged or can be derived from the padding applied. Equal call counts establish the scale of the two passes, not that their inputs or results are identical.",
+          "risk": "Reusing pre-padding widths as final widths could produce incorrect column sizes when padding or whitespace handling changes the measured strings, or when ANSI escapes, wide characters, or multiline content affect display width.",
+          "function_ids": [
+            "a81cd20ac6db9f52c6bb3e843adc6bd7a62b03f1bf75ebb999df171515c8943d",
+            "0f686432320bf7e1b20df9b588b94075ad766ff8d36642ba3744399997d146b8",
+            "b6f6b186c250d2eda105e008eee23758d0a6324a07da95e9a1d8e1fad66d838a",
+            "b4facdbe0dd10a3fdb95fb14c572afa432fe36e2f2d169414618c31600932770"
+          ],
+          "chunk_ids": [
+            "a7f85a2f60df5e7a345d7c0ec143403ed9586e359ee4aadc9f28731d6a879fbe",
+            "69c0a16ed36f862facd88117ebd059b3576f9a698c824261f94e217c88b3392b",
+            "c9f90ade60f48737766389e230242d39a550378f0d0ec3531cf02650cf4f253f"
+          ]
+        }
+      ],
+      "uncertainty": "These timings describe the profiled workload, not all tabulate inputs or formats. The supplied evidence does not show how often both thousands-separator checks ran for the same value, whether widths from the two passes are interchangeable, or how much time either change could save. Cumulative times for nested functions overlap and should not be added.",
+      "termination_reason": "evidence_ready"
+    }
+  },
+  "accounting": {
+    "model_requests": 6,
+    "tokens": {
+      "input": 54565,
+      "output": 3822,
+      "thinking": 798
+    },
+    "llm_budget": {
+      "estimated_settled_usd": 0.9445642,
+      "estimated_exposure_usd": 1.5351531999999999,
+      "unknown_charges": 3
+    },
+    "sie_budget": {
+      "settled_usd": 0.97305,
+      "settled_plus_reserved_usd": 1.102782115,
+      "http_attempts": 1231,
+      "conservative_input_tokens": 76407521,
+      "unknown_charges": 25
+    },
+    "authorization_outcomes": [
+      {
+        "authorization_id": "69ab306131ab4c71a54c698a30023fc8",
+        "status": "final_verification_failed",
+        "final_verdict": "inconclusive",
+        "accounting": {
+          "llm_exposure_before_usd": 1.4041401,
+          "llm_exposure_after_usd": 1.5351531999999999,
+          "llm_run_increase_usd": 0.13101309999999988,
+          "sie_exposure_before_usd": 1.102782115,
+          "sie_exposure_after_usd": 1.102782115,
+          "sie_unresolved_after": 25,
+          "llm_usage": [
+            {
+              "input": 6099,
+              "output": 297,
+              "thinking": 0
+            },
+            {
+              "input": 12078,
+              "output": 328,
+              "thinking": 0
+            },
+            {
+              "input": 14405,
+              "output": 368,
+              "thinking": 0
+            },
+            {
+              "input": 17796,
+              "output": 1395,
+              "thinking": 84
+            },
+            {
+              "input": 1984,
+              "output": 750,
+              "thinking": 502
+            },
+            {
+              "input": 2203,
+              "output": 684,
+              "thinking": 212
+            }
+          ],
+          "note": "LLM charges are adapter estimates; unresolved reservations are not settlements"
+        }
+      }
+    ]
+  },
+  "candidate_patch": {
+    "file": "candidate.patch",
+    "attempt": 1,
+    "patch_digest": "1fae58038e02b0b3f729b0cf68936023c1552323c87a4772d48e492a165af8cd",
+    "host_verdict": "inconclusive",
+    "selection": "independent_confirmation",
+    "applied_to_repository": false
+  },
+  "limitations": [
+    "Single workflow run: the numbers come from one baseline and one candidate measurement series, not repeated independent runs.",
+    "One machine: timings were taken on the host that ran the workflow and may not transfer to other hardware, load or Python builds.",
+    "The workload is operator-written: the speedup is measured only on that workload and the configured pytest selections, which may not represent real usage or full coverage.",
+    "PerfPilot never applied the candidate patch to the operator's repository; review and apply it separately."
+  ],
+  "sources": {
+    "0e700453ecdf4b65a0d727bf0f1f9ea6/0e700453ecdf4b65a0d727bf0f1f9ea6/events.jsonl": "86b93b46327081665dda9fbf2b66e0303ddc8f2bac0f63c87923a0475b59c354",
+    "0e700453ecdf4b65a0d727bf0f1f9ea6/0e700453ecdf4b65a0d727bf0f1f9ea6/result.json": "c15d6c3541d98298e54bd82d2f47ebf36f9b0420ff3a7b3245f2ea58818f5fcc",
+    "0e700453ecdf4b65a0d727bf0f1f9ea6/41fc356ae8b444c09a6b8e5e27d84635/patch.diff": "1fae58038e02b0b3f729b0cf68936023c1552323c87a4772d48e492a165af8cd",
+    "authorizations/69ab306131ab4c71a54c698a30023fc8.outcome.json": "e5cd2636f80292724a14e19b596b162b83ef7ec15e53b5067c775eadebc6acfe",
+    "ccf4d6dd8576402ab009676fa211846c/ccf4d6dd8576402ab009676fa211846c/result.json": "53b1ca19b80f0e8dc0efb64d6c73962d18e2d114e88206232a40566e41055a06",
+    "d8e1bd3102a04830b28adc2f1fab9137/d8e1bd3102a04830b28adc2f1fab9137/result.json": "61b0e9340df954ee7c47b798ebac34f2a58e01622077ff77557f371609049719"
+  }
+}

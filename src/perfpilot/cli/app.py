@@ -93,12 +93,12 @@ def build_parser() -> argparse.ArgumentParser:
         parents=[common, with_artifacts],
         help="run the optimization workflow on an approved task",
     )
-    optimize.add_argument("--task", required=True)
+    target(optimize)
     optimize.add_argument(
         "--live",
         action="store_true",
-        help="live autonomous run (sympy__sympy-26063 only); without --approval, a free "
-        "preflight that writes an authorization request",
+        help="live autonomous run (sympy__sympy-26063, or an indexed --config repository); "
+        "without --approval, a free preflight that writes an authorization request",
     )
     optimize.add_argument("--approval", type=Path, help="approved live authorization manifest")
     optimize.add_argument(
@@ -110,14 +110,14 @@ def build_parser() -> argparse.ArgumentParser:
     verify = commands.add_parser(
         "verify", parents=[common, with_artifacts], help="verify a patch in isolated containers"
     )
-    verify.add_argument("--task", required=True)
+    target(verify)
     verify.add_argument("--patch", required=True, type=Path)
     verify.add_argument("--approval", type=Path, help="operator image-preparation approval")
     verify.add_argument("--refresh-baseline", action="store_true")
     profile = commands.add_parser(
         "profile", parents=[common, with_artifacts], help="profile the baseline workload"
     )
-    profile.add_argument("--task", required=True)
+    target(profile)
     profile.add_argument("--approval", type=Path, help="operator image-preparation approval")
     replay = commands.add_parser(
         "replay",
@@ -140,7 +140,40 @@ def build_parser() -> argparse.ArgumentParser:
         help="serve the read-only evidence viewer on 127.0.0.1",
     )
     serve.add_argument("--port", type=int, default=8000)
+    repo = commands.add_parser(
+        "repo", help="operator-provided Python repositories from a TOML config"
+    )
+    repo_commands = repo.add_subparsers(dest="repo_command", required=True, parser_class=Parser)
+    check = repo_commands.add_parser(
+        "check",
+        parents=[common, with_artifacts],
+        help="validate a config and its locally built image (read-only)",
+    )
+    check.add_argument("--config", required=True, type=Path)
+    index = repo_commands.add_parser(
+        "index",
+        parents=[common, with_artifacts],
+        help="index the source for SIE; without --approval, a free preflight and request",
+    )
+    index.add_argument("--config", required=True, type=Path)
+    index.add_argument("--approval", type=Path, help="approved source-transmission manifest")
+    index.add_argument(
+        "--image-approval", type=Path, help="operator snapshot image-preparation approval"
+    )
+    report = repo_commands.add_parser(
+        "report",
+        parents=[common, with_artifacts],
+        help="write a standalone evidence report for a completed run (no execution)",
+    )
+    report.add_argument("--config", required=True, type=Path)
+    report.add_argument("--run", required=True, help="workflow run id (32 hex characters)")
     return parser
+
+
+def target(command: argparse.ArgumentParser) -> None:
+    group = command.add_mutually_exclusive_group(required=True)
+    group.add_argument("--task", help="registered task id (see `perfpilot tasks`)")
+    group.add_argument("--config", type=Path, help="operator repository TOML (perfpilot.toml)")
 
 
 def tasks(reporter: Reporter) -> int:
@@ -213,14 +246,55 @@ def dispatch(
     from perfpilot.cli import execute
 
     runtime = runtime or execute.Runtime(root=paths.artifacts)
+    if args.command == "repo" and args.repo_command == "report":
+        from perfpilot.cli.report import write_report
+        from perfpilot.cli.tasks import load_target
+
+        summary = write_report(load_target(args.config, paths.artifacts), args.run)
+        reporter.section(
+            "STANDALONE REPORT (no execution)", [f"{k}: {v}" for k, v in summary.items()]
+        )
+        reporter.result("repo report", ExitCode.OK, summary)
+        return ExitCode.OK
+    if args.command == "optimize" and args.config is not None and not args.live:
+        raise UsageError("Custom repositories support only `optimize --config F --live`")
     if args.command == "optimize" and (args.live or args.approval):
         from perfpilot.cli.live import LiveRuntime, optimize_live
 
         if not args.live:
             raise UsageError("--approval for optimize requires --live")
         live_runtime = live or LiveRuntime(paths=paths)
+        if args.config is not None:
+            from perfpilot.cli import custom_live
+
+            return run_docker(
+                custom_live.run(
+                    "live",
+                    args.config,
+                    args.approval,
+                    reporter,
+                    live_runtime,
+                    provider=args.provider,
+                ),
+                reporter,
+            )
         return run_docker(
             optimize_live(args.task, args.approval, args.provider, reporter, live_runtime),
+            reporter,
+        )
+    if args.command == "repo" and args.repo_command == "index":
+        from perfpilot.cli import custom_live
+        from perfpilot.cli.live import LiveRuntime
+
+        return run_docker(
+            custom_live.run(
+                "index",
+                args.config,
+                args.approval,
+                reporter,
+                live or LiveRuntime(paths=paths),
+                image_approval=args.image_approval,
+            ),
             reporter,
         )
     if args.command == "optimize":
@@ -228,12 +302,25 @@ def dispatch(
     if args.command == "verify":
         return run_docker(
             execute.verify(
-                args.task, args.patch, args.approval, args.refresh_baseline, reporter, runtime
+                args.task,
+                args.patch,
+                args.approval,
+                args.refresh_baseline,
+                reporter,
+                runtime,
+                config=args.config,
             ),
             reporter,
         )
     if args.command == "profile":
-        return run_docker(execute.profile(args.task, args.approval, reporter, runtime), reporter)
+        return run_docker(
+            execute.profile(args.task, args.approval, reporter, runtime, config=args.config),
+            reporter,
+        )
+    if args.command == "repo":
+        from perfpilot.cli import custom
+
+        return run_docker(custom.check(args.config, paths, reporter, runtime), reporter)
     raise UsageError(f"Unknown command {args.command}")
 
 
@@ -319,7 +406,9 @@ def main(argv: Sequence[str] | None = None, *, runtime: Any = None, live: Any = 
     args = build_parser().parse_args(raw)
     reporter = Reporter(choose_mode(args.json, args.plain))
     command = args.command
-    docker_command = command in {"optimize", "verify", "profile"}
+    if command == "repo":
+        command = f"repo {args.repo_command}"
+    docker_command = command in {"optimize", "verify", "profile", "repo check", "repo index"}
     try:
         return int(dispatch(args, reporter, runtime, live))
     except Interrupted as error:

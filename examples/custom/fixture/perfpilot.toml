@@ -1,0 +1,26 @@
+# PerfPilot custom repository config for the local fixture image (M15 smoke test).
+# Build: docker build -t perfpilot-fixture:m1 tests/fixtures (see docs/custom-repositories.md);
+# the fixture uses the already-built perfpilot-fixture:m5 image.
+schema_version = 1
+
+[task]
+id = "custom-fixture"
+repository = "perfpilot/fixture"
+revision = "0000000000000000000000000000000000000005"
+description = "Local fixture driven through the custom repository config path"
+
+[image]
+reference = "perfpilot-fixture:m5"
+id = "sha256:0df7921d60be213f9f1d95b9d1824826545090b1e527eba7ab6e95416098f90a"
+repository_dir = "/testbed"
+python = "/usr/local/bin/python"
+
+[workload]
+file = "workload.py"
+callable = "workload"
+
+[correctness]
+selections = [["tests/test_algorithmic.py"]]
+
+[paths]
+writable = ["src"]

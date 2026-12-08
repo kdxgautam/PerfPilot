@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from perfpilot.cli.codes import Refused
-from perfpilot.cli.tasks import Task, artifact_dir
+from perfpilot.cli.tasks import Task, task_artifacts
 
 KIND = "perfpilot_image_preparation_approval"
 
@@ -27,7 +27,7 @@ def preparation_request(
         "purpose": purpose,
         "original_image_id": status["original_image_id"],
         "prepared_key": status["prepared_key"],
-        "artifact_root": str(artifact_dir(task.id, root)),
+        "artifact_root": str(task_artifacts(task, root)),
     }
 
 

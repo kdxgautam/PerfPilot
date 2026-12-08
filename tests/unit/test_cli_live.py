@@ -477,8 +477,8 @@ def test_missing_and_malformed_manifests_are_refused(tmp_path, capsys):
         (lambda h: h.index.chunks[0].__setattr__("text", "changed"), "representations changed"),
         (lambda h: h.metadata_value.update(model_key="c" * 64), "SIE model contract changed"),
         (lambda h: h.metadata_value.update(reranking_revision="x"), "reranker revision"),
-        (lambda h: h.sie.update(settled_plus_reserved_usd=4.9), "SIE spend"),
-        (lambda h: h.sie.update(conservative_input_tokens=99_000_000), "SIE token"),
+        (lambda h: h.sie.update(settled_plus_reserved_usd=19.9), "SIE spend"),
+        (lambda h: h.sie.update(conservative_input_tokens=499_000_000), "SIE token"),
         (lambda h: setattr(h, "llm", 18.5), "LLM run reservation"),
     ],
 )

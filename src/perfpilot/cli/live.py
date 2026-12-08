@@ -28,6 +28,9 @@ from perfpilot.cli.tasks import build_spec, get_task
 from perfpilot.evaluation.authorization import (
     LIVE_TASKS,
     PROVIDER_MODELS,
+    SIE_REQUEST_CEILING,
+    SIE_TOKEN_CEILING,
+    SIE_USD_CEILING,
     LiveAuthorization,
     check_authorization,
     consume_once,
@@ -141,6 +144,7 @@ async def _run(spec: Any, index: Any, model: Any, search: Any, auth: LiveAuthori
         sie_token_allowance=auth.sie_token_limit,
         llm_run_usd=auth.llm_run_usd,
         llm_cumulative_usd=auth.llm_cumulative_usd,
+        fresh_baseline=bool(getattr(auth, "fresh_baseline", False)),
     )
     return await run_optimization(
         spec, index, model, config=config, retrieval=search, live_approved=True
@@ -162,6 +166,7 @@ class LiveRuntime:
     run_optimization: Any = _run
     sie_budget: Any = sie_budget_readonly
     llm_exposure: Any = llm_exposure
+    extra: dict[str, Any] = field(default_factory=dict)
 
 
 def credential_check(paths: Paths, provider: str) -> list[str]:
@@ -301,9 +306,9 @@ async def prepare(
         model=PROVIDER_MODELS[provider],
         llm_run_usd=DEFAULT_LLM_RUN_USD,
         llm_cumulative_usd=20.0,
-        sie_cumulative_usd=5.0,
-        sie_token_limit=100_000_000,
-        sie_request_limit=3000,
+        sie_cumulative_usd=SIE_USD_CEILING,
+        sie_token_limit=SIE_TOKEN_CEILING,
+        sie_request_limit=SIE_REQUEST_CEILING,
         artifact_root=str(paths.artifacts),
         prepared_at=datetime.now(UTC).isoformat(),
         basis={"cache": coverage, "sie_budget": sie, "llm_exposure_usd": llm},

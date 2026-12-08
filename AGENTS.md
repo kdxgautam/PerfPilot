@@ -52,7 +52,7 @@ State what changed, where it changed, which checks passed, and any meaningful re
 - Run `uv run pytest tests/unit -q`, the available Docker tests documented in README,
   `uv run ruff check .`, `uv run mypy src`, and `uv build` before handoff.
 - Keep the approved roadmap in `docs/roadmap.md`; milestone decisions, progress, evidence,
-  and limitations belong in the matching file under `docs/milestones/` (M1–M14).
+  and limitations belong in the matching file under `docs/milestones/` (M1–M15).
 - Never expose benchmark reference patches or Git history to workload interfaces.
 - Preserve original and prepared images. Start a new milestone only after operator review of the previous one.
 
@@ -67,7 +67,8 @@ State what changed, where it changed, which checks passed, and any meaningful re
 - M4 operator APIs live in `retrieval`; source export uses the existing trusted-report
   boundary. SIE transmission requires exact operator-approved public document/query hashes.
   Never expose source-export, report, billing or evaluation capabilities as unrestricted tools.
-- Keep the cumulative M4 $5 inference ledger in one SQLite store, retain ambiguous
+- Keep the cumulative SIE inference ledger in one SQLite store (ceilings $20, 500 M tokens,
+  10,000 requests, defined once in `schemas/retrieval.py`), retain ambiguous
   reservations and resume completed batches. Never publish incomplete dense indexes.
 - Retrieval CPU/container work uses the measurement lease; release it during API waits.
   Frozen evaluation labels are operator-only and must not enter investigation contexts.
@@ -81,3 +82,4 @@ State what changed, where it changed, which checks passed, and any meaningful re
 - M11 presentation lives in `src/perfpilot/api` and `frontend`. The API serves a validated, Git-ignored historical bundle and binds to localhost; ordinary dashboard usage and playback must not invoke providers, Docker or patch application. Keep host verdicts authoritative and label model findings, initial measurements and historical evidence accurately.
 - M13 CLI lives in `src/perfpilot/cli` (entry point `perfpilot`). Keep it a thin wrapper: decisions stay in the engine, artifacts go under `artifacts/cli/`, and display uses the journal observer in `execution/artifacts.py`. Observers only see persisted, sanitized records and must never block or change execution. Only the local fixture may prepare images without approval; SymPy preparation needs an exact approval file; `--live` is limited to M14's single-use authorization path. Replay must not import Docker, provider or SIE code.
 - M14 live CLI execution lives in `cli/live.py` with checks in `evaluation/authorization.py`. `--live` is allowed only for `sympy__sympy-26063` and only with an operator-approved, single-use manifest. Repeat every identity and budget check before consuming it; consume it before any paid request; never build images or generate embeddings in this path. Unit tests must use the fakes in `LiveRuntime`; `tests/unit/conftest.py` blocks real network, Docker and repository-root live dispatch.
+- M15 operator repositories load from a TOML file through `adapters/custom.py` (never added to `TASKS`); CLI code is in `cli/custom.py`, `cli/custom_live.py` and `cli/report.py`, with authorization models next to M14's in `evaluation/authorization.py`. PerfPilot never builds or pulls the operator's image; it runs the pinned `sha256` ID. Every custom image preparation needs an approval file (no fixture exemption). SIE indexing needs its own single-use `perfpilot_index_authorization` bound to the exact missing set and reservation. `optimize --config --live` is the only other live path: cache only, single use, bound to the config and spec digests. Keep M14's manifest fields and checks unchanged (the shared SIE ceilings apply to both). Custom live runs use a fresh baseline and cap SIE at their own reservation. Custom evidence stays in standalone reports under `artifacts/cli/custom/<id>/reports/`, not in the bundle or dashboard.

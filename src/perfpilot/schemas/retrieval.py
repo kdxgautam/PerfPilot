@@ -176,15 +176,22 @@ class InvestigationContext(Model):
     token_accounting: str = "ceil(serialized UTF-8 bytes / 4); not model tokenization"
 
 
+# Operator-set cumulative SIE ceilings (raised December 8, 2026 from $5, 100 M tokens and
+# 3,000 requests). Ledger rows and unresolved reservations always count against them.
+SIE_USD_CEILING = 20.0
+SIE_TOKEN_CEILING = 500_000_000
+SIE_REQUEST_CEILING = 10_000
+
+
 class InferenceConfig(Model):
     embedding_model: str = "Qwen/Qwen3-Embedding-4B"
     reranking_model: str = "Qwen/Qwen3-Reranker-4B"
     dimension: int = Field(default=2560, ge=1, le=8192)
     embedding_price_per_million: float = Field(default=0.06, gt=0, allow_inf_nan=False)
     reranking_price_per_million: float = Field(default=0.0425, gt=0, allow_inf_nan=False)
-    ceiling_usd: float = Field(default=5, gt=0, le=5, allow_inf_nan=False)
-    request_limit: int = Field(default=3000, ge=1, le=3000)
-    token_limit: int = Field(default=50000000, ge=1, le=100000000)
+    ceiling_usd: float = Field(default=5, gt=0, le=SIE_USD_CEILING, allow_inf_nan=False)
+    request_limit: int = Field(default=3000, ge=1, le=SIE_REQUEST_CEILING)
+    token_limit: int = Field(default=50000000, ge=1, le=SIE_TOKEN_CEILING)
     attempts: int = Field(default=3, ge=1, le=3)
     attempt_timeout: float = Field(default=150, gt=0, le=150)
     operation_timeout: float = Field(default=450, gt=0, le=450)

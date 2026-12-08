@@ -839,7 +839,7 @@ def test_budget_guard_reason_and_configurable_tokens_preserve_dollar_ceiling(tmp
     assert config.ceiling_usd == 5
     assert InferenceConfig().token_limit == 50000000
     with pytest.raises(ValueError):
-        InferenceConfig(ceiling_usd=5.01)
+        InferenceConfig(ceiling_usd=20.01)
     store = Store(tmp_path / "db")
     store.reserve("encode", "model", 1, 100, 5, 10, 1000)
     with pytest.raises(BudgetExhausted, match=guard):
@@ -853,4 +853,88 @@ def test_budget_guard_reason_and_configurable_tokens_preserve_dollar_ceiling(tmp
             100 if guard == "token" else 1000,
         )
     assert store.budget()["http_attempts"] == 1
+    store.close()
+
+
+def test_store_reservation_accepts_the_raised_ceiling_and_keeps_existing_rows(tmp_path):
+    from perfpilot.retrieval.storage import BudgetExhausted, Store
+
+    store = Store(tmp_path / "db")
+    store.reserve("encode", "model", 4.99, 100, 5, 10, 1000)
+    # Raising the cumulative ceiling allows new work; earlier reservations still count.
+    store.reserve("query", "model", 10.0, 100, 20, 10, 1000)
+    with pytest.raises(BudgetExhausted, match="cost"):
+        store.reserve("query", "model", 5.1, 100, 20, 10, 1000)
+    with pytest.raises(ValueError, match="Invalid budget reservation"):
+        store.reserve("query", "model", 0.01, 100, 20.01, 10, 1000)
+    store.close()
+
+
+async def test_query_and_rerank_dispatch_under_the_raised_ceilings(tmp_path, monkeypatch):
+    """Regression for the Tabulate run 0e700453: a $20 client ceiling must not be refused."""
+    import httpx
+    import msgpack
+    import msgpack_numpy
+
+    from perfpilot.retrieval.sie import SIEProvider
+    from perfpilot.schemas.retrieval import (
+        SIE_REQUEST_CEILING,
+        SIE_TOKEN_CEILING,
+        SIE_USD_CEILING,
+        InferenceConfig,
+    )
+
+    store = Store(tmp_path / "db")
+    store.reserve("encode", "model", 5.5, 1000, 20, 10, 1000)  # prior exposure above the old $5
+    provider = SIEProvider(
+        store,
+        "https://api.superlinked.com",
+        "fake",
+        config=InferenceConfig(
+            dimension=4,
+            ceiling_usd=SIE_USD_CEILING,
+            token_limit=SIE_TOKEN_CEILING,
+            request_limit=SIE_REQUEST_CEILING,
+        ),
+    )
+    provider.model_key = "contract"
+    provider.approve(["public source"], ["public query"])
+
+    async def post(self, url, **kwargs):
+        if "encode" in url:
+            payload = {"items": [{"id": "q", "dense": {"values": np.ones(4, dtype=np.float32)}}]}
+        else:
+            payload = {
+                "model": provider.reranking_model,
+                "scores": [{"item_id": "item", "score": 0.8, "rank": 0}],
+            }
+        payload["usage"] = {"input_tokens": 12, "credits_charged_decimal": "1.000000"}
+        return httpx.Response(
+            200,
+            content=msgpack.packb(payload, default=msgpack_numpy.encode),
+            headers={"content-type": "application/x-msgpack"},
+        )
+
+    monkeypatch.setattr(SIEAsyncClient, "_post", post)
+    try:
+        provider.query_cache.clear()
+        vector = await provider.encode([("q", "public query")], query=True)
+        assert set(vector) == {"q"}
+        assert await provider.score("public query", [("item", "public source")]) == {"item": 0.8}
+        assert store.budget()["http_attempts"] == 3  # prior row plus two dispatched requests
+        assert store.budget()["settled_plus_reserved_usd"] > 5
+    finally:
+        await provider.close()
+        store.close()
+
+
+def test_store_rejects_request_and_token_limits_above_the_shared_ceilings(tmp_path):
+    from perfpilot.retrieval.storage import Store
+
+    store = Store(tmp_path / "db")
+    with pytest.raises(ValueError, match="Invalid budget reservation"):
+        store.reserve("query", "model", 0.01, 100, 20, 10_001, 1000)
+    with pytest.raises(ValueError, match="Invalid budget reservation"):
+        store.reserve("query", "model", 0.01, 100, 20, 10, 500_000_001)
+    assert store.budget()["http_attempts"] == 0
     store.close()

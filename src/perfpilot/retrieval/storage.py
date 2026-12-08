@@ -14,7 +14,14 @@ import numpy as np
 from numpy.typing import NDArray
 
 from perfpilot.benchmarking.storage import directory
-from perfpilot.schemas.retrieval import CodeChunk, IndexManifest, SourceSnapshot
+from perfpilot.schemas.retrieval import (
+    SIE_REQUEST_CEILING,
+    SIE_TOKEN_CEILING,
+    SIE_USD_CEILING,
+    CodeChunk,
+    IndexManifest,
+    SourceSnapshot,
+)
 
 
 class BudgetExhausted(ValueError):
@@ -205,7 +212,14 @@ class Store:
         request_limit: int,
         token_limit: int,
     ) -> int:
-        if not np.isfinite(amount) or amount < 0 or tokens < 0 or not 0 < ceiling <= 5:
+        if (
+            not np.isfinite(amount)
+            or amount < 0
+            or tokens < 0
+            or not 0 < ceiling <= SIE_USD_CEILING
+        ):
+            raise ValueError("Invalid budget reservation")
+        if not 0 < request_limit <= SIE_REQUEST_CEILING or not 0 < token_limit <= SIE_TOKEN_CEILING:
             raise ValueError("Invalid budget reservation")
         self.check_space(65536)
         self.db.execute("BEGIN IMMEDIATE")

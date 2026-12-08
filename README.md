@@ -94,26 +94,62 @@ uv run perfpilot serve                                    # read-only viewer on 
 
 - **Output:** events from the existing journal appear as they happen, each tagged with its source: host, Docker, tool, model or scripted. Add `--plain` for line output or `--json` for JSONL.
 - **Exit codes:** documented in `perfpilot --help`. An inconclusive result exits 4; it is never reported as success.
-- **Live and SymPy limits:** live autonomous optimization is available only for `sympy__sympy-26063`. `optimize --live` first runs a free preflight and writes a pending authorization manifest; a run needs that manifest approved by the operator, and each manifest is single use. A SymPy `verify` or `profile` that would prepare a new image requires an operator approval file.
+- **Live and SymPy limits:** among the registered tasks, live autonomous optimization is available only for `sympy__sympy-26063` (operator repositories have their own live path; see below). `optimize --live` first runs a free preflight and writes a pending authorization manifest; a run needs that manifest approved by the operator, and each manifest is single use. A SymPy `verify` or `profile` that would prepare a new image requires an operator approval file.
 - **Fixture results:** the fixture uses scripted model responses and is not one of the three real cases. Its `verify` verdicts vary with measurement noise and are not independently verified optimizations.
 - **Ctrl+C:** the first Ctrl+C (or SIGTERM) cancels the run. Repeated presses are acknowledged and ignored while the run removes its own containers, up to 180 s, and then the CLI exits 130 with the cleanup outcome. SIGKILL, host crashes and Docker daemon failures are not covered; `perfpilot doctor` reports leftover containers.
 - **Paths:** defaults resolve from the working directory (`demo/evidence`, `artifacts/cli`, `.env.local`, the LLM ledger). From elsewhere, pass `--root <checkout>`, or `--bundle` and `--artifacts` explicitly; `doctor` prints the resolved paths. Credentials come only from the environment and `<root>/.env.local`.
 - **Platform:** Linux with a Linux Docker Engine. Native Windows execution is unsupported and has not been validated; the measurement lock uses `fcntl`.
 - **Details:** see [M13](docs/milestones/M13.md) and, for live runs, [M14](docs/milestones/M14.md).
 
+## Custom Python repositories (M15)
+
+PerfPilot can also investigate a Python repository you choose. You describe it in a TOML file
+(the image ID, a trusted workload, pytest selections and path rules) and build its Docker image
+yourself. PerfPilot pins the image by its immutable ID and never builds, pulls or reads your host
+checkout. The [guide](docs/custom-repositories.md) covers the format, the example Dockerfile and
+every approval; [`examples/custom/tabulate/`](examples/custom/tabulate/) is a worked example.
+
+```sh
+uv run perfpilot repo check   --config examples/custom/tabulate/perfpilot.toml   # read-only
+uv run perfpilot profile      --config F [--approval A]     # baseline profile
+uv run perfpilot verify       --config F --patch P [--approval A]
+uv run perfpilot repo index   --config F [--image-approval S] [--approval M]   # SIE indexing
+uv run perfpilot optimize     --config F --live [--provider openai] [--approval M]
+uv run perfpilot repo report  --config F --run RUN_ID      # standalone report, no execution
+```
+
+- **Approvals:** every new prepared image needs an approval file. SIE indexing and the live run
+  each need their own single-use manifest, written by a free preflight and approved by you. The
+  index manifest binds the exact missing embedding set and its cost; the live manifest binds the
+  config and spec digests, images, index and budgets, and runs cache only.
+- **Budgets:** live runs keep the $2 LLM per-run cap. Custom live manifests cap SIE spend at the
+  run's own retrieval reservation, inside the shared cumulative SIE ceilings ($20, 500 M tokens,
+  10,000 requests); unresolved reservations always count.
+- **Baselines:** custom live runs re-measure the baseline at the start instead of reusing a cached
+  one. Acceptance thresholds and independent confirmation are unchanged.
+- **Evidence:** results go to standalone reports under `artifacts/cli/custom/<id>/reports/`. They
+  are not part of the three-case evaluation, the evidence bundle or the dashboard.
+- **Results so far:** two approved python-tabulate investigations, both **inconclusive**. Both
+  found the same `_type` change, measured at about 1.05× against a fresh baseline, which is at the
+  acceptance threshold; no speedup is claimed. See [M15](docs/milestones/M15.md).
+- **Limits:** one example repository on one machine with an operator-written workload. Retrieval
+  quality on custom repositories is not evaluated. The workflow can spend every candidate slot on
+  one hypothesis.
+
 ## Safety and limits
 
 Agents receive bounded search and source tools, not an arbitrary shell or filesystem. Candidate patches can change approved existing source files only inside isolated evaluation environments. Tests, trusted workload configuration, evaluation resources, and host repository files are protected. Model findings are labeled as model generated; host workflow state supplies authoritative verdicts and termination reasons. Ten simulated adversarial probes exercised specific denials, and the 24884 run recorded a real duplicate-patch denial. These controls do not establish comprehensive malicious-code or prompt-injection resistance. The Docker runner is not a public hostile-code sandbox.
 
-Current scope is the approved SymPy benchmarks and controlled fixture, not arbitrary repository onboarding or production deployment. Live optimization runs from the CLI for `sympy__sympy-26063` with a single-use operator authorization; the dashboard does not launch runs. The public viewer is read-only. New source transmission, inference spending and external patch application require separate operator decisions.
+Current scope is the approved SymPy benchmarks, the controlled fixture and operator-configured repositories (M15), not unattended repository onboarding or production deployment. Live optimization runs from the CLI for `sympy__sympy-26063` with a single-use operator authorization; the dashboard does not launch runs. The public viewer is read-only. New source transmission, inference spending and external patch application require separate operator decisions.
 
 ## Repository guide
 
 - `src/perfpilot/`: execution, benchmarking, profiling, retrieval, agents, evidence evaluation, and read-only API.
 - `frontend/`: React investigation workspace.
 - `demo/evidence/`: portable recorded evidence with manifest hashes and SymPy license.
+- `examples/custom/`: operator repository configs (fixture and python-tabulate).
 - `tests/`: unit and Docker integration suites.
-- `docs/`: [architecture](docs/architecture.md), [evaluation](docs/evaluation.md), [reproduction](docs/reproduction.md), [submission materials](docs/submission.md), [roadmap](docs/roadmap.md), and milestone evidence.
+- `docs/`: [architecture](docs/architecture.md), [evaluation](docs/evaluation.md), [reproduction](docs/reproduction.md), [custom repositories](docs/custom-repositories.md), [submission materials](docs/submission.md), [roadmap](docs/roadmap.md), and milestone evidence.
 
 PerfPilot is [MIT licensed](LICENSE). Exported SymPy excerpts and generated diffs are accompanied by the [SymPy license](demo/evidence/SYMPY-LICENSE.txt) and [third-party notices](THIRD_PARTY_NOTICES.md).
 

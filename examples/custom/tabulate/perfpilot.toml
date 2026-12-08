@@ -1,0 +1,36 @@
+# PerfPilot custom repository config for python-tabulate v0.10.0 (M15 example).
+# Build the image yourself first (see Dockerfile and docs/custom-repositories.md), then set
+# image.id to the ID printed by `docker image inspect perfpilot-custom/tabulate:0.10.0`.
+schema_version = 1
+
+[task]
+id = "tabulate-format"
+repository = "astanin/python-tabulate"
+revision = "3b4cd509820e4c45cd2aaba833aa585ea6308b94"
+description = "Format a 3,000-row mixed-type table in four styles"
+
+[image]
+reference = "perfpilot-custom/tabulate:0.10.0"
+id = "sha256:002ab18f2a96705e798d6ff2c1c376ac57db8add4be31cb6945e1b3a753c9dc9"
+repository_dir = "/workspace/repo"
+
+[workload]
+file = "workload.py"
+callable = "workload"
+setup = "setup"
+
+[correctness]
+# test_cli.py runs the console script in subprocesses; it is left out of the selection.
+selections = [[
+  "test/test_api.py",
+  "test/test_input.py",
+  "test/test_internal.py",
+  "test/test_output.py",
+  "test/test_regression.py",
+  "test/test_textwrapper.py",
+]]
+
+[paths]
+writable = ["tabulate"]
+# The built-in defaults protect tests/ but not this repository's test/ directory.
+protected = ["test", "benchmark"]
