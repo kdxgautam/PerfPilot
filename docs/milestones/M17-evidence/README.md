@@ -14,4 +14,5 @@ improvement. Not part of the three-case evaluation, the evidence bundle or the d
 | `terminal.cast`, `terminal.txt` | Recorded terminal session (asciicast v2) and plain transcript |
 | `SHA256SUMS` | Digests of the files above |
 
+The patch modifies sqlparse, which is BSD licensed; see [SQLPARSE-LICENSE.txt](SQLPARSE-LICENSE.txt).
 Host paths are replaced with `<repo>` and `~`. See [M17](../M17.md).
