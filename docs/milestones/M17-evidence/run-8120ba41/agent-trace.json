@@ -1,0 +1,447 @@
+{
+  "model_facing_references": {
+    "FN-8120ba-003": "7213e5e5d30a2d29065fed228382afe05d44c6884ad21af700d1a62d0fc3c5a8",
+    "FN-8120ba-005": "084fb9f80bb61aa98500a580600ffad396a006be5d15e9d10d39a31b9ca8f14e",
+    "FN-8120ba-001": "380dc9d2e7dfee370ef10ca0a29afecc8534a7d42a492ec0c1e13a0b00e8515d",
+    "FN-8120ba-002": "08b373c967ff026c0c3dc5b566b58e2bd15026ac90939f4caf666890478413b7",
+    "SRC-8120ba-023": "b2e928be92df985f72f2d6714ace76d8d0ac3028f1d833ebd90fa4db97350a8d",
+    "SRC-8120ba-024": "2f4d97061e9fe68019a748a2623c08b45228c983e107109741130151e09a1574",
+    "SRC-8120ba-025": "8144c1dee057ec23697a3c4c3db3eb461968f80ef544f709f406fa1cba20c096",
+    "SRC-8120ba-026": "25b5c41cb7910a85097dac496e614cb962c57053f46b15478ad8b0647b5939f4",
+    "SRC-8120ba-027": "1b53fd69e3ed0274faee3e2eeee971dbaee3a5c3b9404ce4696c905b1ec06c4c",
+    "SRC-8120ba-028": "ac5a78ea2f7bf849ebba8ae87363927263696a36fbe61405e29d3421b144acad",
+    "SRC-8120ba-029": "c1b57544a0ff35c0d72a6b64e55b709e143b39eadf3ad6247b599481b4e9c746",
+    "SRC-8120ba-030": "57deb2327f0aae93ebe46a916a9032e04eb126d503e76aabf130ca37b929caa8",
+    "FN-8120ba-020": "0cef480c33ff6868dd25faf637bec7f3c5d00e4c7883f2812768bfc926d03fc4",
+    "FN-8120ba-022": "5cc9ea36c539467136c4404dcb19a10bf5408ada9c73641982e5c9d4cd939e95",
+    "FN-8120ba-024": "7461e14a23faa00e428ba4bd30c2d0b087041e4f300559ee1bfcc587bcb1d763",
+    "FN-8120ba-027": "bc4769a42c910617efbf148c795976efc80039aa9647d9cbe16b5b6ac530aae0",
+    "FN-8120ba-032": "9a603c61163983950620351031a4ff1e0318d917e16bf39a31f653f28745a4d0",
+    "DEF-8120ba-001": "202a9db1b91d48c914e00ca171ab40c9810876df257d03a2682ab98c9599a6b4",
+    "DEF-8120ba-018": "60f739b8a0b1dac17694ff95e1906b7a521216698b5360102af1f56147d6970a",
+    "DEF-8120ba-019": "6acc8e2e876e0d024dbd1de78c5d0fe5ee253b81a8013cbac4a1283af1685872"
+  },
+  "hypotheses_canonical": [
+    {
+      "id": "lexer-regex-dispatch",
+      "observation": "Lexer.get_tokens accounts for more than 99% of both native regex match calls and native regex match time in the combined profile.",
+      "mechanism": "At each position not handled by a resolved delimiter span, the lexer tries regex rules in order until one matches. The high match-call count is consistent with repeated failed rule probes being a substantial cost, rather than the delimiter pre-scan.",
+      "risk": "The profile does not show which rules are expensive or how often each fails. Rule precedence and delimiter handling affect tokenization semantics, so a lower call count would not by itself demonstrate equivalent behavior.",
+      "function_ids": [
+        "380dc9d2e7dfee370ef10ca0a29afecc8534a7d42a492ec0c1e13a0b00e8515d",
+        "3b46210689f7e3d1b21d1e9fc5394ccfbf38b7f51ac69603f5016c9cf8a2b80e",
+        "9a603c61163983950620351031a4ff1e0318d917e16bf39a31f653f28745a4d0"
+      ],
+      "chunk_ids": [
+        "2f8c35fd6defd69514a77c47b5727b40cabeda267f5afd93faa53db093bf59b0"
+      ]
+    },
+    {
+      "id": "grouping-traversal",
+      "observation": "Grouping took 1.8991 s across the format and parse paths, with high call counts in recursive grouping, token predicates, and token searches.",
+      "mechanism": "Successive grouping passes may revisit the same token lists and sublists. Repeated token searches and predicate checks can make traversal a substantial cost even when an individual check is cheap.",
+      "risk": "Aggregate counts do not identify which passes dominate format alone. Later passes see the token tree produced by earlier passes, so repeated traversal is not necessarily redundant.",
+      "function_ids": [
+        "0cef480c33ff6868dd25faf637bec7f3c5d00e4c7883f2812768bfc926d03fc4",
+        "120bf1380e5f8b4ac36d5172ad2a9164a3b951af85519850ddb67ad3751f5cbf",
+        "35127de7a832e43f2f4425b398dc00459434fe12c4d3ab4905977304c79a5796",
+        "20b1743a245e72ba053ec89d5c94b76e4b6905224899ad825a29d451851fd248"
+      ],
+      "chunk_ids": [
+        "b2e928be92df985f72f2d6714ace76d8d0ac3028f1d833ebd90fa4db97350a8d",
+        "1b53fd69e3ed0274faee3e2eeee971dbaee3a5c3b9404ce4696c905b1ec06c4c",
+        "ac5a78ea2f7bf849ebba8ae87363927263696a36fbe61405e29d3421b144acad",
+        "c1b57544a0ff35c0d72a6b64e55b709e143b39eadf3ad6247b599481b4e9c746",
+        "57deb2327f0aae93ebe46a916a9032e04eb126d503e76aabf130ca37b929caa8"
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "at": "2026-12-08T17:54:17.126091+00:00",
+      "tool": "get_profile",
+      "query": "",
+      "resolved": null,
+      "result": {
+        "functions": 8,
+        "top": "<method 'match' of 're.Pattern' objects>"
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:17.128051+00:00",
+      "tool": "get_call_context",
+      "query": "FN-8120ba-003",
+      "resolved": "7213e5e5d30a2d29065fed228382afe05d44c6884ad21af700d1a62d0fc3c5a8",
+      "result": {
+        "edges": 6
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:17.131263+00:00",
+      "tool": "get_call_context",
+      "query": "FN-8120ba-005",
+      "resolved": "084fb9f80bb61aa98500a580600ffad396a006be5d15e9d10d39a31b9ca8f14e",
+      "result": {
+        "edges": 10
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:17.133621+00:00",
+      "tool": "get_call_context",
+      "query": "FN-8120ba-001",
+      "resolved": "380dc9d2e7dfee370ef10ca0a29afecc8534a7d42a492ec0c1e13a0b00e8515d",
+      "result": {
+        "edges": 9
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:17.135885+00:00",
+      "tool": "get_call_context",
+      "query": "FN-8120ba-002",
+      "resolved": "08b373c967ff026c0c3dc5b566b58e2bd15026ac90939f4caf666890478413b7",
+      "result": {
+        "edges": 7
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:21.613564+00:00",
+      "tool": "read_source",
+      "query": "SRC-8120ba-023",
+      "resolved": "b2e928be92df985f72f2d6714ace76d8d0ac3028f1d833ebd90fa4db97350a8d",
+      "result": {
+        "path": "sqlparse/engine/grouping.py",
+        "line": 446,
+        "characters": 687
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:21.614626+00:00",
+      "tool": "read_source",
+      "query": "SRC-8120ba-024",
+      "resolved": "2f4d97061e9fe68019a748a2623c08b45228c983e107109741130151e09a1574",
+      "result": {
+        "path": "sqlparse/engine/statement_splitter.py",
+        "line": 151,
+        "characters": 2289
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:21.616441+00:00",
+      "tool": "read_source",
+      "query": "SRC-8120ba-025",
+      "resolved": "8144c1dee057ec23697a3c4c3db3eb461968f80ef544f709f406fa1cba20c096",
+      "result": {
+        "path": "sqlparse/filters/tokens.py",
+        "line": 18,
+        "characters": 178
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:21.618272+00:00",
+      "tool": "read_source",
+      "query": "SRC-8120ba-026",
+      "resolved": "25b5c41cb7910a85097dac496e614cb962c57053f46b15478ad8b0647b5939f4",
+      "result": {
+        "path": "sqlparse/utils.py",
+        "line": 112,
+        "characters": 155
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:21.619894+00:00",
+      "tool": "read_source",
+      "query": "SRC-8120ba-027",
+      "resolved": "1b53fd69e3ed0274faee3e2eeee971dbaee3a5c3b9404ce4696c905b1ec06c4c",
+      "result": {
+        "path": "sqlparse/utils.py",
+        "line": 85,
+        "characters": 816
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:21.621599+00:00",
+      "tool": "read_source",
+      "query": "SRC-8120ba-028",
+      "resolved": "ac5a78ea2f7bf849ebba8ae87363927263696a36fbe61405e29d3421b144acad",
+      "result": {
+        "path": "sqlparse/sql.py",
+        "line": 235,
+        "characters": 659
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:21.623150+00:00",
+      "tool": "read_source",
+      "query": "SRC-8120ba-029",
+      "resolved": "c1b57544a0ff35c0d72a6b64e55b709e143b39eadf3ad6247b599481b4e9c746",
+      "result": {
+        "path": "sqlparse/utils.py",
+        "line": 74,
+        "characters": 185
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:21.624689+00:00",
+      "tool": "read_source",
+      "query": "SRC-8120ba-030",
+      "resolved": "57deb2327f0aae93ebe46a916a9032e04eb126d503e76aabf130ca37b929caa8",
+      "result": {
+        "path": "sqlparse/engine/grouping.py",
+        "line": 138,
+        "characters": 1087
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:25.722237+00:00",
+      "tool": "lookup_symbol",
+      "query": "_group",
+      "resolved": null,
+      "result": {
+        "matches": 1
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:25.725114+00:00",
+      "tool": "lookup_symbol",
+      "query": "find_delimited_spans",
+      "resolved": null,
+      "result": {
+        "matches": 1
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:25.730444+00:00",
+      "tool": "lookup_symbol",
+      "query": "build_filter_stack",
+      "resolved": null,
+      "result": {
+        "matches": 1
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:25.735535+00:00",
+      "tool": "get_call_context",
+      "query": "FN-8120ba-020",
+      "resolved": "0cef480c33ff6868dd25faf637bec7f3c5d00e4c7883f2812768bfc926d03fc4",
+      "result": {
+        "edges": 10
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:25.740401+00:00",
+      "tool": "get_profile",
+      "query": "FN-8120ba-022",
+      "resolved": "5cc9ea36c539467136c4404dcb19a10bf5408ada9c73641982e5c9d4cd939e95",
+      "result": {
+        "functions": 1,
+        "top": "process"
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:25.745102+00:00",
+      "tool": "get_profile",
+      "query": "FN-8120ba-024",
+      "resolved": "7461e14a23faa00e428ba4bd30c2d0b087041e4f300559ee1bfcc587bcb1d763",
+      "result": {
+        "functions": 1,
+        "top": "process"
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:25.749818+00:00",
+      "tool": "get_profile",
+      "query": "FN-8120ba-027",
+      "resolved": "bc4769a42c910617efbf148c795976efc80039aa9647d9cbe16b5b6ac530aae0",
+      "result": {
+        "functions": 1,
+        "top": "process"
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:25.754033+00:00",
+      "tool": "get_profile",
+      "query": "FN-8120ba-032",
+      "resolved": "9a603c61163983950620351031a4ff1e0318d917e16bf39a31f653f28745a4d0",
+      "result": {
+        "functions": 1,
+        "top": "find_delimited_spans"
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:50.699830+00:00",
+      "tool": "read_source",
+      "query": "DEF-8120ba-001",
+      "resolved": "202a9db1b91d48c914e00ca171ab40c9810876df257d03a2682ab98c9599a6b4",
+      "result": {
+        "path": "sqlparse/lexer.py",
+        "line": 106,
+        "characters": 2283
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:55.824045+00:00",
+      "tool": "lookup_symbol",
+      "query": "set_SQL_REGEX",
+      "resolved": null,
+      "result": {
+        "matches": 1
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:55.825291+00:00",
+      "tool": "lookup_symbol",
+      "query": "SQL_REGEX",
+      "resolved": null,
+      "result": {
+        "matches": 0
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:55.827339+00:00",
+      "tool": "lookup_symbol",
+      "query": "Lexer",
+      "resolved": null,
+      "result": {
+        "matches": 3
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:58.293138+00:00",
+      "tool": "read_source",
+      "query": "DEF-8120ba-018",
+      "resolved": "60f739b8a0b1dac17694ff95e1906b7a521216698b5360102af1f56147d6970a",
+      "result": {
+        "path": "sqlparse/lexer.py",
+        "line": 80,
+        "characters": 264
+      }
+    },
+    {
+      "at": "2026-12-08T17:54:58.294151+00:00",
+      "tool": "read_source",
+      "query": "DEF-8120ba-019",
+      "resolved": "6acc8e2e876e0d024dbd1de78c5d0fe5ee253b81a8013cbac4a1283af1685872",
+      "result": {
+        "path": "sqlparse/lexer.py",
+        "line": 22,
+        "characters": 4096
+      }
+    },
+    {
+      "at": "2026-12-08T17:55:41.280129+00:00",
+      "tool": "lookup_symbol",
+      "query": "set_SQL_REGEX",
+      "resolved": null,
+      "result": {
+        "matches": 1
+      }
+    },
+    {
+      "at": "2026-12-08T17:55:43.945275+00:00",
+      "tool": "read_source",
+      "query": "DEF-8120ba-018",
+      "resolved": "60f739b8a0b1dac17694ff95e1906b7a521216698b5360102af1f56147d6970a",
+      "result": {
+        "path": "sqlparse/lexer.py",
+        "line": 80,
+        "characters": 264
+      }
+    },
+    {
+      "at": "2026-12-08T17:55:46.202241+00:00",
+      "tool": "lookup_symbol",
+      "query": "SQL_REGEX",
+      "resolved": null,
+      "result": {
+        "matches": 0
+      }
+    }
+  ],
+  "tool_denials": [],
+  "recovery_events": [],
+  "model_responses": [
+    {
+      "at": "2026-12-08T17:54:48.237346+00:00",
+      "phase": "investigation",
+      "requests": 4,
+      "elapsed_seconds": 37.46,
+      "tokens": {
+        "input": 11390,
+        "output": 982,
+        "thinking": 42
+      }
+    },
+    {
+      "at": "2026-12-08T17:55:38.015520+00:00",
+      "phase": "generation",
+      "requests": 8,
+      "elapsed_seconds": 49.771,
+      "tokens": {
+        "input": 3186,
+        "output": 2525,
+        "thinking": 1873
+      }
+    },
+    {
+      "at": "2026-12-08T17:56:00.120353+00:00",
+      "phase": "generation",
+      "requests": 12,
+      "elapsed_seconds": 21.335,
+      "tokens": {
+        "input": 1350,
+        "output": 868,
+        "thinking": 580
+      }
+    }
+  ],
+  "request_budget": {
+    "global_allowance": 20,
+    "reserved_for_generation_during_investigation": 8,
+    "physical_requests": 12,
+    "remaining_global_requests": 8,
+    "phases": [
+      {
+        "phase": "investigation",
+        "phase_cap": 4,
+        "retry_ceiling": 12,
+        "requests_after": 4
+      },
+      {
+        "phase": "generation 1",
+        "phase_cap": 8,
+        "retry_ceiling": 20,
+        "requests_after": 8
+      },
+      {
+        "phase": "generation 2",
+        "phase_cap": 12,
+        "retry_ceiling": 20,
+        "requests_after": 12
+      },
+      {
+        "phase": "re-investigation",
+        "skipped": "investigation_budget: 12 requests used, investigation needs fewer than 20 - 8 = 12"
+      }
+    ]
+  },
+  "attempts": [
+    {
+      "patch_digest": "d2eae10789c6f60b9bf9631327e6cb64ff12bcb9fb385a64482cf3ba2e2644f2",
+      "hypothesis_id": "lexer-regex-dispatch",
+      "verdict": "patch_rejected",
+      "reason": "Missing required report fields; Malformed collection evidence; Patch does not apply; Incomplete pytest session, collection error or deselection; Missing collection or phase evidence",
+      "speedup": null,
+      "patch_artifact": "<repo>/artifacts/cli/custom/sqlparse-format/8120ba413db04eba9defe5fd7daafc2d/8119b91249014ed9b0a1ec555e096141/patch.diff",
+      "verification_artifact": "<repo>/artifacts/cli/custom/sqlparse-format/3abc50acf81146639c293132394bda54/3abc50acf81146639c293132394bda54/result.json"
+    },
+    {
+      "patch_digest": "63a8d7c2589d3e49490c4e0e852b7b3c8ab5c2270e9bb4d5875640ade7dfc986",
+      "hypothesis_id": "lexer-regex-dispatch",
+      "verdict": "no_significant_improvement",
+      "reason": "Observed band does not reach minimum speedup",
+      "speedup": 0.9981682601568366,
+      "patch_artifact": "<repo>/artifacts/cli/custom/sqlparse-format/8120ba413db04eba9defe5fd7daafc2d/9ba9320decbb473190fa8318836841c2/patch.diff",
+      "verification_artifact": "<repo>/artifacts/cli/custom/sqlparse-format/19fba605444041e3890c2e9feeffbe78/19fba605444041e3890c2e9feeffbe78/result.json"
+    }
+  ]
+}

@@ -1,0 +1,146 @@
+{
+  "baseline": {
+    "valid": true,
+    "collected": 514,
+    "outcomes": {
+      "pass": 512,
+      "xfail": 2
+    },
+    "median_seconds": 1.2475033629962127,
+    "cv": 0.005808327699210709
+  },
+  "llm_requests": [
+    {
+      "request": 1,
+      "reserved_usd": 0.172415,
+      "settled_usd": 0.009881
+    },
+    {
+      "request": 2,
+      "reserved_usd": 0.238195,
+      "settled_usd": 0.0119168
+    },
+    {
+      "request": 3,
+      "reserved_usd": 0.291395,
+      "settled_usd": 0.0080292
+    },
+    {
+      "request": 4,
+      "reserved_usd": 0.32711,
+      "settled_usd": 0.0382935
+    },
+    {
+      "request": 5,
+      "reserved_usd": 0.12782000000000002,
+      "settled_usd": 0.0032335
+    },
+    {
+      "request": 6,
+      "reserved_usd": 0.15752500000000003,
+      "settled_usd": 0.0023564000000000002
+    },
+    {
+      "request": 7,
+      "reserved_usd": 0.16555,
+      "settled_usd": 0.0015425999999999999
+    },
+    {
+      "request": 8,
+      "reserved_usd": 0.19258,
+      "settled_usd": 0.0332135
+    },
+    {
+      "request": 9,
+      "reserved_usd": 0.128725,
+      "settled_usd": 0.0029785
+    },
+    {
+      "request": 10,
+      "reserved_usd": 0.13123,
+      "settled_usd": 0.0005794
+    },
+    {
+      "request": 11,
+      "reserved_usd": 0.13528,
+      "settled_usd": 0.0012379000000000001
+    },
+    {
+      "request": 12,
+      "reserved_usd": 0.153095,
+      "settled_usd": 0.0120535
+    }
+  ],
+  "live_accounting": {
+    "llm_exposure_before_usd": 2.0869454,
+    "llm_exposure_after_usd": 2.2122612,
+    "llm_run_increase_usd": 0.1253158000000001,
+    "sie_exposure_before_usd": 1.110376815,
+    "sie_exposure_after_usd": 1.111256815,
+    "sie_unresolved_after": 26,
+    "llm_usage": [
+      {
+        "input": 3461,
+        "output": 123,
+        "thinking": 0
+      },
+      {
+        "input": 7335,
+        "output": 188,
+        "thinking": 0
+      },
+      {
+        "input": 9551,
+        "output": 175,
+        "thinking": 0
+      },
+      {
+        "input": 11390,
+        "output": 982,
+        "thinking": 42
+      },
+      {
+        "input": 1082,
+        "output": 53,
+        "thinking": 26
+      },
+      {
+        "input": 1719,
+        "output": 65,
+        "thinking": 0
+      },
+      {
+        "input": 2017,
+        "output": 62,
+        "thinking": 0
+      },
+      {
+        "input": 3186,
+        "output": 2525,
+        "thinking": 1873
+      },
+      {
+        "input": 1112,
+        "output": 20,
+        "thinking": 0
+      },
+      {
+        "input": 1197,
+        "output": 25,
+        "thinking": 0
+      },
+      {
+        "input": 1366,
+        "output": 69,
+        "thinking": 48
+      },
+      {
+        "input": 1350,
+        "output": 868,
+        "thinking": 580
+      }
+    ],
+    "note": "LLM charges are adapter estimates; unresolved reservations are not settlements"
+  },
+  "note": "LLM figures are adapter estimates; all 12 requests settled. SIE: 4 requests, all settled."
+}

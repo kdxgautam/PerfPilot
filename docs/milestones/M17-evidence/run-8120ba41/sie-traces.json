@@ -1,0 +1,166 @@
+{
+  "searches": [
+    {
+      "query": "Find Python implementation and supporting helpers for sqlparse.lexer.Lexer.get_tokens. Signature: def get_tokens(self, text, encoding=None). \n        Return an iterable of (tokentype, value) pairs generated from\n        `text`. If `unfiltered` is set to `True`, the filtering mechanism\n        is bypassed even if filters are defined.\n\n        Also preprocess the text, i.e. expand tabs and strip it if\n        wanted and applies registered  Related runtime symbols: get_tokens, split_unquoted_newlines.",
+      "requested_method": "reranked",
+      "actual_method": "reranked",
+      "status": "complete",
+      "failures": [],
+      "models": {
+        "embedding": "Qwen/Qwen3-Embedding-4B",
+        "reranking": "Qwen/Qwen3-Reranker-4B"
+      },
+      "latency": {
+        "lexical_seconds": 0.0053002900021965615,
+        "query_encoding_seconds": 1.2083228189949295,
+        "dense_fusion_seconds": 0.025819073998718522,
+        "reranking_seconds": 1.4061072830008925,
+        "total_seconds": 2.6463705679998384
+      },
+      "hits": [
+        {
+          "rank": 1,
+          "path": "sqlparse/lexer.py",
+          "qualified_name": "tokenize"
+        },
+        {
+          "rank": 2,
+          "path": "sqlparse/lexer.py",
+          "qualified_name": "Lexer.is_keyword"
+        },
+        {
+          "rank": 3,
+          "path": "sqlparse/lexer.py",
+          "qualified_name": "<module>"
+        },
+        {
+          "rank": 4,
+          "path": "sqlparse/tokens.py",
+          "qualified_name": "<module>"
+        },
+        {
+          "rank": 5,
+          "path": "sqlparse/filters/tokens.py",
+          "qualified_name": "<module>"
+        },
+        {
+          "rank": 6,
+          "path": "sqlparse/sql.py",
+          "qualified_name": "Token"
+        },
+        {
+          "rank": 7,
+          "path": "sqlparse/filters/others.py",
+          "qualified_name": "StripCommentsFilter._process.get_next_comment"
+        },
+        {
+          "rank": 8,
+          "path": "sqlparse/sql.py",
+          "qualified_name": "TokenList.token_next"
+        }
+      ]
+    },
+    {
+      "query": "Find Python implementation and supporting helpers for sqlparse.format. Signature: def format(sql: str, encoding: str | None=None, **options: Any) -> str. Format *sql* according to *options*.\n\n    Available options are documented in :ref:`formatting`.\n\n    In addition to the formatting options this function accepts the\n    keyword \"encoding\" which determines the encoding of the statement.\n\n    :returns: The formatted SQL statement as string.\n     Related runtime symbols: format, parse.",
+      "requested_method": "reranked",
+      "actual_method": "reranked",
+      "status": "complete",
+      "failures": [],
+      "models": {
+        "embedding": "Qwen/Qwen3-Embedding-4B",
+        "reranking": "Qwen/Qwen3-Reranker-4B"
+      },
+      "latency": {
+        "lexical_seconds": 0.0024587139996583574,
+        "query_encoding_seconds": 1.0181727000017418,
+        "dense_fusion_seconds": 0.024540407001040876,
+        "reranking_seconds": 1.2056600650030305,
+        "total_seconds": 2.251816381998651
+      },
+      "hits": [
+        {
+          "rank": 1,
+          "path": "sqlparse/formatter.py",
+          "qualified_name": "validate_options"
+        },
+        {
+          "rank": 2,
+          "path": "sqlparse/formatter.py",
+          "qualified_name": "<module>"
+        },
+        {
+          "rank": 3,
+          "path": "sqlparse/formatter.py",
+          "qualified_name": "build_filter_stack"
+        },
+        {
+          "rank": 4,
+          "path": "sqlparse/__init__.py",
+          "qualified_name": "<module>"
+        },
+        {
+          "rank": 5,
+          "path": "sqlparse/cli.py",
+          "qualified_name": "create_parser"
+        },
+        {
+          "rank": 6,
+          "path": "sqlparse/cli.py",
+          "qualified_name": "_process_file"
+        },
+        {
+          "rank": 7,
+          "path": "sqlparse/__init__.py",
+          "qualified_name": "parsestream"
+        },
+        {
+          "rank": 8,
+          "path": "sqlparse/filters/output.py",
+          "qualified_name": "<module>"
+        }
+      ]
+    }
+  ],
+  "requests": [
+    {
+      "id": 1258,
+      "kind": "query",
+      "model": "Qwen/Qwen3-Embedding-4B",
+      "reserved_usd": 5.554e-05,
+      "settled_usd": 1e-05,
+      "conservative_tokens": 759,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1259,
+      "kind": "score",
+      "model": "Qwen/Qwen3-Reranker-4B",
+      "reserved_usd": 0.0023421875,
+      "settled_usd": 0.0004,
+      "conservative_tokens": 54875,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1260,
+      "kind": "query",
+      "model": "Qwen/Qwen3-Embedding-4B",
+      "reserved_usd": 5.4699999999999995e-05,
+      "settled_usd": 1e-05,
+      "conservative_tokens": 745,
+      "status": "response",
+      "http_status": 200
+    },
+    {
+      "id": 1261,
+      "kind": "score",
+      "model": "Qwen/Qwen3-Reranker-4B",
+      "reserved_usd": 0.0026430875000000003,
+      "settled_usd": 0.00046,
+      "conservative_tokens": 61955,
+      "status": "response",
+      "http_status": 200
+    }
+  ]
+}

@@ -16,8 +16,8 @@ PerfPilot is a bounded autonomous performance engineering agent for approved Pyt
 | Best verified speedup | **1.97×** on `sympy__sympy-26063` |
 | Source discovery Recall@10 | **37.50% BM25 → 94.44% dense SIE**, across 12 frozen queries |
 | Separate live repeat of `sympy__sympy-26063` (M14) | **1.924×** independently verified, 6.22 s → 3.23 s; not counted as a fourth case |
-| Custom repository validation (M15–M16) | python-tabulate and sqlparse: 4 approved live investigations, **0 independently verified** (2 inconclusive, 2 without a candidate); separate from the three cases |
-| Product validation | **658 passing tests** after M16: 612 unit, 38 Docker integration, 8 frontend |
+| Custom repository validation (M15–M17) | python-tabulate and sqlparse: 5 approved live investigations, **0 independently verified** (2 inconclusive, 2 without a candidate, 1 with two candidates verified and no significant improvement); separate from the three cases |
+| Product validation | **759 passing tests** after M17: 713 unit, 38 Docker integration, 8 frontend |
 
 The retrieval comparison measures code discovery on a frozen query set. It does **not** establish that SIE alone caused the downstream benchmark speedups. The four-way ablation, including lexical wins and ranking regressions, is in the [evaluation report](docs/evaluation.md).
 
@@ -135,7 +135,16 @@ uv run perfpilot repo report  --config F --run RUN_ID      # standalone report, 
   acceptance threshold; no speedup is claimed. See [M15](docs/milestones/M15.md).
   Two approved sqlparse 0.6.1 investigations produced no candidate: one ended on a provider
   timeout, the other when the host refused a hypothesis citing a malformed runtime ID. See
-  [M16](docs/milestones/M16.md).
+  [M16](docs/milestones/M16.md). After the M17 reliability changes, a third sqlparse run made
+  no reference errors and verified two candidates: one patch did not apply, and the other
+  passed all 512 tests at 0.998× (no significant improvement). See
+  [M17](docs/milestones/M17.md).
+- **Agent reliability (M17):** the model sees short run-scoped evidence references
+  (`FN-`, `SRC-`, `DEF-`) instead of hashes; stored results keep canonical ids. Reference
+  mistakes get bounded, correctable feedback; an investigation with bad references can be
+  corrected at most twice; and one timed-out or failed provider transport request can be retried
+  once, with its own reservation and within the deadline and request budgets. Correction and
+  retry are validated by simulations; the live run did not need them.
 - **Limits:** two example repositories on one machine with an operator-written workload. Retrieval
   quality on custom repositories is not evaluated. The workflow can spend every candidate slot on
   one hypothesis.

@@ -1,0 +1,267 @@
+{
+  "version": 1,
+  "kind": "perfpilot_custom_run_report",
+  "task": {
+    "id": "sqlparse-format",
+    "repository": "andialbrecht/sqlparse",
+    "revision": "09dbe1eec31ed1b3cd05366748865f11ba427d32",
+    "image_reference": "perfpilot-custom/sqlparse:0.6.1",
+    "image_id": "sha256:78ad0f198c78d3a672d1c68027ede387d4435b646a8e1dfe85f2f726163208f9",
+    "config_sha256": "37d9639eac8c249aaff1f0d24c03eee96c748a5b1950a5893e5415f4a04c4465",
+    "workload_sha256": "d9e17db8db7907253bb11812688e3d9cce64acada498cfc3338715df41ce722e",
+    "spec_sha256": "f0e2dd58d6732c207849c5a76254b7b524bdddb84b89fc0f5eb99df59dc05091",
+    "minimum_speedup": 1.05
+  },
+  "workflow": {
+    "run_id": "8120ba413db04eba9defe5fd7daafc2d",
+    "status": "investigation_budget",
+    "termination_reason": "investigation_budget",
+    "exit_classification": "not_accepted",
+    "error_type": null,
+    "error_message": null,
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "total_seconds": 162.68202432300313,
+    "baseline_id": "3764177327d1402687793e4cba81fb08",
+    "profile_id": "ce3eaf1da03e4850a723b6adac834467",
+    "index_id": "2ff84c6201c4f756fa88cf6c9bf6e62e32c70c181807c30334de93daaddd7a15",
+    "tool_calls": 30,
+    "denied_operations": 0
+  },
+  "host_verdict": {
+    "authority": "host_measured_authoritative",
+    "verdict": "no_significant_improvement",
+    "stage": "initial_only",
+    "independently_verified": false,
+    "speedup": null
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "hypothesis_id": "lexer-regex-dispatch",
+      "patch_digest": "d2eae10789c6f60b9bf9631327e6cb64ff12bcb9fb385a64482cf3ba2e2644f2",
+      "host_verdict": "patch_rejected",
+      "stage": "initial",
+      "reason": "Missing required report fields; Malformed collection evidence; Patch does not apply; Incomplete pytest session, collection error or deselection; Missing collection or phase evidence",
+      "speedup": null,
+      "patch_artifact": "8120ba413db04eba9defe5fd7daafc2d/8119b91249014ed9b0a1ec555e096141/patch.diff",
+      "verification_artifact": "3abc50acf81146639c293132394bda54/3abc50acf81146639c293132394bda54/result.json",
+      "host_reasons": [
+        "Missing required report fields",
+        "Malformed collection evidence",
+        "Patch does not apply",
+        "Incomplete pytest session, collection error or deselection",
+        "Missing collection or phase evidence"
+      ],
+      "observed_speedup_band": null,
+      "tests_passed": 0,
+      "tests_failed": 0,
+      "test_errors": 0,
+      "baseline_valid": true,
+      "baseline_tests_passed": 512,
+      "baseline_median_seconds": 1.2475033629962127,
+      "baseline_cv": 0.005808327699210709,
+      "candidate_median_seconds": null,
+      "candidate_cv": null
+    },
+    {
+      "attempt": 2,
+      "hypothesis_id": "lexer-regex-dispatch",
+      "patch_digest": "63a8d7c2589d3e49490c4e0e852b7b3c8ab5c2270e9bb4d5875640ade7dfc986",
+      "host_verdict": "no_significant_improvement",
+      "stage": "initial",
+      "reason": "Observed band does not reach minimum speedup",
+      "speedup": 0.9981682601568366,
+      "patch_artifact": "8120ba413db04eba9defe5fd7daafc2d/9ba9320decbb473190fa8318836841c2/patch.diff",
+      "verification_artifact": "19fba605444041e3890c2e9feeffbe78/19fba605444041e3890c2e9feeffbe78/result.json",
+      "host_reasons": [
+        "Observed band does not reach minimum speedup"
+      ],
+      "observed_speedup_band": [
+        0.9239370705633754,
+        1.0172659406630813
+      ],
+      "tests_passed": 512,
+      "tests_failed": 0,
+      "test_errors": 0,
+      "baseline_valid": true,
+      "baseline_tests_passed": 512,
+      "baseline_median_seconds": 1.2475033629962127,
+      "baseline_cv": 0.005808327699210709,
+      "candidate_median_seconds": 1.249792658003571,
+      "candidate_cv": 0.032988217360987254
+    }
+  ],
+  "final_verification": null,
+  "model_findings": {
+    "authority": "model_generated_not_authoritative",
+    "investigation": {
+      "bottleneck": "The measured sqlparse.format call took 1.7823 s, of which 1.7821 s was spent consuming FilterStack.run. Grouping is the largest measured stage across the combined format and parse paths, and lexer regex dispatch is the largest self-time hotspot across the full run. The profile does not establish which of those two costs is larger within format alone. Reindentation accounts for 0.3221 s on the format path, about 18% of its total.",
+      "observations": [
+        "The profile includes one format call (1.7823 s cumulative), one parse call (1.3569 s), and one split call (0.3857 s). Their costs should not be conflated.",
+        "FilterStack.run recorded 1.8991 s in grouping across 360 calls and 1.2171 s in statement splitting across 543 generator calls. The splitter consumes the upstream token stream, so its cumulative time includes lexing.",
+        "Native regex matching recorded 1,207,359 calls and 0.4208 s self time across the run. Lexer.get_tokens issued 1,204,839 of those calls, accounting for 0.4186 s. The lexer itself recorded 0.3029 s self time and 0.8283 s cumulative time.",
+        "Grouping dispatches a fixed sequence of passes per statement. Across the run, _group recorded 65,664 total calls (3,960 primitive) and 0.2764 s self time; imt recorded 399,256 calls and 0.2437 s self time; _token_matching recorded 88,020 calls and 0.2129 s self time.",
+        "Reindentation took 0.3221 s cumulative over 180 calls. split_unquoted_newlines took 0.0289 s cumulative over 180 calls, including just 0.0022 s in regex matching. The lexer's delimiter pre-scan took about 53 microseconds over three calls."
+      ],
+      "hypotheses": [
+        {
+          "id": "lexer-regex-dispatch",
+          "observation": "Lexer.get_tokens accounts for more than 99% of both native regex match calls and native regex match time in the combined profile.",
+          "mechanism": "At each position not handled by a resolved delimiter span, the lexer tries regex rules in order until one matches. The high match-call count is consistent with repeated failed rule probes being a substantial cost, rather than the delimiter pre-scan.",
+          "risk": "The profile does not show which rules are expensive or how often each fails. Rule precedence and delimiter handling affect tokenization semantics, so a lower call count would not by itself demonstrate equivalent behavior.",
+          "function_ids": [
+            "380dc9d2e7dfee370ef10ca0a29afecc8534a7d42a492ec0c1e13a0b00e8515d",
+            "3b46210689f7e3d1b21d1e9fc5394ccfbf38b7f51ac69603f5016c9cf8a2b80e",
+            "9a603c61163983950620351031a4ff1e0318d917e16bf39a31f653f28745a4d0"
+          ],
+          "chunk_ids": [
+            "2f8c35fd6defd69514a77c47b5727b40cabeda267f5afd93faa53db093bf59b0"
+          ]
+        },
+        {
+          "id": "grouping-traversal",
+          "observation": "Grouping took 1.8991 s across the format and parse paths, with high call counts in recursive grouping, token predicates, and token searches.",
+          "mechanism": "Successive grouping passes may revisit the same token lists and sublists. Repeated token searches and predicate checks can make traversal a substantial cost even when an individual check is cheap.",
+          "risk": "Aggregate counts do not identify which passes dominate format alone. Later passes see the token tree produced by earlier passes, so repeated traversal is not necessarily redundant.",
+          "function_ids": [
+            "0cef480c33ff6868dd25faf637bec7f3c5d00e4c7883f2812768bfc926d03fc4",
+            "120bf1380e5f8b4ac36d5172ad2a9164a3b951af85519850ddb67ad3751f5cbf",
+            "35127de7a832e43f2f4425b398dc00459434fe12c4d3ab4905977304c79a5796",
+            "20b1743a245e72ba053ec89d5c94b76e4b6905224899ad825a29d451851fd248"
+          ],
+          "chunk_ids": [
+            "b2e928be92df985f72f2d6714ace76d8d0ac3028f1d833ebd90fa4db97350a8d",
+            "1b53fd69e3ed0274faee3e2eeee971dbaee3a5c3b9404ce4696c905b1ec06c4c",
+            "ac5a78ea2f7bf849ebba8ae87363927263696a36fbe61405e29d3421b144acad",
+            "c1b57544a0ff35c0d72a6b64e55b709e143b39eadf3ad6247b599481b4e9c746",
+            "57deb2327f0aae93ebe46a916a9032e04eb126d503e76aabf130ca37b929caa8"
+          ]
+        }
+      ],
+      "uncertainty": "The supplied call edges isolate format at FilterStack.run and identify its reindentation cost, but do not apportion shared grouping or regex time to format alone. Cumulative timings include descendants and must not be added to their children's timings. No rule-level timings or workload comparison were supplied.",
+      "termination_reason": "evidence_ready"
+    }
+  },
+  "accounting": {
+    "model_requests": 12,
+    "tokens": {
+      "input": 44766,
+      "output": 5155,
+      "thinking": 2569
+    },
+    "llm_budget": {
+      "estimated_settled_usd": 1.4656122,
+      "estimated_exposure_usd": 2.2122612,
+      "unknown_charges": 4
+    },
+    "sie_budget": {
+      "settled_usd": 0.98147,
+      "settled_plus_reserved_usd": 1.111256815,
+      "http_attempts": 1261,
+      "conservative_input_tokens": 77341481,
+      "unknown_charges": 26
+    },
+    "authorization_outcomes": [
+      {
+        "authorization_id": "54d9ab14cae943048cf52736ccc19cf3",
+        "status": "investigation_budget",
+        "final_verdict": null,
+        "accounting": {
+          "llm_exposure_before_usd": 2.0869454,
+          "llm_exposure_after_usd": 2.2122612,
+          "llm_run_increase_usd": 0.1253158000000001,
+          "sie_exposure_before_usd": 1.110376815,
+          "sie_exposure_after_usd": 1.111256815,
+          "sie_unresolved_after": 26,
+          "llm_usage": [
+            {
+              "input": 3461,
+              "output": 123,
+              "thinking": 0
+            },
+            {
+              "input": 7335,
+              "output": 188,
+              "thinking": 0
+            },
+            {
+              "input": 9551,
+              "output": 175,
+              "thinking": 0
+            },
+            {
+              "input": 11390,
+              "output": 982,
+              "thinking": 42
+            },
+            {
+              "input": 1082,
+              "output": 53,
+              "thinking": 26
+            },
+            {
+              "input": 1719,
+              "output": 65,
+              "thinking": 0
+            },
+            {
+              "input": 2017,
+              "output": 62,
+              "thinking": 0
+            },
+            {
+              "input": 3186,
+              "output": 2525,
+              "thinking": 1873
+            },
+            {
+              "input": 1112,
+              "output": 20,
+              "thinking": 0
+            },
+            {
+              "input": 1197,
+              "output": 25,
+              "thinking": 0
+            },
+            {
+              "input": 1366,
+              "output": 69,
+              "thinking": 48
+            },
+            {
+              "input": 1350,
+              "output": 868,
+              "thinking": 580
+            }
+          ],
+          "note": "LLM charges are adapter estimates; unresolved reservations are not settlements"
+        }
+      }
+    ]
+  },
+  "candidate_patch": {
+    "file": "candidate.patch",
+    "attempt": 2,
+    "patch_digest": "63a8d7c2589d3e49490c4e0e852b7b3c8ab5c2270e9bb4d5875640ade7dfc986",
+    "host_verdict": "no_significant_improvement",
+    "selection": "best_initial_measurement",
+    "applied_to_repository": false
+  },
+  "limitations": [
+    "Single workflow run: the numbers come from one baseline and one candidate measurement series, not repeated independent runs.",
+    "One machine: timings were taken on the host that ran the workflow and may not transfer to other hardware, load or Python builds.",
+    "The workload is operator-written: the speedup is measured only on that workload and the configured pytest selections, which may not represent real usage or full coverage.",
+    "PerfPilot never applied the candidate patch to the operator's repository; review and apply it separately."
+  ],
+  "sources": {
+    "19fba605444041e3890c2e9feeffbe78/19fba605444041e3890c2e9feeffbe78/result.json": "efe4f0008ac38bccdcdb88923321be4d2d85006b86fe304ebfd4d5730bf2751b",
+    "3abc50acf81146639c293132394bda54/3abc50acf81146639c293132394bda54/result.json": "117063c2bd5e494ae9f00483d07413a072c81384c1780793cd7fdadef472c272",
+    "8120ba413db04eba9defe5fd7daafc2d/8119b91249014ed9b0a1ec555e096141/patch.diff": "d2eae10789c6f60b9bf9631327e6cb64ff12bcb9fb385a64482cf3ba2e2644f2",
+    "8120ba413db04eba9defe5fd7daafc2d/8120ba413db04eba9defe5fd7daafc2d/events.jsonl": "64b681fff79c931574be74f751d58976d8763e408cfcc1a7c208562b515167ef",
+    "8120ba413db04eba9defe5fd7daafc2d/8120ba413db04eba9defe5fd7daafc2d/result.json": "f739634b9e921acd4ae4dba4f792fd847c266249305c57776a246872537fada9",
+    "8120ba413db04eba9defe5fd7daafc2d/9ba9320decbb473190fa8318836841c2/patch.diff": "63a8d7c2589d3e49490c4e0e852b7b3c8ab5c2270e9bb4d5875640ade7dfc986",
+    "authorizations/54d9ab14cae943048cf52736ccc19cf3.outcome.json": "43bf79a4eaa94cc4b371da0e6adaed8984b0681c7d064efbd390026e187726a6"
+  }
+}

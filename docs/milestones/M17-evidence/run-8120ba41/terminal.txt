@@ -1,0 +1,144 @@
+LIVE AUTONOMOUS RUN — paid inference via openai gpt-6.2-sol and Superlinked SIE retrieval. Model findings are 
+model-generated; host verdicts decide.
+AUTHORIZED LIMITS
+  task: sqlparse-format · andialbrecht/sqlparse @ 09dbe1eec31e
+  workload sha256: d9e17db8db790725…
+  model: openai gpt-6.2-sol (reasoning medium), at most 20 requests
+  retrieval: index 2ff84c6201c4f756… · 329 chunks · Qwen/Qwen3-Embedding-4B @ 5cf2132abc99 + Qwen/Qwen3-Reranker-4B @ 
+22e683669bc0 · new embeddings: 0
+  maximum new LLM charge: $2.00 (reservation cap); cumulative exposure now $2.0869 of $20.00
+  maximum new SIE charge: $0.2586 for at most 12 searches (6,082,560 conservative tokens); cumulative exposure now 
+$1.1104 of $1.37
+  one autonomous investigation; the authorization is consumed before dispatch
++00:07.2 HOST     ▶ live_dispatch started · reason=54d9ab14cae943048cf52736ccc19cf3
++00:07.2 HOST     workflow prepared · index 2ff84c6201c4
++00:07.2 HOST     ▶ baseline started
++00:07.3 DOCKER   correctness run started (untouched source)
++00:11.5 DOCKER   correctness run ok (untouched) · 4.222 s
++00:11.5 DOCKER   performance run started (untouched source)
++00:14.2 DOCKER   performance run ok (untouched) · workload 1.2574 s · 2.631 s
++00:14.2 DOCKER   performance run started (untouched source)
++00:16.6 DOCKER   performance run ok (untouched) · workload 1.2523 s · 2.414 s
++00:16.6 DOCKER   performance run started (untouched source)
++00:19.0 DOCKER   performance run ok (untouched) · workload 1.2527 s · 2.437 s
++00:19.0 DOCKER   performance run started (untouched source)
++00:21.3 DOCKER   performance run ok (untouched) · workload 1.2336 s · 2.298 s
++00:21.3 DOCKER   performance run started (untouched source)
++00:23.8 DOCKER   performance run ok (untouched) · workload 1.2475 s · 2.424 s
++00:23.8 DOCKER   performance run started (untouched source)
++00:26.0 DOCKER   performance run ok (untouched) · workload 1.2488 s · 2.288 s
++00:26.0 DOCKER   performance run started (untouched source)
++00:28.4 DOCKER   performance run ok (untouched) · workload 1.2453 s · 2.39 s
++00:28.5 HOST     ✓ baseline valid · measured · 512 tests passed · median 1.2475 s · CV 0.58%
++00:28.5 HOST     ▶ profile started
++00:28.8 DOCKER   container running
++00:33.4 DOCKER   container stopped
++00:33.4 HOST     ✓ profile succeeded · hotspots: <method 'match' of 're.Pattern' objects> 0.4208 s, workload 0.0001 s, 
+run 0.0014 s
++00:33.4 HOST     ▶ investigate started
++00:36.1 HOST     retrieval search 'Find Python implementation and supporting helpers for sqlparse.lexer.Lexer.get_t' · 
+complete · reranked · 8 hits
++00:38.3 HOST     retrieval search 'Find Python implementation and supporting helpers for sqlparse.format. Signature' · 
+complete · reranked · 8 hits
++00:44.7 TOOL     get_profile('') → functions=8, top=<method 'match' of 're.Pattern' objects>
++00:44.7 TOOL     get_call_context('FN-8120ba-003') → edges=6
++00:44.7 TOOL     get_call_context('FN-8120ba-005') → edges=10
++00:44.7 TOOL     get_call_context('FN-8120ba-001') → edges=9
++00:44.7 TOOL     get_call_context('FN-8120ba-002') → edges=7
++00:49.2 TOOL     read_source('SRC-8120ba-023') → path=sqlparse/engine/grouping.py, line=446, characters=687
++00:49.2 TOOL     read_source('SRC-8120ba-024') → path=sqlparse/engine/statement_splitter.py, line=151, characters=2289
++00:49.2 TOOL     read_source('SRC-8120ba-025') → path=sqlparse/filters/tokens.py, line=18, characters=178
++00:49.2 TOOL     read_source('SRC-8120ba-026') → path=sqlparse/utils.py, line=112, characters=155
++00:49.2 TOOL     read_source('SRC-8120ba-027') → path=sqlparse/utils.py, line=85, characters=816
++00:49.2 TOOL     read_source('SRC-8120ba-028') → path=sqlparse/sql.py, line=235, characters=659
++00:49.2 TOOL     read_source('SRC-8120ba-029') → path=sqlparse/utils.py, line=74, characters=185
++00:49.2 TOOL     read_source('SRC-8120ba-030') → path=sqlparse/engine/grouping.py, line=138, characters=1087
++00:53.3 TOOL     lookup_symbol('_group') → matches=1
++00:53.3 TOOL     lookup_symbol('find_delimited_spans') → matches=1
++00:53.3 TOOL     lookup_symbol('build_filter_stack') → matches=1
++00:53.3 TOOL     get_call_context('FN-8120ba-020') → edges=10
++00:53.3 TOOL     get_profile('FN-8120ba-022') → functions=1, top=process
++00:53.3 TOOL     get_profile('FN-8120ba-024') → functions=1, top=process
++00:53.3 TOOL     get_profile('FN-8120ba-027') → functions=1, top=process
++00:53.3 TOOL     get_profile('FN-8120ba-032') → functions=1, top=find_delimited_spans
++01:15.8 LIVE     InvestigationResult received (investigation) after 37.46 s · request 4 · tokens input=11390, 
+output=982, thinking=42
++01:15.8 LIVE     termination claim 'Finalized from the supplied profile, call edges, and source; no patch proposed.' 
+(not authoritative)
++01:15.8 LIVE     hypotheses proposed: lexer-regex-dispatch, grouping-traversal
++01:15.8 HOST     ▶ generate started (attempt 1)
++01:18.3 TOOL     read_source('DEF-8120ba-001') → path=sqlparse/lexer.py, line=106, characters=2283
++01:23.4 TOOL     lookup_symbol('set_SQL_REGEX') → matches=1
++01:23.4 TOOL     lookup_symbol('SQL_REGEX') → matches=0
++01:23.4 TOOL     lookup_symbol('Lexer') → matches=3
++01:25.9 TOOL     read_source('DEF-8120ba-018') → path=sqlparse/lexer.py, line=80, characters=264
++01:25.9 TOOL     read_source('DEF-8120ba-019') → path=sqlparse/lexer.py, line=22, characters=4096
++02:05.6 LIVE     CandidateProposal received (generation) after 49.771 s · request 8 · tokens input=3186, output=2525, 
+thinking=1873
++02:05.6 LIVE     candidate patch proposed for lexer-regex-dispatch
++02:05.6 HOST     ✓ patch validated d2eae10789c6 · sqlparse/lexer.py
++02:05.6 HOST     ▶ verify started
++02:05.7 DOCKER   correctness run started (candidate source)
++02:06.3 DOCKER   correctness run patch rejected (candidate) · 0.633 s
++02:06.3 HOST     ■ verification: patch_rejected · 0 passed / 0 failed · Missing required report fields; Malformed 
+collection evidence; Patch does not apply
++02:06.3 HOST     ▶ generate started (attempt 2)
++02:08.8 TOOL     lookup_symbol('set_SQL_REGEX') → matches=1
++02:11.5 TOOL     read_source('DEF-8120ba-018') → path=sqlparse/lexer.py, line=80, characters=264
++02:13.8 TOOL     lookup_symbol('SQL_REGEX') → matches=0
++02:27.7 LIVE     CandidateProposal received (generation) after 21.335 s · request 12 · tokens input=1350, output=868, 
+thinking=580
++02:27.7 LIVE     candidate patch proposed for lexer-regex-dispatch
++02:27.7 HOST     ✓ patch validated 63a8d7c2589d · sqlparse/lexer.py
++02:27.7 HOST     ▶ verify started
++02:27.7 DOCKER   correctness run started (candidate source)
++02:32.0 DOCKER   correctness run ok (candidate) · 4.265 s
++02:32.0 DOCKER   performance run started (candidate source)
++02:34.7 DOCKER   performance run ok (candidate) · workload 1.2179 s · 2.636 s
++02:34.7 DOCKER   performance run started (candidate source)
++02:37.3 DOCKER   performance run ok (candidate) · workload 1.2143 s · 2.589 s
++02:37.3 DOCKER   performance run started (candidate source)
++02:39.8 DOCKER   performance run ok (candidate) · workload 1.2514 s · 2.5 s
++02:39.8 DOCKER   performance run started (candidate source)
++02:42.3 DOCKER   performance run ok (candidate) · workload 1.2498 s · 2.488 s
++02:42.3 DOCKER   performance run started (candidate source)
++02:44.8 DOCKER   performance run ok (candidate) · workload 1.3352 s · 2.537 s
++02:44.8 DOCKER   performance run started (candidate source)
++02:47.2 DOCKER   performance run ok (candidate) · workload 1.2315 s · 2.408 s
++02:47.2 DOCKER   performance run started (candidate source)
++02:49.8 DOCKER   performance run ok (candidate) · workload 1.2423 s · 2.596 s
++02:49.9 HOST     ■ verification: no_significant_improvement · 512 passed / 0 failed · speedup 0.998× · band 
+0.924×–1.017× · Observed band does not reach minimum speedup
++02:49.9 HOST     ■ investigate skipped: investigation_budget
++02:49.9 HOST     ■ workflow completed: investigation_budget · final not run · 2 attempt(s) · 162.682 s
+LIVE MODEL FINDINGS (model-generated; references host-validated)
+  bottleneck: The measured sqlparse.format call took 1.7823 s, of which 1.7821 s was spent consuming FilterStack.run. 
+Grouping is the largest measured stage across the combined format and parse paths, and lexer regex dispatch is the 
+largest self-time hotspot across the full run. The profile does not establish which of those two costs is larger within 
+format alone. Reindentation accounts for 0.3221 s on the format path, about 18% of its total.
+  lexer-regex-dispatch: At each position not handled by a resolved delimiter span, the lexer tries regex rules in order 
+until one matches. The high match-call count is consistent with repeated failed rule probes being a substantial cost, 
+rather than the delimiter pre-scan. (risk: The profile does not show which rules are expensive or how often each fails. 
+Rule precedence and delimiter handling affect tokenization semantics, so a lower call count would not by itself 
+demonstrate equivalent behavior.)
+  grouping-traversal: Successive grouping passes may revisit the same token lists and sublists. Repeated token searches 
+and predicate checks can make traversal a substantial cost even when an individual check is cheap. (risk: Aggregate 
+counts do not identify which passes dominate format alone. Later passes see the token tree produced by earlier passes, 
+so repeated traversal is not necessarily redundant.)
+  host termination assessment: evidence_ready
+HOST VERDICT (authoritative)
+  workflow status: investigation_budget
+  independent confirmation: not run
+  attempt 1: patch_rejected · Missing required report fields; Malformed collection evidence; Patch does not apply; 
+Incomplete pytest session, collection error or deselection; Missing collect
+  attempt 2: no_significant_improvement · 0.9982× · Observed band does not reach minimum speedup
+  selected patch: none; nothing was applied to the host repository
+  report: 
+<repo>/artifacts/cli/custom/sqlparse-format/8120ba413db04eba9defe5fd7d
+aafc2d/8120ba413db04eba9defe5fd7daafc2d/result.json
+INFERENCE ACCOUNTING
+  LLM exposure $2.0869 → $2.2123 (+$0.1253, estimated)
+  SIE exposure $1.1104 → $1.1113 · 26 unresolved reservation(s)
+  authorization 54d9ab14cae943048cf52736ccc19cf3 consumed; outcome 
+<repo>/artifacts/cli/custom/sqlparse-format/authorizations/54d9ab14cae
+943048cf52736ccc19cf3.outcome.json
