@@ -103,9 +103,19 @@ def build_parser() -> argparse.ArgumentParser:
     optimize.add_argument("--approval", type=Path, help="approved live authorization manifest")
     optimize.add_argument(
         "--provider",
-        choices=["gemini", "openai"],
+        choices=["gemini", "openai", "superlinked"],
         default="gemini",
         help="model provider for a new live authorization request (default gemini)",
+    )
+    optimize.add_argument(
+        "--model-contract",
+        type=Path,
+        help="operator-approved Superlinked model contract (JSON); required for superlinked",
+    )
+    optimize.add_argument(
+        "--llm-run-usd",
+        type=float,
+        help="per-run LLM reservation cap for a new live request (default 2, at most 10)",
     )
     verify = commands.add_parser(
         "verify", parents=[common, with_artifacts], help="verify a patch in isolated containers"
@@ -160,6 +170,23 @@ def build_parser() -> argparse.ArgumentParser:
     index.add_argument(
         "--image-approval", type=Path, help="operator snapshot image-preparation approval"
     )
+    models = commands.add_parser("models", help="operator checks of Superlinked model contracts")
+    model_commands = models.add_subparsers(
+        dest="models_command", required=True, parser_class=Parser
+    )
+    smoke = model_commands.add_parser(
+        "smoke",
+        parents=[common, with_artifacts],
+        help="paid synthetic compatibility smoke; without --approval, a free preflight",
+    )
+    smoke.add_argument(
+        "--model-contract",
+        type=Path,
+        action="append",
+        default=[],
+        help="model contract to smoke (repeatable, run in the given order)",
+    )
+    smoke.add_argument("--approval", type=Path, help="approved single-use smoke manifest")
     report = repo_commands.add_parser(
         "report",
         parents=[common, with_artifacts],
@@ -243,6 +270,13 @@ def dispatch(
         from perfpilot.cli.doctor import doctor
 
         return run_docker(doctor(reporter, paths), reporter)
+    if args.command == "models" and args.models_command == "smoke":
+        from perfpilot.cli.smoke import SmokeRuntime, smoke
+
+        return run_docker(
+            smoke(args.model_contract, args.approval, reporter, live or SmokeRuntime(paths=paths)),
+            reporter,
+        )
     from perfpilot.cli import execute
 
     runtime = runtime or execute.Runtime(root=paths.artifacts)
@@ -263,6 +297,11 @@ def dispatch(
 
         if not args.live:
             raise UsageError("--approval for optimize requires --live")
+        from perfpilot.cli.live import ModelChoice
+
+        if args.approval is not None and (args.model_contract or args.llm_run_usd is not None):
+            raise UsageError("--model-contract and --llm-run-usd apply only to a new preflight")
+        choice = ModelChoice(args.provider, args.model_contract, args.llm_run_usd)
         live_runtime = live or LiveRuntime(paths=paths)
         if args.config is not None:
             from perfpilot.cli import custom_live
@@ -275,11 +314,12 @@ def dispatch(
                     reporter,
                     live_runtime,
                     provider=args.provider,
+                    choice=choice,
                 ),
                 reporter,
             )
         return run_docker(
-            optimize_live(args.task, args.approval, args.provider, reporter, live_runtime),
+            optimize_live(args.task, args.approval, args.provider, reporter, live_runtime, choice),
             reporter,
         )
     if args.command == "repo" and args.repo_command == "index":
@@ -408,6 +448,8 @@ def main(argv: Sequence[str] | None = None, *, runtime: Any = None, live: Any = 
     command = args.command
     if command == "repo":
         command = f"repo {args.repo_command}"
+    if command == "models":
+        command = f"models {args.models_command}"
     docker_command = command in {"optimize", "verify", "profile", "repo check", "repo index"}
     try:
         return int(dispatch(args, reporter, runtime, live))

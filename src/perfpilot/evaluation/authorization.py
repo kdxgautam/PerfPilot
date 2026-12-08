@@ -18,13 +18,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
+from perfpilot.agents.model_contract import ModelContract, catalog_failures
 from perfpilot.schemas.execution import Model
 from perfpilot.schemas.retrieval import SIE_REQUEST_CEILING, SIE_TOKEN_CEILING, SIE_USD_CEILING
 
 LIVE_TASKS = ("sympy__sympy-26063",)
 PROVIDER_MODELS = {"openai": "gpt-6.2-sol", "gemini": "gemini-4-neon"}
+# Superlinked models are approved one at a time through a ModelContract, not a fixed list.
+CONTRACT_PROVIDERS = ("superlinked",)
+# Operator-set ceiling on Superlinked account spend across both ledgers: SIE retrieval and
+# indexing in the SIE store plus Superlinked generation in the LLM ledger.
+SUPERLINKED_COMBINED_CEILING = 20.0
 MAX_SEARCHES = 12
 LLM_CUMULATIVE_CEILING = 20.0
 LLM_RUN_CEILING = 10.0
@@ -114,9 +120,17 @@ class LiveAuthorization(Model):
     reranking_model: str
     reranking_revision: str
     expected_new_embeddings: Literal[0] = 0
-    provider: Literal["openai", "gemini"]
+    provider: Literal["openai", "gemini", "superlinked"]
     model: str
-    reasoning: Literal["medium"] = "medium"
+    reasoning: Literal["medium", "none", "low", "high", "xhigh", "max", "model_default"] = "medium"
+    # M18: required for contract providers; binds model, reasoning, context and price basis.
+    model_contract: ModelContract | None = None
+    superlinked_combined_usd: float | None = Field(
+        default=None, gt=0, le=SUPERLINKED_COMBINED_CEILING
+    )
+    # M18: new manifests re-measure the baseline so model comparisons share fresh evidence;
+    # manifests written before M18 omit the field and keep their original behavior.
+    fresh_baseline: bool = False
     max_model_requests: int = Field(default=20, ge=1, le=20)
     max_searches: int = Field(default=MAX_SEARCHES, ge=0, le=MAX_SEARCHES)
     llm_run_usd: float = Field(gt=0, le=LLM_RUN_CEILING)
@@ -135,12 +149,24 @@ class LiveAuthorization(Model):
             raise ValueError("Original image must be a pinned sha256 identity")
         return value
 
-    @field_validator("model")
-    @classmethod
-    def known_model(cls, value: str) -> str:
-        if value not in PROVIDER_MODELS.values():
-            raise ValueError("Unsupported model contract")
-        return value
+    @model_validator(mode="after")
+    def known_model(self) -> LiveAuthorization:
+        if self.provider in PROVIDER_MODELS:
+            if self.model != PROVIDER_MODELS[self.provider] or self.reasoning != "medium":
+                raise ValueError("Unsupported model contract")
+            if self.model_contract is not None or self.superlinked_combined_usd is not None:
+                raise ValueError("Model contracts apply only to contract providers")
+            return self
+        contract = self.model_contract
+        if contract is None or self.superlinked_combined_usd is None:
+            raise ValueError("Contract providers require a model contract and combined ceiling")
+        if contract.provider != self.provider or contract.model != self.model:
+            raise ValueError("Model contract does not match the provider and model")
+        if contract.reasoning_label != self.reasoning:
+            raise ValueError("Model contract reasoning does not match the manifest")
+        if not self.fresh_baseline:
+            raise ValueError("Contract-provider runs require a fresh baseline measurement")
+        return self
 
     def consumption_path(self, root: Path) -> Path:
         return root / "authorizations" / f"{self.authorization_id}.consumed.json"
@@ -164,6 +190,8 @@ def check_authorization(
     sie_budget: dict[str, float | int],
     llm_exposure_usd: float,
     artifact_root: Path,
+    llm_catalog: dict[str, Any] | None = None,
+    superlinked_llm_exposure_usd: float = 0.0,
 ) -> list[str]:
     """Every failed prerequisite, identity or budget check; an empty list means authorized."""
     failures: list[str] = []
@@ -181,6 +209,8 @@ def check_authorization(
         sie_budget=sie_budget,
         llm_exposure_usd=llm_exposure_usd,
         artifact_root=artifact_root,
+        llm_catalog=llm_catalog,
+        superlinked_llm_exposure_usd=superlinked_llm_exposure_usd,
     )
 
 
@@ -195,11 +225,18 @@ def _identity_and_budget(
     sie_budget: dict[str, float | int],
     llm_exposure_usd: float,
     artifact_root: Path,
+    llm_catalog: dict[str, Any] | None = None,
+    superlinked_llm_exposure_usd: float = 0.0,
 ) -> list[str]:
     """Checks shared by the M14 and the M15 custom live authorizations."""
     failures: list[str] = []
-    if PROVIDER_MODELS[auth.provider] != auth.model:
-        failures.append("provider and model do not match an approved contract")
+    if auth.provider in PROVIDER_MODELS:
+        if PROVIDER_MODELS[auth.provider] != auth.model:
+            failures.append("provider and model do not match an approved contract")
+    else:
+        failures += model_contract_failures(
+            auth, llm_catalog, sie_budget, superlinked_llm_exposure_usd
+        )
     if Path(auth.artifact_root) != artifact_root:
         failures.append("artifact_root differs from the configured CLI artifact directory")
     expected = {
@@ -244,6 +281,48 @@ def _identity_and_budget(
     if auth.consumption_path(artifact_root).exists():
         failures.append("authorization already consumed")
     return failures
+
+
+def model_contract_failures(
+    auth: LiveAuthorization,
+    catalog_entry: dict[str, Any] | None,
+    sie_budget: dict[str, float | int],
+    superlinked_llm_exposure_usd: float,
+) -> list[str]:
+    """Contract-provider checks: the live catalog still matches, and the combined
+    Superlinked spend (retrieval plus generation, both ledgers) fits the combined ceiling."""
+    contract = auth.model_contract
+    if contract is None or auth.superlinked_combined_usd is None:
+        return ["model contract missing"]
+    failures = catalog_failures(contract, catalog_entry)
+    _, retrieval_usd = retrieval_reservation(auth.max_searches)
+    combined = (
+        float(sie_budget["settled_plus_reserved_usd"])
+        + superlinked_llm_exposure_usd
+        + retrieval_usd
+        + auth.llm_run_usd
+    )
+    if combined > auth.superlinked_combined_usd:
+        failures.append("combined Superlinked reservation cannot fit the combined ceiling")
+    return failures
+
+
+def llm_exposure_by_provider(ledger: Path, provider: str) -> float:
+    """Settled plus unresolved LLM exposure for one provider, read without writing."""
+    if not ledger.is_file():
+        return 0.0
+    db = sqlite3.connect(ledger.resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(attempts)")}
+        if "provider" not in columns:
+            return 0.0
+        value = db.execute(
+            "SELECT coalesce(sum(coalesce(settled,reserved)),0) FROM attempts WHERE provider=?",
+            (provider,),
+        ).fetchone()[0]
+    finally:
+        db.close()
+    return float(value)
 
 
 def consumption_record(
@@ -434,6 +513,8 @@ def check_custom_authorization(
     sie_budget: dict[str, float | int],
     llm_exposure_usd: float,
     artifact_root: Path,
+    llm_catalog: dict[str, Any] | None = None,
+    superlinked_llm_exposure_usd: float = 0.0,
 ) -> list[str]:
     """The M14 identity and budget checks plus the custom configuration binding."""
     failures: list[str] = []
@@ -459,4 +540,6 @@ def check_custom_authorization(
         sie_budget=sie_budget,
         llm_exposure_usd=llm_exposure_usd,
         artifact_root=artifact_root,
+        llm_catalog=llm_catalog,
+        superlinked_llm_exposure_usd=superlinked_llm_exposure_usd,
     )

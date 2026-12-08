@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "provider": "superlinked",
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "reasoning_effort": "high",
+  "structured_reasoning_effort": "none",
+  "max_output_tokens": 32768,
+  "min_context_tokens": 262144,
+  "price_basis": "published",
+  "input_usd_per_million": 0.3,
+  "output_usd_per_million": 1.2,
+  "price_source": "Superlinked Serverless list price effective December 3, 2026",
+  "request_timeout_seconds": 90,
+  "catalog_digest": "1ea0962966e214dc84dd44eb43e830ac730cbc707288705e38505279e1616ead"
+}

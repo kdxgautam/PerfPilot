@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "provider": "superlinked",
+  "model": "Qwen/Qwen3.8-27B-FP8:h100-256k-batch-no-spec",
+  "max_output_tokens": 16384,
+  "min_context_tokens": 262144,
+  "price_basis": "operator_ceiling",
+  "input_usd_per_million": 2.0,
+  "output_usd_per_million": 8.0,
+  "price_source": "Operator ceiling: the 256k profile price is unpublished; default-route list price is $0.25 in, $2.75 out.",
+  "request_timeout_seconds": 90,
+  "catalog_digest": "3b2acbafd862b66416a868625cc0b3903ee881be2210931409ea195b4a86e773"
+}

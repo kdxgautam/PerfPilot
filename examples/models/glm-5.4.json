@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "provider": "superlinked",
+  "model": "zai-org/GLM-5.4",
+  "max_output_tokens": 32768,
+  "min_context_tokens": 262144,
+  "price_basis": "operator_ceiling",
+  "input_usd_per_million": 3.0,
+  "output_usd_per_million": 9.0,
+  "price_source": "Operator ceiling: Superlinked publishes no GLM-5.4 price; about 2x the Z.ai direct list price ($1.40 in, $4.40 out). Settled from X-SIE-Credits-Debited.",
+  "request_timeout_seconds": 180,
+  "catalog_digest": "99a73bb290a960e08830f080137eebd221e2fb3ab53aa3d3f53e56366c9d43f6"
+}

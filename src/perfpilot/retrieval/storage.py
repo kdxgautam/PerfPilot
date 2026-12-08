@@ -32,6 +32,9 @@ class Store:
     def __init__(self, root: Path, limit: int = 2 * 1024**3) -> None:
         self.root = root.absolute()
         self.limit = limit
+        # Optional cross-ledger guard (M18 combined Superlinked ceiling); duck-typed so the
+        # retrieval layer does not depend on the LLM ledger.
+        self.admission: Any = None
         fd = directory(self.root)
         try:
             for name in [
@@ -222,6 +225,23 @@ class Store:
         if not 0 < request_limit <= SIE_REQUEST_CEILING or not 0 < token_limit <= SIE_TOKEN_CEILING:
             raise ValueError("Invalid budget reservation")
         self.check_space(65536)
+        if self.admission is not None:
+            with self.admission.admit(amount, BudgetExhausted):
+                return self._reserve(
+                    kind, model, amount, tokens, ceiling, request_limit, token_limit
+                )
+        return self._reserve(kind, model, amount, tokens, ceiling, request_limit, token_limit)
+
+    def _reserve(
+        self,
+        kind: str,
+        model: str,
+        amount: float,
+        tokens: int,
+        ceiling: float,
+        request_limit: int,
+        token_limit: int,
+    ) -> int:
         self.db.execute("BEGIN IMMEDIATE")
         try:
             spent, count, used = self.db.execute(

@@ -1,0 +1,818 @@
+{
+  "kind": "perfpilot_model_smoke_evidence",
+  "authorization_id": "bd624153965342eba19b34b41559df65",
+  "scenario_sha256": "ac593fef1e862a640a5349933ad0e135f70640739326235b20620c07fddfdfc2",
+  "total_cap_usd": 0.7,
+  "recorded_at": "2026-12-08T21:00:15.138134+00:00",
+  "summary": [
+    {
+      "model": "zai-org/GLM-5.4",
+      "status": "failed",
+      "requests": 6,
+      "billed_requests": 5,
+      "unresolved": 0,
+      "actual_usd": 0.05591,
+      "contract_price_usd": 0.114894,
+      "max_latency_seconds": 149.52,
+      "stop": false
+    },
+    {
+      "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "status": "completed",
+      "requests": 7,
+      "billed_requests": 7,
+      "unresolved": 0,
+      "actual_usd": 0.00736,
+      "contract_price_usd": 0.0073302,
+      "max_latency_seconds": 17.933,
+      "stop": false
+    }
+  ],
+  "models": [
+    {
+      "model": "zai-org/GLM-5.4",
+      "reasoning_effort": "model_default",
+      "structured_reasoning_effort": "catalog_default",
+      "price_basis": "operator_ceiling",
+      "contract_prices_usd_per_million": [
+        3.0,
+        9.0
+      ],
+      "max_output_tokens": 16384,
+      "run_cap_usd": 0.62,
+      "phases": {
+        "investigation": {
+          "schema_valid": true,
+          "reference_problems": [],
+          "result": {
+            "bottleneck": "Linear membership scans over the growing result list in dedupe_sorted",
+            "observations": [
+              "FN-17f57f-001 identifies dedupe_sorted in synthetic/dedupe.py as the dominant function: 1 call, 0.97 cumulative share, 0.95 self share, with hot line 'if value not in result:'.",
+              "SRC-17f57f-001 shows the full function: it iterates over sorted(values), tests 'value not in result' against a plain list, and appends unseen values.",
+              "The workload supplies 20,000 values with only 500 distinct values, so sorted(values) yields 40 adjacent copies of each distinct value."
+            ],
+            "hypotheses": [
+              {
+                "id": "H1",
+                "observation": "The hot line is the membership test, and self time dominates cumulative time, so the cost is inside this function rather than in callees.",
+                "mechanism": "result is a list, so 'value not in result' performs a linear scan of all previously appended distinct values. The code ignores the fact that sorted(values) places equal values adjacently, and re-scans the distinct-value prefix for every one of the 20,000 inputs. With 500 distinct values, the 39 duplicate occurrences of each value scan prefixes of increasing length, totaling on the order of 5 million list-element visits. The post-sort loop is therefore O(N * D), degrading toward O(N^2) as the distinct count grows.",
+                "risk": "Low. This is a direct reading of the measured hot line and the source.",
+                "function_ids": [
+                  "FN-17f57f-001"
+                ],
+                "chunk_ids": [
+                  "SRC-17f57f-001"
+                ]
+              },
+              {
+                "id": "H2",
+                "observation": "The function also performs an unconditional sorted(values) over all 20,000 inputs, but the profile attributes the dominant self time to the membership test rather than to sorting.",
+                "mechanism": "sorted(values) copies and sorts the full input, costing O(N log N) time and O(N) temporary storage even though most values are duplicates. This is a residual cost that should only be re-measured after H1 is addressed; if it then dominates and hashability is guaranteed, sorting a set of distinct values would sort at most 500 values for this workload.",
+                "risk": "Low priority. The profile does not identify sorting as the current hot spot.",
+                "function_ids": [
+                  "FN-17f57f-001"
+                ],
+                "chunk_ids": [
+                  "SRC-17f57f-001"
+                ]
+              }
+            ],
+            "uncertainty": "H2's residual magnitude is unmeasured; the profile only establishes that the membership test dominates today. Hashability of values is not established by the supplied evidence, so a set-based rewrite is not assumed safe.",
+            "termination_reason": "Sufficient evidence collected: the profile hot line and the complete source jointly explain the dominant cost, and no further references are needed."
+          }
+        }
+      },
+      "status": "failed",
+      "error": {
+        "type": "APIStatusError",
+        "message": "Error code: 402 - This API key reached its spend limit; the org wallet is unaffected."
+      },
+      "elapsed_seconds": 185.625,
+      "tool_trace": [
+        {
+          "tool": "get_profile",
+          "argument": "FN-17f57f-001",
+          "ok": true
+        },
+        {
+          "tool": "read_source",
+          "argument": "SRC-17f57f-001",
+          "ok": true
+        },
+        {
+          "tool": "read_source",
+          "argument": "SRC-17f57f-001",
+          "ok": true
+        }
+      ],
+      "requests": 6,
+      "billing": [
+        {
+          "phase": "tool_round",
+          "reasoning_effort": "model_default",
+          "input_bytes": 2584,
+          "max_output_tokens": 16384,
+          "reservation_usd": 0.167496,
+          "latency_seconds": 7.614,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "126",
+          "x-sie-credits-debited-decimal": "126.000000",
+          "x-sie-request-id": "01a25771-1f36-7f43-859d-6a9053bd6d94",
+          "prompt_tokens": 631,
+          "completion_tokens": 85,
+          "reasoning_tokens": 65,
+          "cached_tokens": 512,
+          "usage_reported": true,
+          "contract_price_usd": 0.002658,
+          "finish_reason": "tool_calls",
+          "tool_calls": 1,
+          "content_chars": 0,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.00126
+        },
+        {
+          "phase": "tool_round",
+          "reasoning_effort": "model_default",
+          "input_bytes": 3128,
+          "max_output_tokens": 16384,
+          "reservation_usd": 0.169128,
+          "latency_seconds": 5.041,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "113",
+          "x-sie-credits-debited-decimal": "113.000000",
+          "x-sie-request-id": "01a25771-3ad5-78e1-8d72-9668d9993458",
+          "prompt_tokens": 744,
+          "completion_tokens": 20,
+          "reasoning_tokens": 0,
+          "cached_tokens": 512,
+          "usage_reported": true,
+          "contract_price_usd": 0.002412,
+          "finish_reason": "tool_calls",
+          "tool_calls": 1,
+          "content_chars": 0,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.00113
+        },
+        {
+          "phase": "tool_round",
+          "reasoning_effort": "model_default",
+          "input_bytes": 3898,
+          "max_output_tokens": 16384,
+          "reservation_usd": 0.171438,
+          "latency_seconds": 149.52,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "4716",
+          "x-sie-credits-debited-decimal": "4716.000000",
+          "x-sie-request-id": "01a25771-4e9a-7be3-bad5-1e545fb0d1ce",
+          "prompt_tokens": 883,
+          "completion_tokens": 10435,
+          "reasoning_tokens": 9483,
+          "cached_tokens": 704,
+          "usage_reported": true,
+          "contract_price_usd": 0.096564,
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 4016,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.04716
+        },
+        {
+          "phase": "structured",
+          "reasoning_effort": "model_default",
+          "input_bytes": 9949,
+          "max_output_tokens": 16384,
+          "reservation_usd": 0.189591,
+          "latency_seconds": 13.954,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "543",
+          "x-sie-credits-debited-decimal": "543.000000",
+          "x-sie-request-id": "01a25773-96a1-7092-9bfa-16bb2c0c6780",
+          "prompt_tokens": 1387,
+          "completion_tokens": 792,
+          "reasoning_tokens": 133,
+          "cached_tokens": 0,
+          "usage_reported": true,
+          "contract_price_usd": 0.011289,
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 2720,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.00543
+        },
+        {
+          "phase": "tool_round",
+          "reasoning_effort": "model_default",
+          "input_bytes": 1945,
+          "max_output_tokens": 16384,
+          "reservation_usd": 0.165579,
+          "latency_seconds": 7.123,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "93",
+          "x-sie-credits-debited-decimal": "93.000000",
+          "x-sie-request-id": "01a25773-cd22-73d0-9e97-531993373443",
+          "prompt_tokens": 516,
+          "completion_tokens": 47,
+          "reasoning_tokens": 27,
+          "cached_tokens": 256,
+          "usage_reported": true,
+          "contract_price_usd": 0.001971,
+          "finish_reason": "tool_calls",
+          "tool_calls": 1,
+          "content_chars": 0,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.00093
+        },
+        {
+          "phase": "tool_round",
+          "reasoning_effort": "model_default",
+          "input_bytes": 2715,
+          "max_output_tokens": 16384,
+          "reservation_usd": 0.167889,
+          "latency_seconds": 2.244,
+          "error_type": "APIStatusError",
+          "http_status": 402,
+          "error_code": "KEY_SPEND_LIMIT_EXCEEDED",
+          "sie_header_names": [
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps"
+          ],
+          "settlement": "not_run_zero",
+          "charge_usd": 0.0
+        }
+      ],
+      "usage": [
+        {
+          "input": 631,
+          "output": 85,
+          "thinking": 65
+        },
+        {
+          "input": 744,
+          "output": 20,
+          "thinking": 0
+        },
+        {
+          "input": 883,
+          "output": 10435,
+          "thinking": 9483
+        },
+        {
+          "input": 1387,
+          "output": 792,
+          "thinking": 133
+        },
+        {
+          "input": 516,
+          "output": 47,
+          "thinking": 27
+        }
+      ],
+      "stop": false
+    },
+    {
+      "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "reasoning_effort": "high",
+      "structured_reasoning_effort": "none",
+      "price_basis": "published",
+      "contract_prices_usd_per_million": [
+        0.3,
+        1.2
+      ],
+      "max_output_tokens": 16384,
+      "run_cap_usd": 0.08,
+      "phases": {
+        "investigation": {
+          "schema_valid": true,
+          "reference_problems": [],
+          "result": {
+            "bottleneck": "Inside dedupe_sorted (FN-586276-001, synthetic/dedupe.py:4), the hot line `if value not in result:` performs a linear membership scan over the growing `result` list for every one of the 20,000 input elements. With 500 distinct values the list reaches 500 entries, so each cycle of 500 elements costs sum(0..499) = 124,750 equality checks; across 40 cycles that is roughly 5.0M interpreted comparisons, making the loop O(n*k) instead of O(n). Self share 0.95 on that line, with cumulative 0.97, confirms the cost is in the function's own loop body rather than in sorted() or a callee.",
+            "observations": [
+              "FN-586276-001: dedupe_sorted called once, cumulative_share 0.97, self_share 0.95, hot_line `if value not in result:`.",
+              "SRC-586276-001: result is a plain list; membership is tested with `value not in result` and appended with result.append(value).",
+              "SRC-586276-001: input is sorted first, so duplicates are already adjacent, yet the code re-scans the whole accumulated list for each element.",
+              "Cumulative share (0.97) is only slightly above self share (0.95), indicating no significant downstream callee hotspot; the loop itself is the cost.",
+              "Workload has 20,000 elements but only 500 distinct values, so ~19,500 iterations are rejected duplicates that each pay a full or partial list scan.",
+              "Estimated comparison count for the workload: 40 cycles x sum(0..499) = ~5.0M interpreted equality checks."
+            ],
+            "hypotheses": [
+              {
+                "id": "H1",
+                "observation": "The hot line `if value not in result:` accounts for 0.95 self share, and `result` is a list built by append in the same loop.",
+                "mechanism": "`value not in result` on a list is a linear scan, so each iteration costs O(len(result)); as result grows to 500 entries the loop becomes O(n*k) = O(20,000 x 500) interpreted comparisons instead of O(n).",
+                "risk": "Replacing the scan with a check against the last accepted element changes semantics if the input were ever unsorted; the fix is only valid because sorted() precedes the loop.",
+                "function_ids": [
+                  "FN-586276-001"
+                ],
+                "chunk_ids": [
+                  "SRC-586276-001"
+                ]
+              },
+              {
+                "id": "H2",
+                "observation": "The workload is i % 500, so each distinct value is introduced once and then re-encountered 39 more times, and the profile shows the cost concentrated in the membership test.",
+                "mechanism": "Rejected duplicates each pay a scan whose length averages about half the current list size (~250), so the dominant cost is the number of duplicate rejections times mean scan length, not the number of distinct values; this is why 20,000 inputs producing 500 outputs is pathological.",
+                "risk": "The mean-scan figure is an arithmetic estimate from the stated workload, not a measured quantity; a different input distribution would shift the constant factor.",
+                "function_ids": [
+                  "FN-586276-001"
+                ],
+                "chunk_ids": [
+                  "SRC-586276-001"
+                ]
+              },
+              {
+                "id": "H3",
+                "observation": "sorted(values) is called before the loop, but self share 0.95 is attributed to the membership line rather than to the builtin.",
+                "mechanism": "Sorting is O(n log n) in C and would be attributed outside the function's self time; with self share 0.95 on the `if` line, sorting is at most a minor part of the remaining ~0.05 and is not the bottleneck.",
+                "risk": "This is a rejection of an alternative based on attribution shares; if profiling attribution were inaccurate, the split between sort and loop could be misestimated.",
+                "function_ids": [
+                  "FN-586276-001"
+                ],
+                "chunk_ids": [
+                  "SRC-586276-001"
+                ]
+              }
+            ],
+            "uncertainty": "Evidence is limited to one function's aggregate measurements and its 10-line source; no per-line timing, no call counts for the membership test, and no measurement of sorted() separately. The ~5.0M comparison figure and the ~250 mean scan length are arithmetic estimates derived from the stated workload, not measured values. The proposed remedies (comparing against result[-1], dict.fromkeys, itertools.groupby) were not executed or profiled, so their speedup is inferred from complexity rather than demonstrated.",
+            "termination_reason": "Bottleneck localized to the linear membership scan on the hot line of FN-586276-001, corroborated by its source in SRC-586276-001 and by the self-share/cumulative-share split; no further evidence is m"
+          }
+        },
+        "candidate": {
+          "schema_valid": true,
+          "hypothesis_matches": true,
+          "patch_problems": [
+            "patch targets [\"synthetic/dedupe.py+++ b/synthetic/dedupe.py@@ -4,7 +4,7 @@ def dedupe_sorted(values):     '''Return the distinct values in ascending order.'''     result = []     for value in sorted(values):-        if value not in result:+        if not result or value != result[-1]:             result.append(value)     return result\"], expected only synthetic/dedupe.py"
+          ],
+          "result": {
+            "hypothesis_id": "H1",
+            "rationale": "Source confirms the quadratic membership test: `result` is a plain list and `value not in result` performs a linear `==` scan over the growing list, giving O(n*k) interpreted comparisons (~10M for 20,000 inputs over 500 distinct keys). Since the loop already iterates `sorted(values)`, equal elements are contiguous, so membership reduces to comparing against the last appended element, an O(1) check. This removes the quadratic term while leaving the sort and the output ordering contract untouched.",
+            "patch": "--- a/synthetic/dedupe.py+++ b/synthetic/dedupe.py@@ -4,7 +4,7 @@ def dedupe_sorted(values):     '''Return the distinct values in ascending order.'''     result = []     for value in sorted(values):-        if value not in result:+        if not result or value != result[-1]:             result.append(value)     return result",
+            "preservation": "Function name, signature, and return value are unchanged. Because `sorted(values)` places all mutually equal elements in contiguous runs, `value not in result` is equivalent to `not result or value != result[-1]`, using the same `==` relation as `list.__contains__`. Corner cases match the original: 0.0/-0.0 dedupe, repeated nans are all appended (nan never equal), and empty/single-element inputs behave identically. `sorted(values)` is untouched, so ascending output order is preserved for every input.",
+            "risks": "The optimization depends on the pre-existing `sorted(...)` in the loop header; it is not a general-purpose dedupe and would be incorrect for unsorted input (a `set` guard would be needed there, out of scope). No auxiliary set is allocated, so memory behavior is unchanged. Verify by comparing against the original on the stated workload and on edge cases [], [1], [1, 1], [2, 1, 2], and [nan, nan, 1.0] (comparing nan cases by repr)."
+          }
+        }
+      },
+      "status": "completed",
+      "elapsed_seconds": 69.193,
+      "tool_trace": [
+        {
+          "tool": "get_profile",
+          "argument": "FN-586276-001",
+          "ok": true
+        },
+        {
+          "tool": "read_source",
+          "argument": "SRC-586276-001",
+          "ok": true
+        },
+        {
+          "tool": "read_source",
+          "argument": "SRC-586276-001",
+          "ok": true
+        }
+      ],
+      "requests": 7,
+      "billing": [
+        {
+          "phase": "tool_round",
+          "reasoning_effort": "high",
+          "input_bytes": 2633,
+          "max_output_tokens": 16384,
+          "reservation_usd": 0.0216795,
+          "latency_seconds": 5.356,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "30",
+          "x-sie-credits-debited-decimal": "30.000000",
+          "x-sie-request-id": "01a25773-f9a4-7bd3-a497-1afd1424a1d9",
+          "prompt_tokens": 768,
+          "completion_tokens": 57,
+          "reasoning_tokens": 0,
+          "cached_tokens": 640,
+          "usage_reported": true,
+          "contract_price_usd": 0.0002988,
+          "finish_reason": "tool_calls",
+          "tool_calls": 1,
+          "content_chars": 0,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.0003
+        },
+        {
+          "phase": "tool_round",
+          "reasoning_effort": "high",
+          "input_bytes": 3179,
+          "max_output_tokens": 16384,
+          "reservation_usd": 0.0218433,
+          "latency_seconds": 1.985,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "33",
+          "x-sie-credits-debited-decimal": "33.000000",
+          "x-sie-request-id": "01a25774-0715-7aa3-be7c-21ae7b49d03e",
+          "prompt_tokens": 915,
+          "completion_tokens": 46,
+          "reasoning_tokens": 0,
+          "cached_tokens": 640,
+          "usage_reported": true,
+          "contract_price_usd": 0.0003297,
+          "finish_reason": "tool_calls",
+          "tool_calls": 1,
+          "content_chars": 0,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.00033
+        },
+        {
+          "phase": "tool_round",
+          "reasoning_effort": "high",
+          "input_bytes": 3951,
+          "max_output_tokens": 16384,
+          "reservation_usd": 0.0220749,
+          "latency_seconds": 16.871,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "195",
+          "x-sie-credits-debited-decimal": "195.000000",
+          "x-sie-request-id": "01a25774-0ed0-7fc1-860c-e8b10f0896e3",
+          "prompt_tokens": 1094,
+          "completion_tokens": 1346,
+          "reasoning_tokens": 366,
+          "cached_tokens": 896,
+          "usage_reported": true,
+          "contract_price_usd": 0.0019434,
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 3827,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.00195
+        },
+        {
+          "phase": "structured",
+          "reasoning_effort": "none",
+          "input_bytes": 9736,
+          "max_output_tokens": 16384,
+          "reservation_usd": 0.0238104,
+          "latency_seconds": 12.845,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "187",
+          "x-sie-credits-debited-decimal": "187.000000",
+          "x-sie-request-id": "01a25774-50b6-75c0-b5c0-09338b1cb73e",
+          "prompt_tokens": 1987,
+          "completion_tokens": 1054,
+          "reasoning_tokens": 0,
+          "cached_tokens": 0,
+          "usage_reported": true,
+          "contract_price_usd": 0.0018609,
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 4204,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.00187
+        },
+        {
+          "phase": "tool_round",
+          "reasoning_effort": "high",
+          "input_bytes": 1679,
+          "max_output_tokens": 16384,
+          "reservation_usd": 0.0213933,
+          "latency_seconds": 6.105,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "25",
+          "x-sie-credits-debited-decimal": "25.000000",
+          "x-sie-request-id": "01a25774-8301-7810-b723-2f569ce1e795",
+          "prompt_tokens": 589,
+          "completion_tokens": 54,
+          "reasoning_tokens": 0,
+          "cached_tokens": 384,
+          "usage_reported": true,
+          "contract_price_usd": 0.0002415,
+          "finish_reason": "tool_calls",
+          "tool_calls": 1,
+          "content_chars": 0,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.00025
+        },
+        {
+          "phase": "tool_round",
+          "reasoning_effort": "high",
+          "input_bytes": 2451,
+          "max_output_tokens": 16384,
+          "reservation_usd": 0.0216249,
+          "latency_seconds": 17.933,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "174",
+          "x-sie-credits-debited-decimal": "174.000000",
+          "x-sie-request-id": "01a25774-9aff-7912-a5ea-54de6c21af1f",
+          "prompt_tokens": 768,
+          "completion_tokens": 1257,
+          "reasoning_tokens": 577,
+          "cached_tokens": 0,
+          "usage_reported": true,
+          "contract_price_usd": 0.0017388,
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 2658,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.00174
+        },
+        {
+          "phase": "structured",
+          "reasoning_effort": "none",
+          "input_bytes": 5974,
+          "max_output_tokens": 16384,
+          "reservation_usd": 0.0226818,
+          "latency_seconds": 7.997,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "92",
+          "x-sie-credits-debited-decimal": "92.000000",
+          "x-sie-request-id": "01a25774-e0fd-7411-b1dd-f97f26cc4e1b",
+          "prompt_tokens": 1269,
+          "completion_tokens": 447,
+          "reasoning_tokens": 0,
+          "cached_tokens": 0,
+          "usage_reported": true,
+          "contract_price_usd": 0.0009171,
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 1851,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.00092
+        }
+      ],
+      "usage": [
+        {
+          "input": 768,
+          "output": 57,
+          "thinking": 0
+        },
+        {
+          "input": 915,
+          "output": 46,
+          "thinking": 0
+        },
+        {
+          "input": 1094,
+          "output": 1346,
+          "thinking": 366
+        },
+        {
+          "input": 1987,
+          "output": 1054,
+          "thinking": 0
+        },
+        {
+          "input": 589,
+          "output": 54,
+          "thinking": 0
+        },
+        {
+          "input": 768,
+          "output": 1257,
+          "thinking": 577
+        },
+        {
+          "input": 1269,
+          "output": 447,
+          "thinking": 0
+        }
+      ],
+      "stop": false
+    }
+  ]
+}

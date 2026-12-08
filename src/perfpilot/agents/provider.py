@@ -31,6 +31,8 @@ except ImportError:  # pragma: no cover - depends on the installed SDK transport
 MAX_TOOL_RESPONSE_BYTES = 16 * 1024
 MAX_TOOL_HISTORY_BYTES = 48 * 1024
 RETRY_BACKOFF_SECONDS = 1.0
+# A provider-requested wait (Retry-After) longer than this is not waited out; the error is raised.
+MAX_RETRY_AFTER_SECONDS = 60.0
 GENERIC_TOOL_DESCRIPTION = "Read bounded, approved performance or source evidence"
 TOOL_DESCRIPTIONS = {
     "get_profile": (
@@ -117,13 +119,16 @@ async def call_with_retry(
     *,
     retry_limit: int,
     retryable: Callable[[BaseException], bool],
+    retry_delay: Callable[[BaseException], float | None] | None = None,
 ) -> Any:
     """Run one logical request with bounded transport retries.
 
     Every physical attempt reserves its own ledger row inside ``attempt``. A retry is made
     only while ``provider.requests < retry_limit``, the deadline allows it and the ledger
     accepts the new reservation; otherwise the triggering error is raised unchanged.
-    Cancellation is never caught, including during backoff.
+    Cancellation is never caught, including during backoff. ``retry_delay`` (optional) returns
+    a provider-requested wait such as Retry-After; a wait above ``MAX_RETRY_AFTER_SECONDS``
+    skips the retry. Without it the fixed backoff applies, as before.
     """
     retries_used = 0
     failure: Exception | None = None
@@ -145,13 +150,23 @@ async def call_with_retry(
         if reason is not None:
             await _skip(provider, reason, failure)
             raise failure
+        delay = RETRY_BACKOFF_SECONDS
+        payload: dict[str, Any] = {}
+        if retry_delay is not None:
+            wanted = retry_delay(failure)
+            if wanted is not None:
+                if wanted > MAX_RETRY_AFTER_SECONDS:
+                    await _skip(provider, "retry_after_too_long", failure)
+                    raise failure
+                delay = max(delay, wanted)
+            payload["delay_seconds"] = delay
         retries_used += 1
         await _emit(
             provider,
             "model_retry",
-            {"attempt": retries_used + 1, "error_type": type(failure).__name__},
+            {"attempt": retries_used + 1, "error_type": type(failure).__name__, **payload},
         )
-        await asyncio.sleep(RETRY_BACKOFF_SECONDS)
+        await asyncio.sleep(delay)
         reason = _skip_reason(provider, retry_limit)
         if reason is not None:
             await _skip(provider, reason, failure)

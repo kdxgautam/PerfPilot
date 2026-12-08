@@ -26,17 +26,22 @@ from perfpilot.cli.output import Reporter
 from perfpilot.cli.settings import Paths, resolve_paths, setting
 from perfpilot.cli.tasks import build_spec, get_task
 from perfpilot.evaluation.authorization import (
+    CONTRACT_PROVIDERS,
     LIVE_TASKS,
+    LLM_RUN_CEILING,
     PROVIDER_MODELS,
     SIE_REQUEST_CEILING,
     SIE_TOKEN_CEILING,
     SIE_USD_CEILING,
+    SUPERLINKED_COMBINED_CEILING,
     LiveAuthorization,
     check_authorization,
     consume_once,
     consumption_record,
     llm_exposure,
+    llm_exposure_by_provider,
     load_authorization,
+    model_contract_failures,
     representation_aggregate,
     retrieval_reservation,
     sie_budget_readonly,
@@ -93,6 +98,7 @@ def _make_search(index: Any, paths: Paths, auth: LiveAuthorization) -> Any:
     from perfpilot.schemas.retrieval import InferenceConfig
 
     url, key = credentials(paths.settings)
+    attach_combined(index.store, paths, getattr(auth, "superlinked_combined_usd", None))
     return SIEProvider(
         index.store,
         url,
@@ -105,7 +111,52 @@ def _make_search(index: Any, paths: Paths, auth: LiveAuthorization) -> Any:
     )
 
 
+def combined_ceiling(paths: Paths, ceiling: float | None = None) -> Any:
+    """The cross-ledger guard every Superlinked reservation (SIE or generation) passes."""
+    from perfpilot.agents.combined_budget import CombinedCeiling
+
+    return CombinedCeiling(
+        paths.retrieval / "index.sqlite",
+        paths.ledger,
+        SUPERLINKED_COMBINED_CEILING if ceiling is None else ceiling,
+    )
+
+
+def attach_combined(store: Any, paths: Paths, ceiling: float | None = None) -> None:
+    """Make every SIE reservation in this store pass the combined Superlinked ceiling."""
+    if Path(store.root).resolve() != paths.retrieval.resolve():
+        raise Refused("SIE store differs from the configured retrieval ledger")
+    store.admission = combined_ceiling(paths, ceiling)
+
+
+def _superlinked_key(paths: Paths) -> str:
+    key = setting("SUPERLINKED_API_KEY", paths.settings) or setting("SIE_API_KEY", paths.settings)
+    if not key:
+        raise Refused("Missing credentials for live execution: SIE_API_KEY")
+    return key
+
+
+async def _model_catalog(paths: Paths, model: str) -> dict[str, Any] | None:
+    """Free authenticated catalog read for one generation model."""
+    from perfpilot.agents.model_contract import SUPERLINKED_URL, fetch_catalog_entry
+
+    return await fetch_catalog_entry(SUPERLINKED_URL, _superlinked_key(paths), model)
+
+
 def _make_model(auth: LiveAuthorization, paths: Paths) -> Any:
+    if auth.provider == "superlinked":
+        from perfpilot.agents.superlinked_provider import SuperlinkedProvider
+
+        assert auth.model_contract is not None  # enforced by the manifest validator
+        assert auth.superlinked_combined_usd is not None
+        return SuperlinkedProvider(
+            _superlinked_key(paths),
+            auth.model_contract,
+            combined=combined_ceiling(paths, auth.superlinked_combined_usd),
+            ledger=paths.ledger,
+            run_limit=auth.llm_run_usd,
+            cumulative_limit=auth.llm_cumulative_usd,
+        )
     if auth.provider == "openai":
         from perfpilot.agents.openai_provider import OpenAIProvider
 
@@ -167,6 +218,70 @@ class LiveRuntime:
     sie_budget: Any = sie_budget_readonly
     llm_exposure: Any = llm_exposure
     extra: dict[str, Any] = field(default_factory=dict)
+    model_catalog: Any = _model_catalog
+    provider_exposure: Any = llm_exposure_by_provider
+
+
+@dataclass(frozen=True)
+class ModelChoice:
+    """The operator's model request for a new manifest (provider plus optional contract)."""
+
+    provider: str = "gemini"
+    contract_path: Path | None = None
+    llm_run_usd: float | None = None
+
+
+async def model_terms(choice: ModelChoice, rt: LiveRuntime, sie: dict[str, Any]) -> dict[str, Any]:
+    """Manifest fields for the chosen model; contract models are checked against the catalog."""
+    run_usd = DEFAULT_LLM_RUN_USD if choice.llm_run_usd is None else choice.llm_run_usd
+    if not 0 < run_usd <= LLM_RUN_CEILING:
+        raise Refused(f"LLM per-run cap must be above $0 and at most ${LLM_RUN_CEILING:.2f}")
+    if choice.provider in PROVIDER_MODELS:
+        if choice.contract_path is not None:
+            raise Refused("--model-contract applies only to --provider superlinked")
+        return {
+            "model": PROVIDER_MODELS[choice.provider],
+            "llm_run_usd": run_usd,
+            "fresh_baseline": True,
+        }
+    if choice.provider not in CONTRACT_PROVIDERS:
+        raise Refused(f"Unknown provider {choice.provider!r}")
+    if choice.contract_path is None:
+        raise Refused("--provider superlinked needs an operator-approved --model-contract file")
+    from perfpilot.agents.model_contract import catalog_failures, load_contract
+
+    try:
+        contract = load_contract(choice.contract_path)
+    except ValueError as error:
+        raise Refused(f"Invalid model contract: {str(error)[:400]}") from None
+    entry = await rt.model_catalog(rt.paths, contract.model)
+    failures = catalog_failures(contract, entry)
+    if failures:
+        raise Refused("Model contract refused: " + "; ".join(failures))
+    terms: dict[str, Any] = {
+        "model": contract.model,
+        "reasoning": contract.reasoning_label,
+        "model_contract": contract,
+        "superlinked_combined_usd": SUPERLINKED_COMBINED_CEILING,
+        "llm_run_usd": run_usd,
+        "fresh_baseline": True,
+    }
+    probe = LiveAuthorization.model_construct(provider="superlinked", max_searches=12, **terms)
+    exposure = rt.provider_exposure(rt.paths.ledger, "superlinked")
+    combined = model_contract_failures(probe, entry, sie, exposure)
+    if combined:
+        raise Refused("Model contract refused: " + "; ".join(combined))
+    return terms
+
+
+async def contract_inputs(auth: LiveAuthorization, rt: LiveRuntime) -> dict[str, Any]:
+    """Catalog entry and provider exposure for re-checking a contract manifest; none otherwise."""
+    if auth.provider not in CONTRACT_PROVIDERS:
+        return {}
+    return {
+        "llm_catalog": await rt.model_catalog(rt.paths, auth.model),
+        "superlinked_llm_exposure_usd": rt.provider_exposure(rt.paths.ledger, auth.provider),
+    }
 
 
 def credential_check(paths: Paths, provider: str) -> list[str]:
@@ -175,6 +290,8 @@ def credential_check(paths: Paths, provider: str) -> list[str]:
         setting("SUPERLINKED_API_KEY", paths.settings) or setting("SIE_API_KEY", paths.settings)
     ):
         missing.append("SUPERLINKED_API_KEY")
+    if provider in CONTRACT_PROVIDERS:
+        return missing  # Superlinked generation uses the same Superlinked key.
     needed = "OPENAI_API_KEY" if provider == "openai" else "GOOGLE_CLOUD_PROJECT"
     if not setting(needed, paths.settings):
         missing.append(needed)
@@ -213,17 +330,41 @@ def manifest_rows(auth: LiveAuthorization, sie: dict[str, Any], llm: float) -> l
         f"({tokens:,} conservative tokens); cumulative exposure now "
         f"${float(sie['settled_plus_reserved_usd']):.4f} of ${auth.sie_cumulative_usd:.2f}",
         "one autonomous investigation; the authorization is consumed before dispatch",
+        *contract_rows(auth),
+    ]
+
+
+def contract_rows(auth: LiveAuthorization) -> list[str]:
+    contract = auth.model_contract
+    if contract is None:
+        return []
+    return [
+        f"model contract: reasoning {contract.reasoning_label} (structured "
+        f"{contract.structured_reasoning_effort or 'catalog default'}) · context ≥ "
+        f"{contract.min_context_tokens:,} · output ≤ {contract.max_output_tokens:,} tokens",
+        f"price basis: {contract.price_basis} ${contract.input_usd_per_million}/"
+        f"${contract.output_usd_per_million} per 1M in/out ({contract.price_source}) · catalog "
+        f"{contract.catalog_digest[:16]}…",
+        f"combined Superlinked ceiling (retrieval + generation): "
+        f"${auth.superlinked_combined_usd:.2f} · fresh baseline: "
+        f"{'yes' if auth.fresh_baseline else 'no'}",
     ]
 
 
 async def prepare(
-    task_id: str, provider: str, reporter: Reporter, rt: LiveRuntime, session: Any
+    task_id: str,
+    provider: str,
+    reporter: Reporter,
+    rt: LiveRuntime,
+    session: Any,
+    choice: ModelChoice | None = None,
 ) -> int:
     """Free preflight and cache-only index recovery; writes a pending manifest."""
     task = get_task(task_id)
     if task.id not in LIVE_TASKS:
         raise Refused(f"Live execution is authorized only for {', '.join(LIVE_TASKS)}")
-    if provider not in PROVIDER_MODELS:
+    choice = choice or ModelChoice(provider)
+    if provider not in PROVIDER_MODELS and provider not in CONTRACT_PROVIDERS:
         raise Refused(f"Unknown provider {provider!r}")
     paths = rt.paths
     missing = credential_check(paths, provider)
@@ -284,6 +425,7 @@ async def prepare(
             index.store.close()
     sie = rt.sie_budget(paths.retrieval)
     llm = rt.llm_exposure(paths.ledger)
+    terms = await model_terms(choice, rt, sie)
     auth = LiveAuthorization(
         authorization_id=uuid.uuid4().hex,
         authorization_status="pending_operator_approval",
@@ -303,8 +445,6 @@ async def prepare(
         reranking_model=metadata["reranking_model"],
         reranking_revision=metadata["reranking_revision"],
         provider=provider,  # type: ignore[arg-type]
-        model=PROVIDER_MODELS[provider],
-        llm_run_usd=DEFAULT_LLM_RUN_USD,
         llm_cumulative_usd=20.0,
         sie_cumulative_usd=SIE_USD_CEILING,
         sie_token_limit=SIE_TOKEN_CEILING,
@@ -312,6 +452,7 @@ async def prepare(
         artifact_root=str(paths.artifacts),
         prepared_at=datetime.now(UTC).isoformat(),
         basis={"cache": coverage, "sie_budget": sie, "llm_exposure_usd": llm},
+        **terms,
     )
     path = paths.artifacts / "authorizations" / f"{auth.authorization_id}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -366,6 +507,7 @@ async def execute(
             sie_budget=sie,
             llm_exposure_usd=llm,
             artifact_root=paths.artifacts,
+            **await contract_inputs(auth, rt),
         )
         if index is not None and not failures:
             coverage = index.cache_coverage(metadata["model_key"], metadata["dimension"])
@@ -475,12 +617,13 @@ async def optimize_live(
     provider: str,
     reporter: Reporter,
     rt: LiveRuntime,
+    choice: ModelChoice | None = None,
 ) -> int:
     from perfpilot.cli.execute import Session
 
     session = Session(rt.paths.artifacts)
     if approval is None:
-        return await prepare(task_id, provider, reporter, rt, session)
+        return await prepare(task_id, provider, reporter, rt, session, choice)
     return await execute(task_id, approval, reporter, rt, session)
 
 

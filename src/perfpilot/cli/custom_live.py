@@ -26,18 +26,22 @@ from typing import Any
 from perfpilot.cli.approvals import authorize_preparation
 from perfpilot.cli.codes import ExitCode, Refused
 from perfpilot.cli.live import (
-    DEFAULT_LLM_RUN_USD,
     LiveRuntime,
+    ModelChoice,
+    attach_combined,
+    contract_inputs,
     credential_check,
     dispatch,
     image_states,
     manifest_rows,
+    model_terms,
     require_images,
 )
 from perfpilot.cli.output import Reporter
 from perfpilot.cli.settings import setting
 from perfpilot.cli.tasks import custom_task, load_target
 from perfpilot.evaluation.authorization import (
+    CONTRACT_PROVIDERS,
     MAX_SEARCHES,
     PROVIDER_MODELS,
     SIE_REQUEST_CEILING,
@@ -236,6 +240,7 @@ def _index_search(
         ),
         attempts=INDEX_ATTEMPTS,
     )
+    attach_combined(store, rt.paths)
     return SIEProvider(store, url, key, config=config)
 
 
@@ -390,12 +395,18 @@ def custom_rows(auth: CustomLiveAuthorization) -> list[str]:
 
 
 async def live_preflight(
-    config: Path, provider: str, reporter: Reporter, rt: LiveRuntime, session: Any
+    config: Path,
+    provider: str,
+    reporter: Reporter,
+    rt: LiveRuntime,
+    session: Any,
+    choice: ModelChoice | None = None,
 ) -> int:
     target = _target(config, rt)
     rt = _task_runtime(rt, target)
     spec, retrieval, paths = target.spec, target.retrieval, rt.paths
-    if provider not in PROVIDER_MODELS:
+    choice = choice or ModelChoice(provider)
+    if provider not in PROVIDER_MODELS and provider not in CONTRACT_PROVIDERS:
         raise Refused(f"Unknown provider {provider!r}")
     missing = credential_check(paths, provider)
     if missing:
@@ -437,6 +448,7 @@ async def live_preflight(
     )
     sie_tokens = min(SIE_TOKEN_CEILING, int(sie["conservative_input_tokens"]) + search_tokens)
     sie_requests = min(SIE_REQUEST_CEILING, int(sie["http_attempts"]) + 2 * MAX_SEARCHES * 3)
+    terms = await model_terms(choice, rt, sie)
     auth = CustomLiveAuthorization(
         authorization_id=uuid.uuid4().hex,
         authorization_status="pending_operator_approval",
@@ -456,8 +468,6 @@ async def live_preflight(
         reranking_model=metadata["reranking_model"],
         reranking_revision=metadata["reranking_revision"],
         provider=provider,  # type: ignore[arg-type]
-        model=PROVIDER_MODELS[provider],
-        llm_run_usd=DEFAULT_LLM_RUN_USD,
         llm_cumulative_usd=20.0,
         sie_cumulative_usd=sie_usd,
         sie_token_limit=sie_tokens,
@@ -470,6 +480,7 @@ async def live_preflight(
         spec_sha256=target.spec_sha256,
         image_reference=target.image_reference,
         retrieval_roots=list(retrieval.source_roots),
+        **terms,
     )
     path = _write_pending(paths.artifacts, auth)
     reporter.section(
@@ -520,6 +531,7 @@ async def live_execute(
             sie_budget=sie,
             llm_exposure_usd=llm,
             artifact_root=paths.artifacts,
+            **await contract_inputs(auth, rt),
         )
         if auth.retrieval_store != str(paths.retrieval.resolve()):
             failures.append("retrieval store differs from the approved ledger")
@@ -560,6 +572,7 @@ async def run(
     *,
     provider: str = "gemini",
     image_approval: Path | None = None,
+    choice: ModelChoice | None = None,
 ) -> int:
     """Single entry point for both flows; the unit-test guard wraps this function."""
     from perfpilot.cli.execute import Session
@@ -570,5 +583,5 @@ async def run(
             return await index_preflight(config, image_approval, reporter, rt, session)
         return await index_execute(config, approval, reporter, rt, session)
     if approval is None:
-        return await live_preflight(config, provider, reporter, rt, session)
+        return await live_preflight(config, provider, reporter, rt, session, choice)
     return await live_execute(config, approval, reporter, rt, session)

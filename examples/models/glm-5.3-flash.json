@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "provider": "superlinked",
+  "model": "zai-org/GLM-5.3-Flash:relay",
+  "max_output_tokens": 16384,
+  "min_context_tokens": 131072,
+  "price_basis": "published",
+  "input_usd_per_million": 0.15,
+  "output_usd_per_million": 0.5,
+  "price_source": "Superlinked Serverless list price effective December 3, 2026",
+  "request_timeout_seconds": 90,
+  "catalog_digest": "1e69a415138aa0332e7eadff6d29fa35a6ed9d1e4e0f9f9fe4f53a31cb7da996"
+}
