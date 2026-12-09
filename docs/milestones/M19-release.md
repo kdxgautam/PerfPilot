@@ -39,7 +39,7 @@ Limitations:
 | Pair 1 `651f0229` | m19 | accepted, confirmed 1.881× | $0.04245 |
 
 All Superlinked requests were settled from billing headers, with no new unresolved reservations.
-LLM exposure is $3.333211, of which $3.174168 predates Stage 1. SIE retrieval cost about $0.002
+LLM exposure is $3.333218, of which $3.174168 predates Stage 1. SIE retrieval cost about $0.002
 per run.
 
 ## Validation and audit
