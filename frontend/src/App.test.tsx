@@ -6,6 +6,8 @@ import { Charges, Diff, Measurement, Timeline, status } from './App'
 import { phases } from './pages/Investigation'
 import { LiveRun } from './pages/Overview'
 import type { Demonstration, Event, Outcome } from './api'
+import { AnnotationPanel, featured } from './demos'
+import { describe as describeEvent } from './pages/Investigation'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -109,4 +111,39 @@ test('shell links to the public repository in a new tab', async () => {
   const links = screen.getAllByRole('link').filter(a => a.getAttribute('href') === 'https://github.com/kdxgautam/PerfPilot')
   expect(links).toHaveLength(2)
   links.forEach(a => { expect(a.getAttribute('target')).toBe('_blank'); expect(a.getAttribute('rel')).toBe('noopener noreferrer') })
+})
+
+test('featured live run is chosen by annotation and its caveats stay visible', () => {
+  const plain = { run_id: 'b'.repeat(32) } as Demonstration
+  const note = {
+    title: 'Fully Superlinked-powered live run', headline: 'h', featured: true,
+    audit: [{ label: 'Differential diagnostic', result: '307 cases identical' }],
+    limitations: ['The elimination hypothesis was not implemented.'],
+    related_results: [
+      { label: 'Pair M18 run', value: '2.569x', status: 'verified_not_semantically_equivalent', note: 'two differing cases' },
+      { label: 'E4', value: '~148x', status: 'unverified', note: 'no speedup claimed' },
+    ], evidence: ['docs/milestones/M19.md'],
+  } as const
+  const star = { run_id: 'a'.repeat(32), annotation: note } as unknown as Demonstration
+  expect(featured([star, plain])?.run_id).toBe('a'.repeat(32))
+  expect(featured([plain])?.run_id).toBe('b'.repeat(32))
+  render(<AnnotationPanel note={note as unknown as Parameters<typeof AnnotationPanel>[0]['note']} />)
+  expect(screen.getByText('307 cases identical')).toBeTruthy()
+  expect(screen.getByText(/not semantically equivalent/)).toBeTruthy()
+  expect(screen.getByText(/Unverified · no speedup claimed/)).toBeTruthy()
+  expect(screen.getByText('The elimination hypothesis was not implemented.')).toBeTruthy()
+})
+
+test('M19 journal events are described and placed in the discovery phase', () => {
+  const events = [
+    { event: 'profile' }, { event: 'opportunities', leads: ['upstream_aggregation', 'high_repetition'], partial: false },
+    { event: 'tool', tool: 'get_call_context' }, { event: 'hypothesis_reviews', reviewed: ['H1'], flags: {} },
+    { event: 'investigation' }, { event: 'hypothesis_selected', hypothesis: 'H1', reason: 'first_supported', attempt: 1 },
+    { event: 'candidate' },
+  ] as Event[]
+  const grouped = Object.fromEntries(phases(events).map(p => [p.id, p.events.map(e => e.event)]))
+  expect(grouped.discovery).toEqual(['opportunities', 'tool', 'hypothesis_reviews', 'investigation'])
+  expect(grouped.optimization).toEqual(['hypothesis_selected', 'candidate'])
+  expect(describeEvent(events[1]).detail).toBe('2 inferred leads: upstream aggregation, high repetition')
+  expect(describeEvent(events[5]).detail).toBe('H1 · first supported')
 })

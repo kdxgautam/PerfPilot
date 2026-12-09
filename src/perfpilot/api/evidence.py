@@ -8,7 +8,9 @@ import os
 import re
 import sqlite3
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from perfpilot.evaluation import EvaluationReport, import_run
 from perfpilot.schemas.optimization import WorkflowResult
@@ -238,7 +240,80 @@ DEMONSTRATION_EVENT_KEYS = HISTORICAL_EVENT_KEYS | {
     "attempts",
     "total_seconds",
     "authoritative",
+    # M19: analyzer lead kinds, review ids and advisory flag codes, selection reasons and tool
+    # response sizes. Review text stays in its sidecar and is exported separately, labeled.
+    "leads",
+    "partial",
+    "caller_query",
+    "reviewed",
+    "flags",
+    "advisory",
+    "key",
+    "response_bytes",
+    "investigation_policy",
 }
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class AuditCheck(_Strict):
+    label: str = Field(min_length=1, max_length=200)
+    result: str = Field(min_length=1, max_length=300)
+
+
+class RelatedResult(_Strict):
+    label: str = Field(min_length=1, max_length=200)
+    value: str = Field(min_length=1, max_length=80)
+    status: Literal["verified_not_semantically_equivalent", "unverified", "verified"]
+    note: str = Field(min_length=1, max_length=600)
+
+
+class DemonstrationAnnotation(_Strict):
+    """Operator-reviewed context shown with a demonstration. It never changes recorded data;
+    it adds the audit, limitations and related results that a reader needs next to it."""
+
+    title: str = Field(min_length=1, max_length=120)
+    headline: str = Field(min_length=1, max_length=400)
+    featured: bool = False
+    audit: list[AuditCheck] = Field(default_factory=list, max_length=10)
+    limitations: list[str] = Field(default_factory=list, max_length=8)
+    related_results: list[RelatedResult] = Field(default_factory=list, max_length=6)
+    evidence: list[str] = Field(default_factory=list, max_length=8)
+
+    def model_post_init(self, _: Any) -> None:
+        if any(not 0 < len(item) <= 600 for item in self.limitations):
+            raise ValueError("Each limitation must be 1-600 characters")
+        if any(not re.fullmatch(r"docs/[A-Za-z0-9_./-]+", item) for item in self.evidence):
+            raise ValueError("Evidence links must be repository docs paths")
+
+
+def _review_sidecar(workflow: Path, root: Path) -> dict[str, Any] | None:
+    """Model-written, advisory M19 reviews: category, root-cause label and preconditions."""
+    events_path = approved_file(workflow.with_name("events.jsonl"), root)
+    for line in events_path.read_text().splitlines():
+        event = json.loads(line)
+        if event.get("event") != "hypothesis_reviews" or not event.get("artifact"):
+            continue
+        data = json.loads(approved_file(Path(event["artifact"]), root).read_text())
+        return {
+            "authority": "model_generated_advisory",
+            "reviews": [
+                {
+                    "hypothesis_id": str(r["hypothesis_id"])[:64],
+                    "category": r["category"],
+                    "root_cause_or_symptom": r["root_cause_or_symptom"],
+                    "preconditions": str(r["preconditions"])[:1000],
+                    "expected_impact": str(r["expected_impact"])[:500],
+                }
+                for r in data.get("reviews", [])
+            ],
+            "flags": {
+                str(k)[:64]: [str(f)[:120] for f in v] for k, v in data.get("flags", {}).items()
+            },
+        }
+    return None
 
 
 def _run_entry(
@@ -250,6 +325,7 @@ def _run_entry(
     *,
     event_keys: frozenset[str] = HISTORICAL_EVENT_KEYS,
     workflow_searches: bool = False,
+    trace_window: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     """Whitelisted projection of one validated workflow run."""
     checked, _ = import_run(outcome.task, workflow_path)
@@ -277,10 +353,13 @@ def _run_entry(
     )
     rows = [
         json.loads(data)
-        for (data,) in index.execute(
-            "SELECT data FROM traces WHERE kind='search' AND json_extract(data,'$.index')=?",
+        for (row_id, data) in index.execute(
+            "SELECT id, data FROM traces WHERE kind='search' AND json_extract(data,'$.index')=?",
             (raw.index_id,),
         )
+        # Later runs reuse identical query text, so a run can be limited to the trace rows
+        # written between its recorded pre-run and post-run store snapshots.
+        if trace_window is None or trace_window[0] < row_id <= trace_window[1]
     ]
     # The journal caps recorded queries at 200 characters. A capped workflow query is
     # attributed only when exactly one trace for this index starts with it.
@@ -551,7 +630,15 @@ def _new_embeddings(index: sqlite3.Connection, index_id: str) -> list[dict[str, 
 
 
 def export_demonstration(
-    artifact_root: Path, bundle: Path, workflow_path: Path, outcome_record: Path, task: str
+    artifact_root: Path,
+    bundle: Path,
+    workflow_path: Path,
+    outcome_record: Path,
+    task: str,
+    *,
+    interface: str = "perfpilot interactive CLI",
+    annotation: dict[str, Any] | None = None,
+    trace_window: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     """Add one separate live CLI demonstration to an existing bundle without changing any
     existing entry. The three-case evaluation files and their hashes are left byte-identical,
@@ -602,19 +689,29 @@ def export_demonstration(
             f"cli/{task}",
             event_keys=DEMONSTRATION_EVENT_KEYS,
             workflow_searches=True,
+            trace_window=trace_window,
         )
+        searches = sum(1 for e in entry["events"] if e.get("event") == "search")
+        if trace_window is not None and len(entry["retrieval"]["traces"]) != searches:
+            raise ValueError("Trace window does not attribute every workflow search exactly")
         indexing = _new_embeddings(index, raw.index_id or "")
     finally:
         index.close()
     if not indexing:
         raise ValueError("No recorded indexing trace for the demonstration index")
+    if interface not in {"perfpilot interactive CLI", "perfpilot CLI"}:
+        raise ValueError("Unknown demonstration interface")
+    note = DemonstrationAnnotation.model_validate(annotation) if annotation is not None else None
+    reviews = _review_sidecar(workflow, root)
+    # Superlinked generation is settled from its billing header; other adapters estimate.
+    llm_charge = "provider_reported" if raw.provider == "superlinked" else "adapter_estimate"
     accounting = record["accounting"]
     llm_increase = accounting["llm_exposure_after_usd"] - accounting["llm_exposure_before_usd"]
     sie_increase = accounting["sie_exposure_after_usd"] - accounting["sie_exposure_before_usd"]
     demonstration = {
         "kind": DEMONSTRATION_KIND,
         "counts_toward_evaluation": False,
-        "interface": "perfpilot interactive CLI",
+        "interface": interface,
         "authorization": "operator_approved_single_use",
         "authorized_limits": {
             "approved_live_runs": auth.approved_live_runs,
@@ -641,11 +738,20 @@ def export_demonstration(
                 {key: int(usage.get(key, 0)) for key in ("input", "output", "thinking")}
                 for usage in accounting["llm_usage"]
             ],
-            "charge_types": {"llm": "adapter_estimate", "sie": "provider_reported"},
+            "charge_types": {"llm": llm_charge, "sie": "provider_reported"},
         },
         "indexing": indexing,
         "new_embeddings": sum(int(row["new_embeddings"] or 0) for row in indexing),
     }
+    # Fields added in M19 appear only on runs that carry them; earlier entries are unchanged.
+    policy = getattr(auth, "investigation_policy", "m18")
+    if policy != "m18" or auth.model_contract is not None:
+        demonstration["investigation_policy"] = policy
+        demonstration["reasoning"] = auth.reasoning
+    if reviews is not None:
+        demonstration["hypothesis_reviews"] = reviews
+    if note is not None:
+        demonstration["annotation"] = note.model_dump()
     entry["demonstration"] = demonstration
     name = f"runs/{raw.run_id}.json"
     hashes = {name: _write_entry(bundle / name, entry)}

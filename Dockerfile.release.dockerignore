@@ -18,7 +18,7 @@ frontend/*
 !src/perfpilot/api/
 !src/perfpilot/api/**
 !demo/
-!demo/evidence/
-!demo/evidence/**
+!demo/evidence-m19/
+!demo/evidence-m19/**
 **/__pycache__
 **/*.pyc

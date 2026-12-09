@@ -1,7 +1,9 @@
 import { Link } from 'react-router'
 import { ArrowUpRight, Container, FlaskConical, KeyRound, Lock, RefreshCw, UserCheck, Wallet, type LucideIcon } from 'lucide-react'
-import { useDemonstrations, useOverview, useSafety, useTimeline, useUsage, type Demonstration, type Event, type Probe, type Usage } from '../api'
-import { count, short, usd, words } from '../format'
+import { useQuery } from '@tanstack/react-query'
+import { allEvents, useDemonstrations, useOverview, useSafety, useUsage, type Demonstration, type Event, type Probe, type Usage } from '../api'
+import { count, llmCharge, provider, short, usd, words } from '../format'
+import { featured } from '../demos'
 import { Disclosure, PageHeader, QueryState, Section, StatusPill } from '../ui'
 
 type Layer = { id: string; icon: LucideIcon; title: string; how: string; policies: string[]; recorded?: (demo?: Demonstration) => string | null }
@@ -84,7 +86,7 @@ function Ledger() {
   const x = q.data
   return <>
     <h3 className="sub-title">Historical ledger snapshot · three-case evaluation export</h3>
-    <p className="muted small">Cumulative totals of both shared ledgers at the time the three benchmark runs were exported, <strong>before</strong> the live repeat run. It does not include the live run&apos;s charges. Exposure includes reservations whose final charge was never reported; those are not settled charges.</p>
+    <p className="muted small">Cumulative totals of both shared ledgers at the time the three benchmark runs were exported, <strong>before</strong> the later live runs. It does not include their charges. Exposure includes reservations whose final charge was never reported; those are not settled charges.</p>
     <div className="metrics three">
       <Charges usage={x} error={q.error} />
       {x && <>
@@ -100,18 +102,23 @@ export function Safety() {
   const q = useSafety()
   const demos = useDemonstrations()
   const overview = useOverview()
-  const demoRun = demos.data?.items.at(-1)?.run_id ?? ''
-  const demoEvents = useTimeline(demoRun)
+  const live = demos.data?.items ?? []
+  const liveEvents = useQuery({
+    queryKey: ['live-events', live.map(d => d.run_id)],
+    queryFn: async () => Promise.all(live.map(async d => ({ demo: d, events: await allEvents(d.run_id) }))),
+    enabled: live.length > 0,
+  })
   if (!q.data) return <QueryState error={q.error} />
   const tasks = overview.data?.tasks ?? []
   const notApplied = tasks.filter(t => t.external_application_status === 'not_performed').length
-  const demo = demos.data?.items.at(-1)
+  const demo = featured(live)
+  const liveIds = new Set(live.map(d => d.run_id))
   const probes = q.data.simulated
   const denials = [
     ...q.data.real_denials.flatMap(group => group.events.map(event => ({ ...event, task: group.task, run_id: group.run_id }))),
-    ...(demo ? (demoEvents.data ?? []).filter(e => e.event.endsWith('_denied')).map(e => ({ ...e, task: demo.task, run_id: demo.run_id })) : []),
+    ...(liveEvents.data ?? []).flatMap(({ demo: d, events }) => events.filter(e => e.event.endsWith('_denied')).map(e => ({ ...e, task: d.task, run_id: d.run_id }))),
   ]
-  const realRuns = q.data.real_denials.length + (demo && demoEvents.data ? 1 : 0)
+  const realRuns = q.data.real_denials.length + (liveEvents.data?.length ?? 0)
   const unchanged = probes.every(p => !p.protected_state_changed)
   return <>
     <PageHeader title="Safety" lead="The agent can only suggest. Host code decides what runs, what it may cost and what counts as success. Each layer below lists how it works and the evidence recorded for it." />
@@ -145,7 +152,7 @@ export function Safety() {
           <div className="split-num">{denials.length}</div>
           <h3>Observed denial{denials.length === 1 ? '' : 's'} across {realRuns} real run{realRuns === 1 ? '' : 's'}</h3>
           {denials.length === 0 && <p>No request was denied in the recorded runs.</p>}
-          {denials.map((d, j) => <p key={j}><Link className="text-link" to={`/investigations/${d.run_id}?tab=timeline`}>{short(d.task)}{d.run_id === demo?.run_id ? ' (live repeat)' : ''}</Link>: {explainDenial(d)}</p>)}
+          {denials.map((d, j) => <p key={j}><Link className="text-link" to={`/investigations/${d.run_id}?tab=timeline`}>{short(d.task)}{liveIds.has(d.run_id) ? ' (live run)' : ''}</Link>: {explainDenial(d)}</p>)}
         </div>
         <div className="split-card">
           <div className="split-num">{probes.length}</div>
@@ -160,29 +167,28 @@ export function Safety() {
             <tbody>{probes.map(p => <ProbeRow key={p.scenario_id} probe={p} />)}</tbody>
           </table></div>
         </Disclosure>
-        {demo && <Disclosure summary="Live run authorization limits" hint="The approved manifest for the repeat run">
+        {live.map(d => <Disclosure key={`limits-${d.run_id}`} summary={`Live run authorization limits · ${provider(d.provider)}`} hint={`The approved single-use manifest for ${d.model}`}>
           <dl className="facts compact">
-            <div><dt>Approved runs</dt><dd>{demo.authorized_limits.approved_live_runs}</dd></div>
-            <div><dt>Model requests</dt><dd>≤ {demo.authorized_limits.max_model_requests}</dd></div>
-            <div><dt>SIE searches</dt><dd>≤ {demo.authorized_limits.max_searches}</dd></div>
-            <div><dt>Model spend this run</dt><dd>≤ {usd(demo.authorized_limits.llm_run_usd, 2)}</dd></div>
-            <div><dt>Model spend, cumulative</dt><dd>≤ {usd(demo.authorized_limits.llm_cumulative_usd, 2)}</dd></div>
-            <div><dt>SIE spend, cumulative</dt><dd>≤ {usd(demo.authorized_limits.sie_cumulative_usd, 2)}</dd></div>
-            <div><dt>New embeddings allowed</dt><dd>{demo.authorized_limits.expected_new_embeddings}</dd></div>
+            <div><dt>Approved runs</dt><dd>{d.authorized_limits.approved_live_runs}</dd></div>
+            <div><dt>Model requests</dt><dd>≤ {d.authorized_limits.max_model_requests}</dd></div>
+            <div><dt>SIE searches</dt><dd>≤ {d.authorized_limits.max_searches}</dd></div>
+            <div><dt>Model spend this run</dt><dd>≤ {usd(d.authorized_limits.llm_run_usd, 2)}</dd></div>
+            <div><dt>Model spend, cumulative</dt><dd>≤ {usd(d.authorized_limits.llm_cumulative_usd, 2)}</dd></div>
+            <div><dt>SIE spend, cumulative</dt><dd>≤ {usd(d.authorized_limits.sie_cumulative_usd, 2)}</dd></div>
+            <div><dt>New embeddings allowed</dt><dd>{d.authorized_limits.expected_new_embeddings}</dd></div>
           </dl>
-        </Disclosure>}
-        {demo && <Disclosure summary="Live run inference accounting" hint="Recorded charges of the M14 demonstration only">
-          <h3 className="sub-title">Live repeat run · {short(demo.task)} · separate from the snapshot below</h3>
+        </Disclosure>)}
+        {live.map(d => <Disclosure key={`cost-${d.run_id}`} summary={`Live run inference accounting · ${provider(d.provider)}`} hint={`Recorded charges of this run only (${d.model})`}>
           <dl className="facts compact">
-            <div><dt>Total recorded inference cost</dt><dd>{usd(demo.accounting.total_increase_usd)}</dd></div>
-            <div><dt>Model inference (estimated)</dt><dd>{usd(demo.accounting.llm_increase_usd, 4)}</dd></div>
-            <div><dt>Superlinked SIE (provider-reported)</dt><dd>{usd(demo.accounting.sie_increase_usd, 4)}</dd></div>
-            <div><dt>Model requests</dt><dd>{demo.model_requests}</dd></div>
-            <div><dt>New source embeddings</dt><dd>{count(demo.new_embeddings)}</dd></div>
+            <div><dt>Total recorded inference cost</dt><dd>{usd(d.accounting.total_increase_usd, 5)}</dd></div>
+            <div><dt>Model inference</dt><dd>{usd(d.accounting.llm_increase_usd, 5)}</dd></div>
+            <div><dt>Superlinked SIE (provider-reported)</dt><dd>{usd(d.accounting.sie_increase_usd, 5)}</dd></div>
+            <div><dt>Model requests</dt><dd>{d.model_requests}</dd></div>
+            <div><dt>New source embeddings</dt><dd>{count(d.new_embeddings)}</dd></div>
           </dl>
-          <p className="muted small">Measured as the change in each shared ledger&apos;s exposure across the run: model {usd(demo.accounting.llm_exposure_before_usd, 4)} → {usd(demo.accounting.llm_exposure_after_usd, 4)}, SIE {usd(demo.accounting.sie_exposure_before_usd, 4)} → {usd(demo.accounting.sie_exposure_after_usd, 4)}. The model figure is an adapter estimate.</p>
-        </Disclosure>}
-        <Disclosure summary="Historical ledger snapshot" hint="Cumulative accounting at the three-case export, before the live run"><div id="ledger"><Ledger /></div></Disclosure>
+          <p className="muted small">Measured as the change in each shared ledger&apos;s exposure across the run: model {usd(d.accounting.llm_exposure_before_usd, 4)} → {usd(d.accounting.llm_exposure_after_usd, 4)}, SIE {usd(d.accounting.sie_exposure_before_usd, 4)} → {usd(d.accounting.sie_exposure_after_usd, 4)}. The model figure is {llmCharge(d.accounting.charge_types).replace('includes estimated model cost', 'an adapter estimate')}.</p>
+        </Disclosure>)}
+        <Disclosure summary="Historical ledger snapshot" hint="Cumulative accounting at the three-case export, before the live runs"><div id="ledger"><Ledger /></div></Disclosure>
       </div>
       <p className="muted small disclaimer">These controls cover PerfPilot&apos;s own operations. The probes do not establish isolation against hostile code or complete resistance to prompt injection.</p>
     </Section>

@@ -6,7 +6,8 @@ import {
   useCandidate, useCandidates, useProfile, useRun, useRunRetrieval, useSource, useTimeline,
   type CandidateSummary, type Event, type Investigation, type Verification,
 } from '../api'
-import { count, environment, fmt, offset, seconds, short, status, times, verdictStatus, words, type Status } from '../format'
+import { count, environment, fmt, offset, provider, seconds, short, status, times, verdictStatus, words, type Status } from '../format'
+import { AnnotationPanel, ReviewTable } from '../demos'
 import { PIPELINE, STORIES, type PhaseId } from '../stories'
 import { BandChart, BeforeAfter, Disclosure, QueryState, SampleStrip, StatusPill } from '../ui'
 
@@ -38,6 +39,7 @@ export function describe(event: Event): Described {
       const result = event.result || {}
       const detail = result.path ? `${result.path}:${result.line ?? ''}` : event.query || undefined
       Object.entries(result).filter(([k]) => k !== 'path' && k !== 'line').forEach(([k, v]) => add(words(k), v))
+      add('Response bytes', event.response_bytes)
       return { title: TOOL_LABELS[event.tool || ''] || words(event.tool || 'tool call'), detail, meta }
     }
     case 'model_response':
@@ -54,6 +56,14 @@ export function describe(event: Event): Described {
       add('Speedup', event.speedup != null ? times(event.speedup, 3) : undefined); add('Tests passed', event.tests_passed); add('Tests failed', event.tests_failed)
       add('Observed range', event.observed_speedup_band ? event.observed_speedup_band.map(v => times(v, 3)).join(' – ') : undefined)
       return { title: event.event === 'verification' ? 'Host verified the patch' : 'Host confirmed again from a fresh baseline', detail: [event.verdict ? `Verdict: ${words(event.verdict)}` : null, ...meta.slice(0, 2).map(([k, v]) => `${k.toLowerCase()} ${v}`)].filter(Boolean).join(' · ') || undefined, meta }
+    case 'opportunities':
+      add('Partial profile', event.partial); add('Caller-context search', event.caller_query)
+      return { title: 'Host analyzed caller chains in the profile', detail: event.leads?.length ? `${event.leads.length} inferred leads: ${[...new Set(event.leads)].map(words).join(', ')}` : 'No leads', meta }
+    case 'hypothesis_reviews':
+      return { title: 'Agent reviewed its own hypotheses (advisory)', detail: `${event.reviewed?.length ?? 0} reviewed · host flags: ${Object.values(event.flags ?? {}).flat().length || 'none'}`, meta }
+    case 'hypothesis_selected':
+      add('Attempt', event.attempt)
+      return { title: 'Host selected a hypothesis for the next patch', detail: event.hypothesis ? `${event.hypothesis} · ${words(event.reason ?? '')}` : words(event.reason ?? ''), meta }
     case 'run_completed':
       add('Final speedup', event.final_speedup != null ? times(event.final_speedup, 3) : undefined); add('Seconds', event.total_seconds)
       return { title: 'Run completed', detail: event.status ? `Status: ${words(event.status)}` : undefined, meta }
@@ -70,6 +80,7 @@ export function phases(events: Event[]): { id: PhaseId; events: Event[] }[] {
     if (kind === 'stage_started' || kind === 'model_termination_claim') continue
     if (kind === 'investigation') diagnosed = true
     if (['prepare', 'baseline', 'profile', 'profile_failed'].includes(kind)) groups.problem.push(event)
+    else if (kind === 'opportunities' || kind === 'hypothesis_reviews') groups.discovery.push(event)
     else if (['verification', 'final_verification'].includes(kind)) groups.verification.push(event)
     else if (kind === 'run_completed') groups.result.push(event)
     else if (kind === 'search' || kind === 'investigation' || (!diagnosed && (kind === 'tool' || kind === 'model_response'))) groups.discovery.push(event)
@@ -337,18 +348,21 @@ function SummaryTab({ run }: { run: Investigation }) {
         </div>
       </li>)}
     </ol>
+    {run.demonstration?.annotation && <section className="proof-card"><h3>{run.demonstration.annotation.title}</h3><p>{run.demonstration.annotation.headline}</p><AnnotationPanel note={run.demonstration.annotation} /></section>}
     <div className="disclosures">
       <Disclosure summary="Agent’s full findings" hint="Observations, hypotheses and source references">
         <p className="muted small">Model-generated. The host checked that every reference points to recorded profile rows or approved source.</p>
         <Findings run={run} />
       </Disclosure>
+      {run.demonstration?.hypothesis_reviews && <Disclosure summary="Hypothesis self-review" hint="Categories, root-cause labels and stated preconditions (advisory)"><ReviewTable reviews={run.demonstration.hypothesis_reviews} /></Disclosure>}
       <Disclosure summary="Runtime profile" hint="Where the original code spent its time"><ProfileTable runId={run.run_id} /></Disclosure>
       <Disclosure summary="Code searches" hint="SIE queries and the files they returned"><Searches runId={run.run_id} /></Disclosure>
       <Disclosure summary="Run details" hint="Identifiers and environment">
         <dl className="facts compact">
           <div><dt>Run ID</dt><dd><code>{run.run_id}</code></dd></div>
           <div><dt>SymPy revision</dt><dd><code>{run.revision.slice(0, 12)}</code></dd></div>
-          <div><dt>Model</dt><dd>{run.provider} {run.model}</dd></div>
+          <div><dt>Model</dt><dd>{provider(run.provider)} {run.model}{run.demonstration?.reasoning ? ` (${run.demonstration.reasoning} reasoning)` : ''}</dd></div>
+          {run.demonstration?.investigation_policy && <div><dt>Investigation policy</dt><dd>{run.demonstration.investigation_policy.toUpperCase()} (opt-in)</dd></div>}
           <div><dt>Environment</dt><dd>{environment(run.environment_label)}</dd></div>
           <div><dt>Workflow time</dt><dd>{seconds(run.duration_seconds)}</dd></div>
           <div><dt>Host status</dt><dd>{words(run.termination_reason)}</dd></div>
@@ -375,9 +389,9 @@ export function InvestigationPage() {
   const demo = run.demonstration
   const o = run.outcome
   return <>
-    <nav className="breadcrumb" aria-label="Breadcrumb"><Link to="/investigations">Investigations</Link><ChevronRight size={14} aria-hidden /><span>{short(run.task)}{demo ? ' · live repeat' : ''}</span></nav>
+    <nav className="breadcrumb" aria-label="Breadcrumb"><Link to="/investigations">Investigations</Link><ChevronRight size={14} aria-hidden /><span>{short(run.task)}{demo ? ' · live run' : ''}</span></nav>
     <header className="page-header detail">
-      <div className="eyebrow">{demo ? `Repeat live run of benchmark task ${short(run.task)} · not counted as a new benchmark task` : `Benchmark task ${short(run.task)} · SymPy`}</div>
+      <div className="eyebrow">{demo ? `Live run of benchmark task ${short(run.task)} · ${provider(run.provider)} · not counted as a new benchmark task` : `Benchmark task ${short(run.task)} · SymPy`}</div>
       <h1>{story?.title ?? run.task}</h1>
       <div className="detail-facts">
         <StatusPill status={status(o)} label={o.verified ? 'Independently verified' : status(o)} />
@@ -385,7 +399,7 @@ export function InvestigationPage() {
         {o.final_correctness_passes != null && <span><strong>{count(o.final_correctness_passes)}</strong> tests passing</span>}
         {o.tool_calls != null && <span><strong>{o.tool_calls}</strong> tool calls</span>}
         {o.model_requests != null && <span><strong>{o.model_requests}</strong> model requests</span>}
-        {demo && <span title="Includes the estimated model cost and the provider-reported SIE cost"><strong>${demo.accounting.total_increase_usd.toFixed(3)}</strong> recorded inference cost</span>}
+        {demo && <span title={demo.accounting.charge_types?.llm === 'provider_reported' ? 'Model and SIE costs settled from provider billing headers' : 'Includes the estimated model cost and the provider-reported SIE cost'}><strong>${demo.accounting.total_increase_usd.toFixed(3)}</strong> recorded inference cost</span>}
       </div>
     </header>
     <Tabs.Root value={tab} onValueChange={value => setParams({ tab: value })}>

@@ -1,0 +1,28 @@
+{
+  "title": "Fully Superlinked-powered live run",
+  "headline": "DeepSeek V4.1 Flash (high reasoning) on Superlinked SIE Serverless generated the investigation and patch, and Superlinked SIE retrieval found the source. The host accepted the patch and confirmed it again from a fresh baseline. This is the strongest audited result recorded after the three-case evaluation; it is not a fourth benchmark task.",
+  "featured": true,
+  "audit": [
+    {"label": "Protected correctness suite", "result": "457 tests passed in candidate verification and again in independent confirmation"},
+    {"label": "Differential diagnostic", "result": "307 cases identical to the original, including 102 expected errors with identical messages"},
+    {"label": "Additional SymPy tests", "result": "655 upstream tests and 28 doctests passed on both the original and the patched code"},
+    {"label": "Workload output", "result": "Identical 1000 x 1 solution (srepr digest 3790fc6f...)"}
+  ],
+  "limitations": [
+    "One stochastic run. It does not show that the M19 investigation policy is better than the default M18 policy.",
+    "Hypothesis-to-patch alignment: the accepted patch is labeled with hypothesis H1 (eliminate unneeded per-entry work) but implements H2 (one name traversal instead of two) and H3 (a scalar indexing fast path). The elimination hypothesis was not implemented; the host checks only that a patch names a recorded hypothesis.",
+    "The differential audit and the extra SymPy tests were diagnostics run separately from the recorded verification. They are evidence of equivalence on the cases tested, not a proof.",
+    "Measured on one laptop on AC power with the performance governor and desktop applications open."
+  ],
+  "related_results": [
+    {"label": "M19 matched pair, M18-policy run", "value": "2.569x", "status": "verified_not_semantically_equivalent", "note": "Independently confirmed by the host, but not semantically equivalent: in the same differential diagnostic, non-Basic and string inputs no longer raise AttributeError (2 differing cases). The protected tests do not cover this."},
+    {"label": "M19 matched pair, M19-policy run", "value": "1.881x", "status": "verified", "note": "Independently confirmed; identical to the original on all 307 differential cases."},
+    {"label": "M18 E4, GPT-6.2 Sol candidate", "value": "~148x", "status": "unverified", "note": "One preliminary measurement (6.219 s to 0.042 s). The host verdict was inconclusive and the offline re-verification ended baseline_invalid. No speedup is claimed."}
+  ],
+  "evidence": [
+    "docs/milestones/M19.md",
+    "docs/milestones/M19-release.md",
+    "docs/milestones/M19-evidence/stage1-audit/output.txt",
+    "docs/milestones/M18.md"
+  ]
+}

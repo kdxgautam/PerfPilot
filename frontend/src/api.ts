@@ -18,6 +18,8 @@ export type Event = {
   response_type?: string; requests?: number; elapsed_seconds?: number; tokens?: Record<string, number>;
   speedup?: number; observed_speedup_band?: [number, number]; reasons?: string[]; final_verdict?: string;
   final_speedup?: number; attempts?: number; total_seconds?: number;
+  leads?: string[]; partial?: boolean; caller_query?: boolean; reviewed?: string[]; flags?: Record<string, string[]>;
+  advisory?: boolean; key?: string; response_bytes?: number; investigation_policy?: string;
 }
 export type ProfileFunction = { identity: { id: string; name: string; repository_path: string | null; line: number }; self_seconds: number; cumulative_seconds: number; total_calls: number }
 export type Performance = { samples: number[]; median: number; cv: number }
@@ -40,10 +42,20 @@ export type AuthorizedLimits = {
   llm_run_usd: number; llm_cumulative_usd: number; sie_cumulative_usd: number; sie_token_limit: number;
   sie_request_limit: number; expected_new_embeddings: number; max_retrieval_reservation_usd: number;
 }
+export type RelatedResult = { label: string; value: string; status: 'verified' | 'verified_not_semantically_equivalent' | 'unverified'; note: string }
+export type Annotation = {
+  title: string; headline: string; featured: boolean; audit: { label: string; result: string }[];
+  limitations: string[]; related_results: RelatedResult[]; evidence: string[];
+}
+export type HypothesisReviews = {
+  authority: string; flags: Record<string, string[]>;
+  reviews: { hypothesis_id: string; category: string; root_cause_or_symptom: string; preconditions: string; expected_impact: string }[];
+}
 export type DemonstrationInfo = {
   kind: string; counts_toward_evaluation: boolean; interface: string; authorization: string;
   authorized_limits: AuthorizedLimits; accounting: Accounting; new_embeddings: number;
   indexing: { mode: string; state: string; cache_hits: number; new_embeddings: number; embedded: number }[];
+  investigation_policy?: string; reasoning?: string; hypothesis_reviews?: HypothesisReviews; annotation?: Annotation;
 }
 export type Demonstration = DemonstrationInfo & {
   run_id: string; task: string; provider: string; model: string; recorded_at: string | null; duration_seconds: number;

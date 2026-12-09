@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { ChevronRight } from 'lucide-react'
 import { useDemonstrations, useOverview, useRuns, type Outcome } from '../api'
-import { count, short, status, times } from '../format'
+import { count, provider, short, status, times } from '../format'
 import { STORIES } from '../stories'
 import { PageHeader, QueryState, Section, StatusPill } from '../ui'
 
@@ -38,12 +38,12 @@ export function Investigations() {
           tests={task.final_correctness_passes ?? task.baseline_correctness_passes} />)}
       </ul>
     </Section>
-    {demos.data && demos.data.items.length > 0 && <Section title="Repeat live run" description="A later live run of a benchmark task through the PerfPilot CLI. It is reported separately and does not change the evaluation above.">
+    {demos.data && demos.data.items.length > 0 && <Section title="Live runs after the evaluation" description="Later live runs of a benchmark task through the PerfPilot CLI. They repeat task #26063, are reported separately and do not change the evaluation above.">
       <ul className="run-list">
         {demos.data.items.map(demo => <Row key={demo.run_id} to={`/investigations/${demo.run_id}`} task={demo.task}
           title={STORIES[demo.task]?.title ?? demo.task} verdict={demo.verified ? 'Verified' : 'Inconclusive'}
           speedup={demo.verified ? times(demo.speedup, 3) : 'No confirmed speedup'} tests={demo.final_correctness_passes}
-          note="Live CLI run · repeat of a benchmark task" />)}
+          note={`Live CLI run · ${provider(demo.provider)} ${demo.model}${demo.investigation_policy ? ` · ${demo.investigation_policy.toUpperCase()} policy` : ''} · repeat of a benchmark task`} />)}
       </ul>
     </Section>}
   </>

@@ -35,3 +35,9 @@ export function offset(at: string | undefined, start: string | undefined) {
   if (!Number.isFinite(delta) || delta < 0) return null
   return `+${Math.floor(delta / 60)}:${String(Math.floor(delta % 60)).padStart(2, '0')}`
 }
+
+const PROVIDERS: Record<string, string> = { openai: 'OpenAI', gemini: 'Google Gemini', superlinked: 'Superlinked SIE Serverless' }
+export const provider = (name: string) => PROVIDERS[name] ?? name
+/** A run's model cost is either settled from provider billing headers or estimated by the adapter. */
+export const llmCharge = (types: Record<string, string> | undefined) =>
+  types?.llm === 'provider_reported' ? 'settled from provider billing headers' : 'includes estimated model cost'

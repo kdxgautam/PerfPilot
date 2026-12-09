@@ -1,7 +1,8 @@
 import { Link } from 'react-router'
 import { ArrowRight, Boxes, Gauge, GitPullRequestArrow, Search, ShieldCheck } from 'lucide-react'
 import { useDemonstrations, useOverview, useRetrievalEvaluation, type Demonstration } from '../api'
-import { count, pct, seconds, short, times, usd } from '../format'
+import { count, llmCharge, pct, provider, seconds, short, times, usd } from '../format'
+import { AnnotationPanel, featured } from '../demos'
 import { PIPELINE } from '../stories'
 import { BeforeAfter, Metric, QueryState, StatusPill } from '../ui'
 
@@ -12,9 +13,10 @@ export function LiveRun({ demo }: { demo: Demonstration }) {
   return <article className="live-run">
     <div className="live-run-head">
       <div>
-        <div className="eyebrow">Latest live investigation{date ? ` · ${date}` : ''}</div>
-        <h3>Task {short(demo.task)}, repeated live from the PerfPilot CLI</h3>
-        <p className="muted">{demo.provider === 'openai' ? 'OpenAI' : demo.provider} {demo.model} · SIE retrieval · {seconds(demo.duration_seconds)} end to end. A repeat of a benchmark task, not a fourth benchmark problem.</p>
+        <div className="eyebrow">{demo.annotation ? 'Strongest audited live result' : 'Latest live investigation'}{date ? ` · ${date}` : ''}</div>
+        <h3>{demo.annotation ? `${demo.annotation.title}: task ${short(demo.task)}` : `Task ${short(demo.task)}, repeated live from the PerfPilot CLI`}</h3>
+        <p className="muted">{provider(demo.provider)} {demo.model}{demo.reasoning ? ` (${demo.reasoning} reasoning)` : ''} · SIE retrieval{demo.investigation_policy ? ` · ${demo.investigation_policy.toUpperCase()} investigation policy` : ''} · {seconds(demo.duration_seconds)} end to end. A repeat of a benchmark task, not a fourth benchmark problem.</p>
+        {demo.annotation && <p className="live-run-headline">{demo.annotation.headline}</p>}
       </div>
       {demo.verified ? <StatusPill status="Verified" label="Independently verified" /> : <StatusPill status="Inconclusive" label="Not verified" />}
     </div>
@@ -30,10 +32,11 @@ export function LiveRun({ demo }: { demo: Demonstration }) {
         <div><dt>Tests passing</dt><dd>{count(demo.final_correctness_passes)}</dd></div>
         <div><dt>Tool calls</dt><dd>{count(demo.tool_calls)}</dd></div>
         <div><dt>Model requests</dt><dd>{count(demo.model_requests)}</dd></div>
-        <div><dt>Recorded inference cost</dt><dd>{usd(demo.accounting.total_increase_usd)}</dd><small className="fact-note">includes estimated model cost</small></div>
+        <div><dt>Recorded inference cost</dt><dd>{usd(demo.accounting.total_increase_usd)}</dd><small className="fact-note">{llmCharge(demo.accounting.charge_types)}</small></div>
         <div><dt>New source embeddings</dt><dd>{count(demo.new_embeddings)}</dd></div>
       </dl>
     </div>
+    {demo.annotation && <AnnotationPanel note={demo.annotation} />}
     <Link className="text-link" to={`/investigations/${demo.run_id}`}>Follow this investigation <ArrowRight size={15} aria-hidden /></Link>
   </article>
 }
@@ -46,7 +49,7 @@ export function Overview() {
   const verified = tasks.filter(task => task.verified && task.speedup != null)
   const best = verified.reduce<typeof verified[number] | null>((top, task) => !top || (task.speedup ?? 0) > (top.speedup ?? 0) ? task : top, null)
   const averages = retrieval.data?.evaluation.averages
-  const demo = demos.data?.items.at(-1)
+  const demo = featured(demos.data?.items)
 
   return <>
     <section className="hero">
@@ -63,7 +66,7 @@ export function Overview() {
     <section className="section" aria-labelledby="results-title">
       <h2 id="results-title" className="sr-only">Results</h2>
       {overview.data ? <div className="metrics">
-        <Metric tone="good" label="Best independently verified speedup" value={best ? times(best.speedup) : 'None'} note={best ? `Benchmark task ${short(best.task)}` : undefined} />
+        <Metric tone="good" label="Best verified speedup · three-case evaluation" value={best ? times(best.speedup) : 'None'} note={best ? `Benchmark task ${short(best.task)}${demo?.annotation && demo.verified ? ` · strongest later audited run: ${times(demo.speedup, 3)}, below` : ''}` : undefined} />
         <Metric label="Benchmark tasks verified" value={<>{overview.data.summary.independently_verified}<span className="of"> of {overview.data.summary.attempted}</span></>} note="Unique SWE-fficiency SymPy tasks" />
         <Metric tone="accent" label="SIE code search Recall@10" value={averages ? pct(averages.dense.observed_metrics.recall_at_10) : '…'} note={averages ? `vs ${pct(averages.bm25.observed_metrics.recall_at_10)} for keyword search · ${retrieval.data?.query_count} frozen queries` : undefined} />
       </div> : <QueryState error={overview.error} />}
@@ -79,7 +82,7 @@ export function Overview() {
       </ol>
     </section>
 
-    <section className="section" aria-label="Latest live investigation">
+    <section className="section" aria-label="Featured live investigation">
       {demo ? <LiveRun demo={demo} /> : demos.isLoading ? <QueryState /> : null}
     </section>
   </>

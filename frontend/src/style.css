@@ -374,3 +374,16 @@ a.chip:hover { text-decoration: underline; }
 .row-detail h4 { font-size: 12.5px; color: var(--faint); font-weight: 560; margin: 4px 0 6px; }
 .sub-title { font-size: 14px; font-weight: 600; }
 .fact-note { display: block; color: var(--faint); font-size: 12px; margin-top: 2px; }
+
+/* Featured live run: audit, limitations and related results */
+.live-run-headline { margin-top: 10px; font-size: 14.5px; line-height: 1.55; max-width: 760px; }
+.annotation { display: grid; gap: 18px; padding-top: 4px; border-top: 1px solid var(--line); }
+.annotation h4 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--faint); margin: 14px 0 8px; }
+.audit { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font-size: 14px; }
+.audit li { display: flex; gap: 8px; align-items: flex-start; }
+.audit svg { flex: none; margin-top: 3px; color: var(--good); }
+.related { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.related li { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.related-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 14px; }
+.related-head strong { font-variant-numeric: tabular-nums; }
+.related li p { margin-top: 6px; }

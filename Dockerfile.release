@@ -16,7 +16,7 @@ RUN pip install --no-cache-dir fastapi==0.165.1 uvicorn==0.55.0
 COPY src/perfpilot/__init__.py /app/perfpilot/__init__.py
 COPY src/perfpilot/api/ /app/perfpilot/api/
 COPY --from=frontend /build/frontend/dist/ /app/static/
-COPY demo/evidence/ /app/evidence/
+COPY demo/evidence-m19/ /app/evidence/
 ENV PYTHONPATH=/app
 USER 10001:10001
 EXPOSE 8080

@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { ArrowRight, Info } from 'lucide-react'
 import { useCandidates, useDemonstrations, useOverview, useRetrievalEvaluation, useRuns, type Outcome } from '../api'
-import { count, fmt, pct, short, status, times } from '../format'
+import { count, fmt, pct, provider, short, status, times } from '../format'
 import { STORIES } from '../stories'
 import { BandChart, Disclosure, HBars, Metric, PageHeader, QueryState, Section, StatusPill } from '../ui'
 
@@ -77,7 +77,7 @@ export function Evaluation() {
   if (!overview.data || !runs.data) return <QueryState error={overview.error || runs.error} />
   const s = overview.data.summary
   const inconclusive = overview.data.tasks.find(t => status(t) === 'Inconclusive')
-  const demo = demos.data?.items.at(-1)
+  const live = demos.data?.items ?? []
   return <>
     <PageHeader title="Evaluation" lead="PerfPilot ran end to end on three performance tasks from the SWE-fficiency benchmark, all in SymPy. A task counts as solved only when its patch passes the full test suite and an independent confirmation." />
     <div className="metrics">
@@ -97,11 +97,11 @@ export function Evaluation() {
       </div>
     </Section>}
 
-    {demo && <Section id="repeat" title="Repeat investigation" description="Reported separately. It is not a fourth benchmark task and does not change the results above.">
-      <div className="repeat">
-        <p>On {demo.recorded_at ? new Date(demo.recorded_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }) : 'a later date'}, task {short(demo.task)} was investigated again from scratch through the PerfPilot CLI. The agent wrote a different patch for the same bottleneck, and the host confirmed it independently at <strong>{times(demo.speedup, 3)}</strong> with {count(demo.final_correctness_passes)} tests passing.</p>
+    {live.length > 0 && <Section id="repeat" title="Repeat investigations" description="Reported separately. They repeat task #26063, are not additional benchmark tasks and do not change the results above.">
+      {live.map(demo => <div key={demo.run_id} className="repeat">
+        <p>On {demo.recorded_at ? new Date(demo.recorded_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }) : 'a later date'}, task {short(demo.task)} was investigated again from scratch through the PerfPilot CLI with {provider(demo.provider)} {demo.model}{demo.investigation_policy ? ` under the ${demo.investigation_policy.toUpperCase()} investigation policy` : ''}. The host confirmed the patch independently at <strong>{times(demo.speedup, 3)}</strong> with {count(demo.final_correctness_passes)} tests passing.{demo.annotation ? ' Its correctness audit and limitations are shown on the overview and the investigation page.' : ''}</p>
         <Link className="text-link" to={`/investigations/${demo.run_id}`}>Open the live run <ArrowRight size={15} aria-hidden /></Link>
-      </div>
+      </div>)}
     </Section>}
 
     <Section id="retrieval" title="Code search quality (Superlinked SIE)"><Retrieval /></Section>

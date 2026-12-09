@@ -15,6 +15,19 @@ def main() -> None:
     parser.add_argument("--workflow", type=Path, help="demonstration workflow result.json")
     parser.add_argument("--outcome", type=Path, help="authorization outcome record")
     parser.add_argument("--task", default="sympy__sympy-26063")
+    parser.add_argument(
+        "--interface",
+        default="perfpilot interactive CLI",
+        choices=("perfpilot interactive CLI", "perfpilot CLI"),
+    )
+    parser.add_argument("--annotation", type=Path, help="operator-reviewed annotation JSON")
+    parser.add_argument(
+        "--trace-window",
+        type=int,
+        nargs=2,
+        metavar=("AFTER_ID", "UP_TO_ID"),
+        help="retrieval trace row ids written during the run (from store snapshots)",
+    )
     args = parser.parse_args()
     if args.mode == "export":
         manifest = export_bundle(Path("artifacts"), args.bundle)
@@ -22,8 +35,17 @@ def main() -> None:
     elif args.mode == "add-demonstration":
         if not args.workflow or not args.outcome:
             parser.error("add-demonstration needs --workflow and --outcome")
+        import json
+
         manifest = export_demonstration(
-            Path("artifacts"), args.bundle, args.workflow, args.outcome, args.task
+            Path("artifacts"),
+            args.bundle,
+            args.workflow,
+            args.outcome,
+            args.task,
+            interface=args.interface,
+            annotation=json.loads(args.annotation.read_text()) if args.annotation else None,
+            trace_window=tuple(args.trace_window) if args.trace_window else None,
         )
         print(f"Bundle now lists {len(manifest['demonstrations'])} separate demonstration(s)")
     else:
