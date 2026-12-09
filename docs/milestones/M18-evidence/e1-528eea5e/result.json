@@ -1,0 +1,204 @@
+{
+  "run_id": "528eea5e656f476c8c686bf8d608bffe",
+  "status": "candidate_budget",
+  "provider": "superlinked",
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "error_type": null,
+  "error_message": null,
+  "final_verdict": null,
+  "final_speedup": null,
+  "final_verification_artifact": null,
+  "baseline_id": "36c7a5866db44cf4893866874926b613",
+  "profile_id": "178f115d4f5749b0aa1274152bb644ea",
+  "index_id": "4505c16e9165e61e17a225aff1e41f36d810d036272fa481917a7490eca01f3c",
+  "investigation": {
+    "bottleneck": "Per-element matrix indexing dominates: `_getitem_RepMatrix` (FN-528eea-001) is entered 2,005,010 times and accounts for 3.00 s self / 8.23 s cumulative (~18% self time). 2,003,000 of those calls take the non-tuple 'flattened list' branch, which for a single element builds a one-element list, calls `divmod`/`index_`, compares `domain != EXRAW`, and converts via `to_sympy` \u2014 i.e. ~2M scalar element reads each paying full generic-path overhead. A second, independent hotspot is `Basic.atoms` (FN-528eea-008, 2,002,000 calls, 1.71 s self / 6.71 s cumulative) driven by the two listcomps in `uniquely_named_symbol` (FN-528eea-019, FN-528eea-020), each of which performs a full `_preorder_traversal` (FN-528eea-011, 4,004,000 calls) over the same expressions.",
+    "observations": [
+      "FN-528eea-001 `_getitem_RepMatrix` (repmatrix.py:918): 2,005,010 total calls, 3.002 s self, 8.225 s cumulative, self_time_fraction 0.181, caller_count 1, callee_count 10.",
+      "Its only caller is FN-528eea-003 `__getitem__` (repmatrix.py:314) with 2,005,010 calls and 8.807 s cumulative; SRC-528eea-018 shows it is a one-line delegation to `_getitem_RepMatrix`.",
+      "Callee counts from FN-528eea-001 show the non-tuple branch is the hot one: FN-528eea-010 `sdm.getitem` 2,003,002 calls, FN-528eea-002 `<listcomp>` (line 999) 2,003,000 calls, FN-528eea-004 `Domain.__ne__` 2,003,000 calls, FN-528eea-014 `shape` 2,003,004, FN-528eea-015 `_operator.index` 2,007,008, FN-528eea-016 `divmod` 2,003,002, `isinstance` 4,012,036.",
+      "By contrast the tuple path is cold: FN-528eea-018 `getitem_sympy` only 1,000 calls and FN-528eea-017 `extract` only 1,006 calls, so ~99.9% of indexing goes through the flattened single-element branch of SRC-528eea-017.",
+      "FN-528eea-004 `Domain.__ne__` (SRC-528eea-019, domain.py:841) has 2,006,006 calls, 0.676 s self / 1.701 s cumulative; 2,003,000 of them come from FN-528eea-001, and it in turn calls FN-528eea-026 `Domain.__eq__` (2,005,002 calls) and FN-528eea-027 `IntegerRing.__eq__` (2,006,000 calls).",
+      "FN-528eea-002 `<listcomp>` (repmatrix.py:999) has 2,003,000 calls, 0.452 s self / 1.434 s cumulative, and calls FN-528eea-029 `IntegerRing.to_sympy` 2,003,000 times (0.585 s self / 0.982 s cumulative).",
+      "FN-528eea-008 `Basic.atoms` (SRC-528eea-022, basic.py:568): 2,002,000 calls, 1.708 s self / 6.709 s cumulative, self_time_fraction 0.103; callers are exactly two listcomps, FN-528eea-019 (symbol.py:198) and FN-528eea-020 (symbol.py:197), 1,001,000 calls each, both inside `uniquely_named_symbol` (SRC-528eea-024).",
+      "Inside `atoms`, FN-528eea-007 `<setcomp>` (basic.py:642) costs 0.937 s self / 3.952 s cumulative and drives FN-528eea-013 `_preorder_traversal.__next__` (4,004,000 calls, 2.825 s cumulative) and FN-528eea-011 `_preorder_traversal` (4,004,000 calls, 1.098 s self); FN-528eea-021 `PreorderTraversal.__init__` is called 2,002,000 times (0.380 s)."
+    ],
+    "hypotheses": [
+      {
+        "id": "H1",
+        "observation": "2,003,000 of the 2,005,010 `_getitem_RepMatrix` calls take the non-tuple branch of SRC-528eea-017, each performing `divmod(index_(key), cols)`, a one-element list construction (FN-528eea-002, 2,003,000 calls), a `domain != EXRAW` test (FN-528eea-004, 2,003,000 calls) and a `to_sympy` conversion (FN-528eea-029, 2,003,000 calls), while the tuple path (`getitem_sympy`, `extract`) is used only ~1,000 times.",
+        "mechanism": "Scalar element access is routed through the generic flattened-list code path, which allocates a list, recomputes `self.shape`, re-derives the domain, and re-checks `domain != EXRAW` for every single element instead of returning the element directly. With ~2M scalar reads this per-call generic overhead (3.00 s self in FN-528eea-001 plus 1.43 s in the listcomp and 1.24 s in `sdm.getitem`) dominates the profile.",
+        "risk": "Adding a fast path for scalar (non-slice, non-sequence) keys must preserve exact exception behaviour for empty matrices (`[][key]`), negative/out-of-range indices, and the `EXRAW` vs. non-`EXRAW` conversion semantics; a wrong shortcut could change returned types or error messages.",
+        "function_ids": [
+          "1e891dc9a96930f2bf35924fb77e241239f6a167f48d10e01dcb3daae9b8b035",
+          "0c5883cdb2bacc8547acdf29ebb58101630f1522798f1e549cf8ee2a519288c0",
+          "6db81886cbae01b5e17cb3a2c083a2c5b5c6adb51a97a2e769c9a418898f997a",
+          "99376307be5ae48592cae59029486a0dde6d4a3c1abb7175bff6262dfd2e9c66",
+          "2287831f1b5de8a3caf737dd2a1d3c1107dc5570e7b2a4f8fe19c167499e5f27",
+          "54ad4ef38b341dd2d2ed52c637f6c93ca780c2999b3ca86bc0da167e48a4e25e",
+          "5343198b611dad53db00263a2af9d68800223513d3399cb495db2f6f6a29f3a9",
+          "78e34a26bb07f8442abcba71e36a948fba35ee75c5f24fad35a24267d4ade23e"
+        ],
+        "chunk_ids": [
+          "ae1d0b7d540d1c13907b3008f6377236bccbb27295830c4ba90e0bb296bdda16",
+          "b892ee7477558adf41adc0129678747aa3bd74b6a3358d5289a345a12333bf6a"
+        ]
+      },
+      {
+        "id": "H2",
+        "observation": "`Basic.atoms` (FN-528eea-008) is called 2,002,000 times, 1,001,000 from each of the two listcomps FN-528eea-019 and FN-528eea-020 in `uniquely_named_symbol` (SRC-528eea-024), and each call builds a fresh `_preorder_traversal` (FN-528eea-021 `__init__` 2,002,000 calls) and walks the expression tree (FN-528eea-011, 4,004,000 calls).",
+        "mechanism": "`uniquely_named_symbol` computes `[i.name for e in exprs for i in e.atoms(Symbol)]` and `[i.func.name for e in exprs for i in e.atoms(AppliedUndef)]`; the two comprehensions traverse the same `exprs` twice, and the function is invoked ~1M times, so the full recursive traversal plus set construction (FN-528eea-007, 3.95 s cumulative) is repeated per call rather than being computed once per expression set.",
+        "risk": "Caching or merging the two traversals changes when symbol names are recomputed; if `exprs` is mutated or lazily evaluated between calls, a cached atom set could yield stale names and break the uniqueness guarantee that `uniquely_named_symbol` provides.",
+        "function_ids": [
+          "a46c671058315f3b6a06461fd6c1d8bf02f5c4e4cfdcf4bf621d5ae5a09bf5c0",
+          "b347cbe559f727fa94a5afc54f7485db2e2661f02d31c3cab9a09e941ef650cf",
+          "1816c66d65fe6ffe51899fce62b6e94e3b337263143b604a19befac41e26af74",
+          "cb0a1c196ee6b05cee72a2cfff9342c9a8bf1ff82327014be25d295e2b09f50b",
+          "ff15038585c7f8865a75a133c4eafd83534d85a03568a2adbdf2c3297396a268",
+          "0d973c14830d101c9027a06d2262090668d620849cf4861d70afa4983c0d7780",
+          "eaf3714f5778c8ef4df114a598b1d69858b0bd9d7fe22698f5e101d18cc4ea1c",
+          "520e1617663c0cf395dd6eed00c69475da0dba4f206fd6ea9874abf1ba7e2b3c"
+        ],
+        "chunk_ids": [
+          "56c8a05d0d2e0809606bd054f1ef0b8ab9f19d1943654ef7d3a9558fc52c5b15",
+          "d34ff39eebc40de073457dbcd2dbce1a57fb5b283afcd07cf37fda1ca090b66c",
+          "34e37e7fb83a2de5897334390c656639159b8a514f794646f9ceb1304966dd2b"
+        ]
+      },
+      {
+        "id": "H3",
+        "observation": "The `domain != EXRAW` guard in SRC-528eea-017 costs a full `Domain.__ne__` -> `Domain.__eq__` -> `IntegerRing.__eq__` chain per element: FN-528eea-004 2,006,006 calls (0.676 s self / 1.701 s cumulative), FN-528eea-026 2,006,019 calls, FN-528eea-027 2,007,022 calls, all reached 2,003,000 times from FN-528eea-001.",
+        "mechanism": "The domain identity test is re-evaluated on every scalar element read even though the domain of `self._rep` is fixed for the lifetime of the matrix; the comparison dispatches through two Python-level `__eq__`/`__ne__` methods (SRC-528eea-019) instead of a cheap identity check, so ~2M redundant comparisons add ~1.7 s cumulative on top of the indexing work.",
+        "risk": "Replacing the equality test with an identity/`is` check or hoisting it assumes domain objects are canonical singletons; if distinct-but-equal domain instances can occur, the conversion branch could be skipped incorrectly and return raw domain elements instead of sympy objects.",
+        "function_ids": [
+          "c52b433cee21f233562401993900f39f41fc07098a7d121da10c1e3a21e0910b",
+          "1295615db088e5b01013e2532f7c9cd0a72ff2d1de95293e9f939b210bbceeb1",
+          "6b64d6306b1e8d265c3ac1aadf897aa00bb1736cc7a3161d84954440e9e17a73",
+          "1e891dc9a96930f2bf35924fb77e241239f6a167f48d10e01dcb3daae9b8b035"
+        ],
+        "chunk_ids": [
+          "077324a5d9b9facfbd6158de143c37e2e655ee6f7de1e54f88c53dee5d6806bf",
+          "ae1d0b7d540d1c13907b3008f6377236bccbb27295830c4ba90e0bb296bdda16"
+        ]
+      }
+    ],
+    "uncertainty": "The profile gives no call-stack attribution above `__getitem__` (FN-528eea-003) or above the two `uniquely_named_symbol` listcomps, so the originating user-level operation is unknown; `MatrixBase.solve` (FN-528eea-005, 16.56 s cumulative, 1 call) and `_solve` (SRC-528eea-023) are present but no edge connecting them to the 2M indexing calls was supplied. The exact split between the two hotspots (indexing vs. `atoms`) cannot be resolved beyond their self/cumulative times, and the source of the 2M `uniquely_named_symbol` invocations is not visible in the supplied evidence.",
+    "termination_reason": "evidence_ready"
+  },
+  "attempts": [
+    {
+      "patch_digest": "15e15d335c1cce1eca46620919cb0e14f6266dee51e10304ae781418f48b5ddc",
+      "hypothesis_id": "H1",
+      "verdict": "inconclusive",
+      "reason": "Observed band crosses the acceptance threshold",
+      "speedup": 1.0606628407394882,
+      "patch_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/528eea5e656f476c8c686bf8d608bffe/64098c52c6df4fe687fbbba25413302d/patch.diff",
+      "verification_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/a60c74c00bae4970a1abe60e21b147fd/a60c74c00bae4970a1abe60e21b147fd/result.json"
+    },
+    {
+      "patch_digest": "adbde81032bf30e06aba4d79ac2756cd8298f8ca295d39141ba4645342b0da2f",
+      "hypothesis_id": "H1",
+      "verdict": "inconclusive",
+      "reason": "Observed band crosses the acceptance threshold",
+      "speedup": 1.0846722705425351,
+      "patch_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/528eea5e656f476c8c686bf8d608bffe/75a9fadcae9c43b6a17830a84622748c/patch.diff",
+      "verification_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/148c1a21cb084952a459e821bf01072c/148c1a21cb084952a459e821bf01072c/result.json"
+    },
+    {
+      "patch_digest": "7f5dd5051603050f61d58f298fc6bd3c89665ac03479070c73b3c26b369b38c0",
+      "hypothesis_id": "H1",
+      "verdict": "inconclusive",
+      "reason": "Observed band crosses the acceptance threshold",
+      "speedup": 1.0814583022935327,
+      "patch_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/528eea5e656f476c8c686bf8d608bffe/bf0eb83556bd43c29a1593df27cfccb9/patch.diff",
+      "verification_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/559a55ba68c84499b2fb291233e6a5e2/559a55ba68c84499b2fb291233e6a5e2/result.json"
+    }
+  ],
+  "selected_patch": null,
+  "total_seconds": 461.058672529005,
+  "report_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/528eea5e656f476c8c686bf8d608bffe/528eea5e656f476c8c686bf8d608bffe/result.json",
+  "llm_usage": [
+    {
+      "input": 4430,
+      "output": 215,
+      "thinking": 19
+    },
+    {
+      "input": 8365,
+      "output": 261,
+      "thinking": 70
+    },
+    {
+      "input": 10736,
+      "output": 1196,
+      "thinking": 380
+    },
+    {
+      "input": 14734,
+      "output": 3541,
+      "thinking": 1060
+    },
+    {
+      "input": 1941,
+      "output": 201,
+      "thinking": 118
+    },
+    {
+      "input": 2936,
+      "output": 3282,
+      "thinking": 2958
+    },
+    {
+      "input": 3133,
+      "output": 3431,
+      "thinking": 2629
+    },
+    {
+      "input": 1947,
+      "output": 161,
+      "thinking": 78
+    },
+    {
+      "input": 2942,
+      "output": 100,
+      "thinking": 21
+    },
+    {
+      "input": 3913,
+      "output": 144,
+      "thinking": 65
+    },
+    {
+      "input": 3981,
+      "output": 3848,
+      "thinking": 3033
+    },
+    {
+      "input": 1947,
+      "output": 126,
+      "thinking": 45
+    },
+    {
+      "input": 2915,
+      "output": 2902,
+      "thinking": 2668
+    },
+    {
+      "input": 3022,
+      "output": 3984,
+      "thinking": 3141
+    }
+  ],
+  "llm_budget": {
+    "estimated_settled_usd": 1.6359322,
+    "estimated_exposure_usd": 2.5589007,
+    "unknown_charges": 6
+  },
+  "sie_budget": {
+    "settled_usd": 0.98316,
+    "settled_plus_reserved_usd": 1.112946815,
+    "http_attempts": 1265,
+    "conservative_input_tokens": 77526269,
+    "unknown_charges": 26
+  }
+}

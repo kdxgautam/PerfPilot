@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "kind": "perfpilot_model_smoke_authorization",
+  "authorization_id": "e8f039ae7e094f388a2e3db1792e7b92",
+  "authorization_status": "approved",
+  "approved_runs": 1,
+  "mode": "candidate",
+  "models": [
+    {
+      "contract": {
+        "schema_version": 1,
+        "provider": "superlinked",
+        "model": "zai-org/GLM-5.4",
+        "reasoning_effort": null,
+        "structured_reasoning_effort": null,
+        "min_context_tokens": 262144,
+        "max_output_tokens": 32768,
+        "request_timeout_seconds": 180,
+        "price_basis": "operator_ceiling",
+        "input_usd_per_million": 3.0,
+        "output_usd_per_million": 9.0,
+        "price_source": "Operator ceiling: Superlinked publishes no GLM-5.4 price; about 2x the Z.ai direct list price ($1.40 in, $4.40 out). Settled from X-SIE-Credits-Debited.",
+        "catalog_digest": "99a73bb290a960e08830f080137eebd221e2fb3ab53aa3d3f53e56366c9d43f6"
+      },
+      "run_usd": 0.91
+    }
+  ],
+  "total_usd": 0.91,
+  "llm_cumulative_usd": 3.468901,
+  "superlinked_combined_usd": 20.0,
+  "scenario_sha256": "f2751e62d27afea9c95c39c74900bc2a33d006581aeaf0cada224ef65fd0f310",
+  "artifact_root": "<repo>/artifacts/cli/smoke",
+  "ledger": "<repo>/artifacts/llm-ledger.sqlite",
+  "retrieval_store": "<repo>/artifacts/retrieval",
+  "prepared_at": "2026-12-09T04:28:20.355594+00:00",
+  "basis": {
+    "llm_exposure_usd": 2.5589007,
+    "combined_superlinked_exposure_usd": 1.459586315
+  }
+}

@@ -1,0 +1,28 @@
+diff --git a/sympy/matrices/solvers.py b/sympy/matrices/solvers.py
+--- a/sympy/matrices/solvers.py
++++ b/sympy/matrices/solvers.py
+@@ -588,14 +588,17 @@
+     if not v[rank:, :].is_zero_matrix:
+         raise ValueError("Linear system has no solution")
+ 
+     # Free parameters
+-    # what are current unnumbered free symbol names?
+-    name = uniquely_named_symbol('tau', aug,
+-            compare=lambda i: str(i).rstrip('1234567890'),
+-            modify=lambda s: '_' + s).name
+-    gen  = numbered_symbols(name)
+-    tau  = Matrix([next(gen) for k in range((col - rank)*B_cols)]).reshape(
+-            col - rank, B_cols)
++    parameter_count = (col - rank)*B_cols
++    parameters = []
++    if parameter_count:
++        # what are current unnumbered free symbol names?
++        name = uniquely_named_symbol('tau', aug,
++                compare=lambda i: str(i).rstrip('1234567890'),
++                modify=lambda s: '_' + s).name
++        gen = numbered_symbols(name)
++        parameters = [next(gen) for k in range(parameter_count)]
++    tau = Matrix(parameters).reshape(col - rank, B_cols)
+ 
+     # Full parametric solution
+     V        = A[:rank, free_var_index]

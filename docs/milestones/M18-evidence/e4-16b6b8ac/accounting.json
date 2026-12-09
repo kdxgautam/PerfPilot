@@ -1,0 +1,80 @@
+{
+ "llm_rows": [
+  {
+   "id": "7e7462cf9aba4e129c9330c0f568284b",
+   "reserved": 0.173685,
+   "settled": 0.011976,
+   "provider": "openai",
+   "model": "gpt-6.2-sol"
+  },
+  {
+   "id": "5ed654769599404caefd36ce4e428c41",
+   "reserved": 0.26789,
+   "settled": 0.014750200000000002,
+   "provider": "openai",
+   "model": "gpt-6.2-sol"
+  },
+  {
+   "id": "7e006503903644a8bc91804836ad324f",
+   "reserved": 0.29637,
+   "settled": 0.0061724,
+   "provider": "openai",
+   "model": "gpt-6.2-sol"
+  },
+  {
+   "id": "0048db94bfb742a5b83424f65995f70c",
+   "reserved": 0.346365,
+   "settled": 0.042871,
+   "provider": "openai",
+   "model": "gpt-6.2-sol"
+  },
+  {
+   "id": "777713ac59e9462b94ec74b8f64b059f",
+   "reserved": 0.13633,
+   "settled": 0.008486,
+   "provider": "openai",
+   "model": "gpt-6.2-sol"
+  },
+  {
+   "id": "f0b7d92c59394f91b04ec735b819408b",
+   "reserved": 0.160895,
+   "settled": 0.0095835,
+   "provider": "openai",
+   "model": "gpt-6.2-sol"
+  },
+  {
+   "id": "f1eb1af326504b0fa9346904b041c949",
+   "reserved": 0.136585,
+   "settled": 0.010221,
+   "provider": "openai",
+   "model": "gpt-6.2-sol"
+  },
+  {
+   "id": "df73686f58804ff29610e82f24ab0ec6",
+   "reserved": 0.168815,
+   "settled": 0.0110885,
+   "provider": "openai",
+   "model": "gpt-6.2-sol"
+  }
+ ],
+ "llm": {
+  "physical_requests": 8,
+  "settled_usd": 0.115149,
+  "unresolved": 0,
+  "unresolved_reserved_usd": 0,
+  "prior_rows_changed": 0,
+  "models": [
+   "gpt-6.2-sol"
+  ]
+ },
+ "sie": {
+  "requests": 4,
+  "kinds": {
+   "query": 2,
+   "score": 2
+  },
+  "settled_usd": 0.00169,
+  "unresolved": 0,
+  "conservative_tokens": 184788
+ }
+}

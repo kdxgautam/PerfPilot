@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "kind": "perfpilot_live_authorization",
+  "authorization_id": "b6e514db59c34075a0b25d8e3a2df032",
+  "authorization_status": "approved",
+  "approved_live_runs": 1,
+  "task": "sympy__sympy-26063",
+  "repository": "sympy/sympy",
+  "revision": "93ceab17149ed2d92e614b1916803624f6577d32",
+  "workload_sha256": "8f307876f7a787d97d8bc3cea3efb671aaa76a16c3d4fffde58bcd017ffbb1de",
+  "original_image_id": "sha256:aa65a7f3eb90d29febc7e84a0c753bb2fe9cc5ec89e17d00e5dd811e4543ddf2",
+  "prepared_images": {
+    "verify": "e890b66832f92328190a9b12905934c33237cf1ebb4a1c78ef5727db0ea5de2f",
+    "profile": "750eb3a10b2ced6743e2a25f625725ddec588e3e3e22954bc0a5d6602d6f2b0a"
+  },
+  "snapshot_id": "fa470cb11f80bffd75876515c38a3c26253096a752b0d8b4eced552451c015ce",
+  "index_id": "4505c16e9165e61e17a225aff1e41f36d810d036272fa481917a7490eca01f3c",
+  "chunks": 27151,
+  "representation_hashes_sha256": "6c74a02add1187f106d3b307b1868c5e195481c99f7cdbacfbe07f2fa16ab4c4",
+  "sie_model_key": "19c7741746c616d1e8514385acb5b4f7911a88ba9a7ebffc26d55c1ebbf90748",
+  "embedding_model": "Qwen/Qwen3-Embedding-4B",
+  "embedding_revision": "5cf2132abc99cad020ac570b19d031efec650f2b",
+  "reranking_model": "Qwen/Qwen3-Reranker-4B",
+  "reranking_revision": "22e683669bc0f0bd69640a1354a6d0aebcfeede5",
+  "expected_new_embeddings": 0,
+  "provider": "superlinked",
+  "model": "zai-org/GLM-5.4",
+  "reasoning": "model_default",
+  "model_contract": {
+    "schema_version": 1,
+    "provider": "superlinked",
+    "model": "zai-org/GLM-5.4",
+    "reasoning_effort": null,
+    "structured_reasoning_effort": null,
+    "min_context_tokens": 262144,
+    "max_output_tokens": 32768,
+    "request_timeout_seconds": 180,
+    "price_basis": "operator_ceiling",
+    "input_usd_per_million": 3.0,
+    "output_usd_per_million": 9.0,
+    "price_source": "Operator ceiling: Superlinked publishes no GLM-5.4 price; about 2x the Z.ai direct list price ($1.40 in, $4.40 out). Settled from X-SIE-Credits-Debited.",
+    "catalog_digest": "99a73bb290a960e08830f080137eebd221e2fb3ab53aa3d3f53e56366c9d43f6"
+  },
+  "superlinked_combined_usd": 20.0,
+  "fresh_baseline": true,
+  "max_model_requests": 20,
+  "max_searches": 12,
+  "llm_run_usd": 4.0,
+  "llm_cumulative_usd": 6.592091,
+  "sie_cumulative_usd": 1.372947,
+  "sie_token_limit": 83608829,
+  "sie_request_limit": 1337,
+  "artifact_root": "<repo>/artifacts/cli",
+  "prepared_at": "2026-12-09T04:30:28.378362+00:00",
+  "basis": {
+    "cache": {
+      "chunks": 27151,
+      "cache_hits": 27151,
+      "cache_misses": 0,
+      "conservative_input_tokens": 0
+    },
+    "sie_budget": {
+      "settled_usd": 0.98316,
+      "settled_plus_reserved_usd": 1.112946815,
+      "http_attempts": 1265,
+      "conservative_input_tokens": 77526269,
+      "unknown_charges": 26
+    },
+    "llm_exposure_usd": 2.5920907
+  }
+}

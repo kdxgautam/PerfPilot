@@ -1,0 +1,33 @@
+{
+  "run_id": "e2935fd4bced4f4083f7ac05487b41ca",
+  "status": "TimeoutError",
+  "final_verdict": null,
+  "final_speedup": null,
+  "report": "<repo>/artifacts/cli/sympy__sympy-26063/e2935fd4bced4f4083f7ac05487b41ca/e2935fd4bced4f4083f7ac05487b41ca/result.json",
+  "accounting": {
+    "llm_exposure_before_usd": 2.5920907,
+    "llm_exposure_after_usd": 3.0497897,
+    "llm_run_increase_usd": 0.45769899999999986,
+    "sie_exposure_before_usd": 1.112946815,
+    "sie_exposure_after_usd": 1.114636815,
+    "sie_unresolved_after": 26,
+    "llm_usage": [
+      {
+        "input": 4246,
+        "output": 419,
+        "thinking": 388
+      },
+      {
+        "input": 6786,
+        "output": 377,
+        "thinking": 297
+      },
+      {
+        "input": 8732,
+        "output": 826,
+        "thinking": 687
+      }
+    ],
+    "note": "LLM charges are adapter estimates; unresolved reservations are not settlements"
+  }
+}

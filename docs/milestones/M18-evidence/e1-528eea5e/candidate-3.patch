@@ -1,0 +1,23 @@
+diff --git a/sympy/matrices/repmatrix.py b/sympy/matrices/repmatrix.py
+--- a/sympy/matrices/repmatrix.py
++++ b/sympy/matrices/repmatrix.py
+@@ -984,12 +984,19 @@
+         # Raise the appropriate exception:
+         if not rows * cols:
+             return [][key]
+ 
+         rep = self._rep.rep
+         domain = rep.domain
++        if not isinstance(key, slice):
++            # Fast path for a single (scalar) element
++            val = rep.getitem(*divmod(index_(key), cols))
++            if domain != EXRAW:
++                return domain.to_sympy(val)
++            return val
++
+         is_slice = isinstance(key, slice)
+ 
+         if is_slice:
+             values = [rep.getitem(*divmod(n, cols)) for n in range(rows * cols)[key]]
+         else:
+             values = [rep.getitem(*divmod(index_(key), cols))]

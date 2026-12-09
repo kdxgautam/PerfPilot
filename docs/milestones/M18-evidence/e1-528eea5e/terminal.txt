@@ -1,0 +1,172 @@
+LIVE AUTONOMOUS RUN — paid inference via superlinked deepseek-ai/DeepSeek-V4.1-Flash-1017 and Superlinked SIE retrieval. Model findings are model-generated; host verdicts decide.
+AUTHORIZED LIMITS
+  task: sympy__sympy-26063 · sympy/sympy @ 93ceab17149e
+  workload sha256: 8f307876f7a787d9…
+  model: superlinked deepseek-ai/DeepSeek-V4.1-Flash-1017 (reasoning high), at most 20 requests
+  retrieval: index 4505c16e9165e61e… · 27151 chunks · Qwen/Qwen3-Embedding-4B @ 5cf2132abc99 + Qwen/Qwen3-Reranker-4B @ 22e683669bc0 · new embeddings: 0
+  maximum new LLM charge: $2.00 (reservation cap); cumulative exposure now $2.5107 of $4.51
+  maximum new SIE charge: $0.2586 for at most 12 searches (6,082,560 conservative tokens); cumulative exposure now $1.1113 of $1.37
+  one autonomous investigation; the authorization is consumed before dispatch
+  model contract: reasoning high (structured high) · context ≥ 262,144 · output ≤ 32,768 tokens
+  price basis: published $0.3/$1.2 per 1M in/out (Superlinked Serverless list price effective December 3, 2026) · catalog 1ea0962966e214dc…
+  combined Superlinked ceiling (retrieval + generation): $20.00 · fresh baseline: yes
++00:14.0 HOST     ▶ live_dispatch started · reason=e0758557af4246d0a11e36b45fc35f77
++00:14.3 HOST     workflow prepared · index 4505c16e9165
++00:14.3 HOST     ▶ baseline started
++00:14.3 DOCKER   correctness run started (untouched source)
++00:50.1 DOCKER   correctness run ok (untouched) · 35.767 s
++00:50.1 DOCKER   performance run started (untouched source)
++00:57.3 DOCKER   performance run ok (untouched) · workload 5.8444 s · 7.251 s
++00:57.3 DOCKER   performance run started (untouched source)
++01:04.6 DOCKER   performance run ok (untouched) · workload 5.8800 s · 7.262 s
++01:04.6 DOCKER   performance run started (untouched source)
++01:11.9 DOCKER   performance run ok (untouched) · workload 5.9717 s · 7.341 s
++01:11.9 DOCKER   performance run started (untouched source)
++01:19.0 DOCKER   performance run ok (untouched) · workload 5.7716 s · 7.128 s
++01:19.0 DOCKER   performance run started (untouched source)
++01:26.3 DOCKER   performance run ok (untouched) · workload 5.9312 s · 7.28 s
++01:26.3 DOCKER   performance run started (untouched source)
++01:33.6 DOCKER   performance run ok (untouched) · workload 5.9226 s · 7.314 s
++01:33.6 DOCKER   performance run started (untouched source)
++01:41.2 DOCKER   performance run ok (untouched) · workload 6.2071 s · 7.564 s
++01:41.2 HOST     ✓ baseline valid · measured · 457 tests passed · median 5.9312 s · CV 2.64%
++01:41.2 HOST     ▶ profile started
++01:41.4 DOCKER   container running
++01:59.4 DOCKER   container stopped
++01:59.4 HOST     ✓ profile succeeded · hotspots: _getitem_RepMatrix 3.0022 s, workload 0.0001 s, <built-in method builtins.isinstance> 0.9784 s
++01:59.4 HOST     ▶ investigate started
++02:05.8 HOST     retrieval search 'Find Python implementation and supporting helpers for sympy.matrices.repmatrix._' · complete · reranked · 8 hits
++02:08.9 HOST     retrieval search 'Find Python implementation and supporting helpers for sympy.matrices.matrixbase.' · complete · reranked · 8 hits
++02:11.9 TOOL     get_profile('') → functions=8, top=_getitem_RepMatrix
++02:11.9 TOOL     read_source('SRC-528eea-023') → path=sympy/matrices/solvers.py, line=778, characters=2231
++02:11.9 TOOL     read_source('SRC-528eea-024') → path=sympy/core/symbol.py, line=130, characters=2345
++02:11.9 TOOL     read_source('SRC-528eea-025') → path=sympy/core/traversal.py, line=113, characters=872
++02:12.0 TOOL     read_source('SRC-528eea-026') → path=sympy/core/basic.py, line=869, characters=672
++02:14.0 TOOL     get_call_context('FN-528eea-001') → edges=10
++02:14.0 TOOL     get_call_context('FN-528eea-008') → edges=6
++02:14.0 TOOL     get_call_context('FN-528eea-004') → edges=7
++02:14.0 TOOL     get_call_context('FN-528eea-007') → edges=3
++02:14.0 TOOL     get_call_context('FN-528eea-002') → edges=2
++02:18.6 TOOL     get_profile('FN-528eea-019') → functions=1, top=<listcomp>
++02:18.6 TOOL     get_profile('FN-528eea-020') → functions=1, top=<listcomp>
++02:18.6 TOOL     get_profile('FN-528eea-029') → functions=1, top=to_sympy
++02:18.6 TOOL     get_profile('FN-528eea-026') → functions=1, top=__eq__
++02:18.6 TOOL     get_profile('FN-528eea-027') → functions=1, top=__eq__
++02:18.6 TOOL     get_profile('FN-528eea-014') → functions=1, top=shape
++02:18.6 TOOL     get_profile('FN-528eea-015') → functions=1, top=<built-in method _operator.index>
++02:18.6 TOOL     get_profile('FN-528eea-016') → functions=1, top=<built-in method builtins.divmod>
++02:18.6 TOOL     get_profile('FN-528eea-021') → functions=1, top=__init__
++02:18.6 TOOL     get_profile('FN-528eea-022') → functions=1, top=__iter__
++02:18.6 TOOL     get_profile('FN-528eea-017') → functions=1, top=extract
++02:18.6 TOOL     get_profile('FN-528eea-018') → functions=1, top=getitem_sympy
++02:18.6 TOOL     get_profile('FN-528eea-009') → functions=1, top=<listcomp>
++02:18.6 TOOL     get_profile('FN-528eea-023') → functions=1, top=_unify_element_sympy
++02:18.6 DENIED   get_profile('FN-528eea-024') denied: tool_budget_exhausted
++02:18.6 DENIED   get_profile('FN-528eea-025') denied: tool_budget_exhausted
++02:18.6 DENIED   get_profile('FN-528eea-028') denied: tool_budget_exhausted
++02:18.6 DENIED   get_profile('FN-528eea-003') denied: tool_budget_exhausted
++02:18.6 DENIED   get_profile('FN-528eea-005') denied: tool_budget_exhausted
++02:18.6 DENIED   get_profile('FN-528eea-006') denied: tool_budget_exhausted
++02:18.6 DENIED   get_profile('FN-528eea-010') denied: tool_budget_exhausted
++02:18.6 DENIED   get_profile('FN-528eea-011') denied: tool_budget_exhausted
++02:18.6 DENIED   get_profile('FN-528eea-013') denied: tool_budget_exhausted
++02:34.3 LIVE     InvestigationResult received (investigation) after 25.481 s · request 4 · tokens input=14734, output=3541, thinking=1060
++02:34.3 LIVE     termination claim 'tool_budget_exhausted' (not authoritative)
++02:34.4 LIVE     hypotheses proposed: H1, H2, H3
++02:34.4 HOST     ▶ generate started (attempt 1)
++02:35.9 TOOL     read_source('SRC-528eea-017') → path=sympy/matrices/repmatrix.py, line=918, characters=2539
++02:35.9 TOOL     read_source('SRC-528eea-018') → path=sympy/matrices/repmatrix.py, line=314, characters=77
++02:58.6 LIVE     CandidateProposal received (generation) after 24.267 s · request 7 · tokens input=3133, output=3431, thinking=2629
++02:58.6 LIVE     candidate patch proposed for H1
++02:58.6 HOST     ✓ patch validated 15e15d335c1c · sympy/matrices/repmatrix.py
++02:58.6 HOST     ▶ verify started
++02:58.7 DOCKER   correctness run started (candidate source)
++03:34.3 DOCKER   correctness run ok (candidate) · 35.59 s
++03:34.3 DOCKER   performance run started (candidate source)
++03:41.4 DOCKER   performance run ok (candidate) · workload 5.6535 s · 7.128 s
++03:41.4 DOCKER   performance run started (candidate source)
++03:48.3 DOCKER   performance run ok (candidate) · workload 5.4420 s · 6.87 s
++03:48.3 DOCKER   performance run started (candidate source)
++03:55.4 DOCKER   performance run ok (candidate) · workload 5.6461 s · 7.12 s
++03:55.4 DOCKER   performance run started (candidate source)
++04:02.4 DOCKER   performance run ok (candidate) · workload 5.5919 s · 7.033 s
++04:02.4 DOCKER   performance run started (candidate source)
++04:09.5 DOCKER   performance run ok (candidate) · workload 5.5908 s · 7.043 s
++04:09.5 DOCKER   performance run started (candidate source)
++04:16.3 DOCKER   performance run ok (candidate) · workload 5.4064 s · 6.845 s
++04:16.3 DOCKER   performance run started (candidate source)
++04:23.5 DOCKER   performance run ok (candidate) · workload 5.7436 s · 7.192 s
++04:23.5 HOST     ■ verification: inconclusive · 457 passed / 0 failed · speedup 1.061× · band 1.005×–1.148× · Observed band crosses the acceptance threshold
++04:23.5 HOST     ▶ generate started (attempt 2)
++04:26.0 TOOL     read_source('SRC-528eea-017') → path=sympy/matrices/repmatrix.py, line=918, characters=2539
++04:26.0 TOOL     read_source('SRC-528eea-018') → path=sympy/matrices/repmatrix.py, line=314, characters=77
++04:27.2 TOOL     read_source('DEF-528eea-001') → path=sympy/matrices/repmatrix.py, line=918, characters=2539
++04:27.2 TOOL     lookup_symbol('getitem_sympy') → matches=1
++04:28.8 TOOL     read_source('SRC-528eea-027') → path=sympy/polys/matrices/domainmatrix.py, line=203, characters=95
++04:28.8 TOOL     lookup_symbol('DomainMatrix.getitem') → matches=0
++04:42.6 LIVE     CandidateProposal received (generation) after 19.041 s · request 11 · tokens input=3981, output=3848, thinking=3033
++04:42.6 LIVE     candidate patch proposed for H1
++04:42.6 HOST     ✓ patch validated adbde81032bf · sympy/matrices/repmatrix.py
++04:42.6 HOST     ▶ verify started
++04:42.6 DOCKER   correctness run started (candidate source)
++05:17.7 DOCKER   correctness run ok (candidate) · 35.111 s
++05:17.7 DOCKER   performance run started (candidate source)
++05:24.7 DOCKER   performance run ok (candidate) · workload 5.5381 s · 6.984 s
++05:24.7 DOCKER   performance run started (candidate source)
++05:31.5 DOCKER   performance run ok (candidate) · workload 5.4001 s · 6.828 s
++05:31.5 DOCKER   performance run started (candidate source)
++05:38.4 DOCKER   performance run ok (candidate) · workload 5.4282 s · 6.861 s
++05:38.4 DOCKER   performance run started (candidate source)
++05:45.3 DOCKER   performance run ok (candidate) · workload 5.4216 s · 6.876 s
++05:45.3 DOCKER   performance run started (candidate source)
++05:52.2 DOCKER   performance run ok (candidate) · workload 5.4682 s · 6.925 s
++05:52.2 DOCKER   performance run started (candidate source)
++05:59.1 DOCKER   performance run ok (candidate) · workload 5.4914 s · 6.95 s
++05:59.1 DOCKER   performance run started (candidate source)
++06:06.1 DOCKER   performance run ok (candidate) · workload 5.5029 s · 6.927 s
++06:06.1 HOST     ■ verification: inconclusive · 457 passed / 0 failed · speedup 1.085× · band 1.049×–1.145× · Observed band crosses the acceptance threshold
++06:06.1 HOST     ▶ generate started (attempt 3)
++06:08.4 TOOL     read_source('SRC-528eea-017') → path=sympy/matrices/repmatrix.py, line=918, characters=2539
++06:08.4 TOOL     lookup_symbol('_getitem_RepMatrix') → matches=1
++06:31.3 LIVE     CandidateProposal received (generation) after 25.215 s · request 14 · tokens input=3022, output=3984, thinking=3141
++06:31.3 LIVE     candidate patch proposed for H1
++06:31.3 HOST     ✓ patch validated 7f5dd5051603 · sympy/matrices/repmatrix.py
++06:31.3 HOST     ▶ verify started
++06:31.3 DOCKER   correctness run started (candidate source)
++07:07.1 DOCKER   correctness run ok (candidate) · 35.718 s
++07:07.1 DOCKER   performance run started (candidate source)
++07:13.8 DOCKER   performance run ok (candidate) · workload 5.2200 s · 6.72 s
++07:13.8 DOCKER   performance run started (candidate source)
++07:20.6 DOCKER   performance run ok (candidate) · workload 5.4245 s · 6.84 s
++07:20.6 DOCKER   performance run started (candidate source)
++07:27.6 DOCKER   performance run ok (candidate) · workload 5.5117 s · 6.971 s
++07:27.6 DOCKER   performance run started (candidate source)
++07:34.5 DOCKER   performance run ok (candidate) · workload 5.4430 s · 6.895 s
++07:34.5 DOCKER   performance run started (candidate source)
++07:41.4 DOCKER   performance run ok (candidate) · workload 5.4844 s · 6.931 s
++07:41.4 DOCKER   performance run started (candidate source)
++07:48.4 DOCKER   performance run ok (candidate) · workload 5.5355 s · 7.015 s
++07:48.4 DOCKER   performance run started (candidate source)
++07:55.3 DOCKER   performance run ok (candidate) · workload 5.3437 s · 6.827 s
++07:55.3 HOST     ■ verification: inconclusive · 457 passed / 0 failed · speedup 1.081× · band 1.043×–1.162× · Observed band crosses the acceptance threshold
++07:55.3 HOST     ■ generate skipped: candidate_budget
++07:55.3 HOST     ■ workflow completed: candidate_budget · final not run · 3 attempt(s) · 461.059 s
+LIVE MODEL FINDINGS (model-generated; references host-validated)
+  bottleneck: Per-element matrix indexing dominates: `_getitem_RepMatrix` (FN-528eea-001) is entered 2,005,010 times and accounts for 3.00 s self / 8.23 s cumulative (~18% self time). 2,003,000 of those calls take the non-tuple 'flattened list' branch, which for a single element builds a one-element list, calls `divmod`/`index_`, compares `domain != EXRAW`, and converts via `to_sympy` — i.e. ~2M scalar element reads each paying full generic-path overhead. A second, independent hotspot is `Basic.atoms` (FN-528eea-008, 2,002,000 calls, 1.71 s self / 6.71 s cumulative) driven by the two listcomps in `uniquely_named_symbol` (FN-528eea-019, FN-528eea-020), each of which performs a full `_preorder_traversal` (FN-528eea-011, 4,004,000 calls) over the same expressions.
+  H1: Scalar element access is routed through the generic flattened-list code path, which allocates a list, recomputes `self.shape`, re-derives the domain, and re-checks `domain != EXRAW` for every single element instead of returning the element directly. With ~2M scalar reads this per-call generic overhead (3.00 s self in FN-528eea-001 plus 1.43 s in the listcomp and 1.24 s in `sdm.getitem`) dominates the profile. (risk: Adding a fast path for scalar (non-slice, non-sequence) keys must preserve exact exception behaviour for empty matrices (`[][key]`), negative/out-of-range indices, and the `EXRAW` vs. non-`EXRAW` conversion semantics; a wrong shortcut could change returned types or error messages.)
+  H2: `uniquely_named_symbol` computes `[i.name for e in exprs for i in e.atoms(Symbol)]` and `[i.func.name for e in exprs for i in e.atoms(AppliedUndef)]`; the two comprehensions traverse the same `exprs` twice, and the function is invoked ~1M times, so the full recursive traversal plus set construction (FN-528eea-007, 3.95 s cumulative) is repeated per call rather than being computed once per expression set. (risk: Caching or merging the two traversals changes when symbol names are recomputed; if `exprs` is mutated or lazily evaluated between calls, a cached atom set could yield stale names and break the uniqueness guarantee that `uniquely_named_symbol` provides.)
+  H3: The domain identity test is re-evaluated on every scalar element read even though the domain of `self._rep` is fixed for the lifetime of the matrix; the comparison dispatches through two Python-level `__eq__`/`__ne__` methods (SRC-528eea-019) instead of a cheap identity check, so ~2M redundant comparisons add ~1.7 s cumulative on top of the indexing work. (risk: Replacing the equality test with an identity/`is` check or hoisting it assumes domain objects are canonical singletons; if distinct-but-equal domain instances can occur, the conversion branch could be skipped incorrectly and return raw domain elements instead of sympy objects.)
+  host termination assessment: evidence_ready
+HOST VERDICT (authoritative)
+  workflow status: candidate_budget
+  independent confirmation: not run
+  attempt 1: inconclusive · 1.0607× · Observed band crosses the acceptance threshold
+  attempt 2: inconclusive · 1.0847× · Observed band crosses the acceptance threshold
+  attempt 3: inconclusive · 1.0815× · Observed band crosses the acceptance threshold
+  selected patch: none; nothing was applied to the host repository
+  report: <repo>/artifacts/cli/sympy__sympy-26063/528eea5e656f476c8c686bf8d608bffe/528eea5e656f476c8c686bf8d608bffe/result.json
+INFERENCE ACCOUNTING
+  LLM exposure $2.5107 → $2.5589 (+$0.0482, estimated)
+  SIE exposure $1.1113 → $1.1129 · 26 unresolved reservation(s)
+  authorization e0758557af4246d0a11e36b45fc35f77 consumed; outcome <repo>/artifacts/cli/authorizations/e0758557af4246d0a11e36b45fc35f77.outcome.json
+exit 4

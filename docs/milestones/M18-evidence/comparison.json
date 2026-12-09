@@ -1,0 +1,345 @@
+{
+ "llm": {
+  "E1": {
+   "physical_requests": 14,
+   "settled_usd": 0.04821,
+   "unresolved": 0,
+   "unresolved_reserved_usd": 0,
+   "prior_rows_changed": 0,
+   "models": [
+    "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+   ]
+  },
+  "E2": {
+   "physical_requests": 3,
+   "settled_usd": 0.03319,
+   "unresolved": 0,
+   "unresolved_reserved_usd": 0,
+   "prior_rows_changed": 0,
+   "models": [
+    "zai-org/GLM-5.4"
+   ]
+  },
+  "E3": {
+   "physical_requests": 4,
+   "settled_usd": 0.03481,
+   "unresolved": 1,
+   "unresolved_reserved_usd": 0.422889,
+   "prior_rows_changed": 0,
+   "models": [
+    "zai-org/GLM-5.4"
+   ]
+  },
+  "E4": {
+   "physical_requests": 8,
+   "settled_usd": 0.115149,
+   "unresolved": 0,
+   "unresolved_reserved_usd": 0,
+   "prior_rows_changed": 0,
+   "models": [
+    "gpt-6.2-sol"
+   ]
+  }
+ },
+ "sie": {
+  "E1": {
+   "requests": 4,
+   "kinds": {
+    "query": 2,
+    "score": 2
+   },
+   "settled_usd": 0.00169,
+   "unresolved": 0,
+   "conservative_tokens": 184788
+  },
+  "E3": {
+   "requests": 4,
+   "kinds": {
+    "query": 2,
+    "score": 2
+   },
+   "settled_usd": 0.00169,
+   "unresolved": 0,
+   "conservative_tokens": 184788
+  },
+  "E4": {
+   "requests": 4,
+   "kinds": {
+    "query": 2,
+    "score": 2
+   },
+   "settled_usd": 0.00169,
+   "unresolved": 0,
+   "conservative_tokens": 184788
+  }
+ },
+ "runs": {
+  "E1": {
+   "run_id": "528eea5e656f476c8c686bf8d608bffe",
+   "status": "candidate_budget",
+   "error": null,
+   "final_verdict": null,
+   "final_speedup": null,
+   "workflow_seconds": 461.1,
+   "end_to_end_seconds": 476,
+   "baseline": {
+    "median_seconds": 5.931169440998929,
+    "cv": 0.026377731913191243,
+    "tests_passed": 457,
+    "cache_hit": false
+   },
+   "hypotheses": [
+    "H1",
+    "H2",
+    "H3"
+   ],
+   "termination_reason": "evidence_ready",
+   "tool_calls": 34,
+   "tool_denied": {
+    "tool_budget_exhausted": 9
+   },
+   "searches": 2,
+   "model_phases": [
+    [
+     "investigation",
+     4,
+     25.481,
+     {
+      "input": 14734,
+      "output": 3541,
+      "thinking": 1060
+     }
+    ],
+    [
+     "generation",
+     7,
+     24.267,
+     {
+      "input": 3133,
+      "output": 3431,
+      "thinking": 2629
+     }
+    ],
+    [
+     "generation",
+     11,
+     19.041,
+     {
+      "input": 3981,
+      "output": 3848,
+      "thinking": 3033
+     }
+    ],
+    [
+     "generation",
+     14,
+     25.215,
+     {
+      "input": 3022,
+      "output": 3984,
+      "thinking": 3141
+     }
+    ]
+   ],
+   "tokens": {
+    "input": 66942,
+    "output": 23392,
+    "thinking": 16285
+   },
+   "usage_records": 14,
+   "retries": 0,
+   "retries_skipped": [],
+   "corrections": 0,
+   "reference_denials": 0,
+   "candidates": 3,
+   "candidates_validated": 3,
+   "candidates_denied": [],
+   "attempts": [
+    {
+     "hypothesis_id": "H1",
+     "verdict": "inconclusive",
+     "reason": "Observed band crosses the acceptance threshold",
+     "speedup": 1.0606628407394882,
+     "band": [
+      1.0048792272251557,
+      1.1481061472131242
+     ],
+     "tests_passed": 457,
+     "tests_failed": 0,
+     "baseline_median": null,
+     "baseline_cv": null,
+     "candidate_median": null,
+     "candidate_cv": null
+    },
+    {
+     "hypothesis_id": "H1",
+     "verdict": "inconclusive",
+     "reason": "Observed band crosses the acceptance threshold",
+     "speedup": 1.0846722705425351,
+     "band": [
+      1.0488387079550994,
+      1.1448753885238434
+     ],
+     "tests_passed": 457,
+     "tests_failed": 0,
+     "baseline_median": null,
+     "baseline_cv": null,
+     "candidate_median": null,
+     "candidate_cv": null
+    },
+    {
+     "hypothesis_id": "H1",
+     "verdict": "inconclusive",
+     "reason": "Observed band crosses the acceptance threshold",
+     "speedup": 1.0814583022935327,
+     "band": [
+      1.0426562061956135,
+      1.1615741447180055
+     ],
+     "tests_passed": 457,
+     "tests_failed": 0,
+     "baseline_median": null,
+     "baseline_cv": null,
+     "candidate_median": null,
+     "candidate_cv": null
+    }
+   ],
+   "skipped": [
+    [
+     "generate",
+     "candidate_budget"
+    ]
+   ]
+  },
+  "E3": {
+   "run_id": "e2935fd4bced4f4083f7ac05487b41ca",
+   "status": "TimeoutError",
+   "error": "TimeoutError",
+   "final_verdict": null,
+   "final_speedup": null,
+   "workflow_seconds": 312.2,
+   "end_to_end_seconds": 327,
+   "baseline": {
+    "median_seconds": 5.85874093399616,
+    "cv": 0.036941976574526664,
+    "tests_passed": 457,
+    "cache_hit": false
+   },
+   "hypotheses": [],
+   "termination_reason": null,
+   "tool_calls": 13,
+   "tool_denied": {},
+   "searches": 2,
+   "model_phases": [],
+   "tokens": {
+    "input": 19764,
+    "output": 1622,
+    "thinking": 1372
+   },
+   "usage_records": 3,
+   "retries": 0,
+   "retries_skipped": [
+    "deadline"
+   ],
+   "corrections": 0,
+   "reference_denials": 0,
+   "candidates": 0,
+   "candidates_validated": 0,
+   "candidates_denied": [],
+   "attempts": [],
+   "skipped": []
+  },
+  "E4": {
+   "run_id": "16b6b8acb4b54e929cf03107b2f59a02",
+   "status": "duplicate_candidate",
+   "error": null,
+   "final_verdict": null,
+   "final_speedup": null,
+   "workflow_seconds": 230.5,
+   "end_to_end_seconds": 246,
+   "baseline": {
+    "median_seconds": 6.218821303002187,
+    "cv": 0.03448326355400526,
+    "tests_passed": 457,
+    "cache_hit": false
+   },
+   "hypotheses": [
+    "name-scan-without-parameters",
+    "duplicate-work-when-naming-is-required"
+   ],
+   "termination_reason": "evidence_ready",
+   "tool_calls": 19,
+   "tool_denied": {},
+   "searches": 2,
+   "model_phases": [
+    [
+     "investigation",
+     4,
+     30.085,
+     {
+      "input": 13717,
+      "output": 858,
+      "thinking": 0
+     }
+    ],
+    [
+     "generation",
+     6,
+     12.55,
+     {
+      "input": 1994,
+      "output": 460,
+      "thinking": 0
+     }
+    ],
+    [
+     "generation",
+     8,
+     16.919,
+     {
+      "input": 2024,
+      "output": 603,
+      "thinking": 115
+     }
+    ]
+   ],
+   "tokens": {
+    "input": 45010,
+    "output": 3409,
+    "thinking": 485
+   },
+   "usage_records": 8,
+   "retries": 0,
+   "retries_skipped": [],
+   "corrections": 0,
+   "reference_denials": 0,
+   "candidates": 2,
+   "candidates_validated": 1,
+   "candidates_denied": [
+    "Duplicate candidate patch"
+   ],
+   "attempts": [
+    {
+     "hypothesis_id": "name-scan-without-parameters",
+     "verdict": "inconclusive",
+     "reason": "Coefficient of variation exceeds configured maximum",
+     "speedup": null,
+     "band": null,
+     "tests_passed": 457,
+     "tests_failed": 0,
+     "baseline_median": null,
+     "baseline_cv": null,
+     "candidate_median": null,
+     "candidate_cv": null
+    },
+    {
+     "hypothesis_id": "name-scan-without-parameters",
+     "verdict": "invalid_patch",
+     "reason": "Duplicate candidate patch",
+     "speedup": null
+    }
+   ],
+   "skipped": []
+  }
+ }
+}

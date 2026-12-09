@@ -1,0 +1,52 @@
+{
+ "llm_rows": [
+  {
+   "id": "daab0039efaf4a75bd3944f36a64ecab",
+   "reserved": 0.350223,
+   "settled": 0.00779,
+   "provider": "superlinked",
+   "model": "zai-org/GLM-5.4"
+  },
+  {
+   "id": "e14a32be28b34b788acaebba0db21776",
+   "reserved": 0.373662,
+   "settled": 0.01116,
+   "provider": "superlinked",
+   "model": "zai-org/GLM-5.4"
+  },
+  {
+   "id": "ffa75a91730748e0a99afaf8ce2d5593",
+   "reserved": 0.393489,
+   "settled": 0.01586,
+   "provider": "superlinked",
+   "model": "zai-org/GLM-5.4"
+  },
+  {
+   "id": "807adce285074db8860990dab8ccecbb",
+   "reserved": 0.422889,
+   "settled": null,
+   "provider": "superlinked",
+   "model": "zai-org/GLM-5.4"
+  }
+ ],
+ "llm": {
+  "physical_requests": 4,
+  "settled_usd": 0.03481,
+  "unresolved": 1,
+  "unresolved_reserved_usd": 0.422889,
+  "prior_rows_changed": 0,
+  "models": [
+   "zai-org/GLM-5.4"
+  ]
+ },
+ "sie": {
+  "requests": 4,
+  "kinds": {
+   "query": 2,
+   "score": 2
+  },
+  "settled_usd": 0.00169,
+  "unresolved": 0,
+  "conservative_tokens": 184788
+ }
+}

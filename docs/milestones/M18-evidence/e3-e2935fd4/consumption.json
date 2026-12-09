@@ -1,0 +1,18 @@
+{
+  "authorization_id": "b6e514db59c34075a0b25d8e3a2df032",
+  "task": "sympy__sympy-26063",
+  "status": "consumed_before_dispatch",
+  "consumed_at": "2026-12-09T04:30:58.014021+00:00",
+  "pid": 1747298,
+  "pre_dispatch_sie_budget": {
+    "settled_usd": 0.98316,
+    "settled_plus_reserved_usd": 1.112946815,
+    "http_attempts": 1265,
+    "conservative_input_tokens": 77526269,
+    "unknown_charges": 26
+  },
+  "pre_dispatch_llm_exposure_usd": 2.5920907,
+  "max_retrieval_tokens": 6082560,
+  "max_retrieval_reservation_usd": 0.25862880000000005,
+  "llm_run_limit_usd": 4.0
+}

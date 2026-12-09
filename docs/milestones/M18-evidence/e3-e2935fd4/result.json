@@ -1,0 +1,48 @@
+{
+  "run_id": "e2935fd4bced4f4083f7ac05487b41ca",
+  "status": "TimeoutError",
+  "provider": "superlinked",
+  "model": "zai-org/GLM-5.4",
+  "error_type": "TimeoutError",
+  "error_message": "",
+  "final_verdict": null,
+  "final_speedup": null,
+  "final_verification_artifact": null,
+  "baseline_id": "f2988620648d4e1a990c7555658a9eab",
+  "profile_id": "fe9fa766f3e24da0acf21802850caf6a",
+  "index_id": "4505c16e9165e61e17a225aff1e41f36d810d036272fa481917a7490eca01f3c",
+  "investigation": null,
+  "attempts": [],
+  "selected_patch": null,
+  "total_seconds": 312.2308840170008,
+  "report_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/e2935fd4bced4f4083f7ac05487b41ca/e2935fd4bced4f4083f7ac05487b41ca/result.json",
+  "llm_usage": [
+    {
+      "input": 4246,
+      "output": 419,
+      "thinking": 388
+    },
+    {
+      "input": 6786,
+      "output": 377,
+      "thinking": 297
+    },
+    {
+      "input": 8732,
+      "output": 826,
+      "thinking": 687
+    }
+  ],
+  "llm_budget": {
+    "estimated_settled_usd": 1.7039322,
+    "estimated_exposure_usd": 3.0497897,
+    "unknown_charges": 7
+  },
+  "sie_budget": {
+    "settled_usd": 0.98485,
+    "settled_plus_reserved_usd": 1.114636815,
+    "http_attempts": 1269,
+    "conservative_input_tokens": 77711057,
+    "unknown_charges": 26
+  }
+}

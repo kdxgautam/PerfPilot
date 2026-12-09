@@ -29,3 +29,21 @@ Each directory holds:
 The evidence holds no credentials, no repository source and no reasoning text. None of the
 models returned reasoning content; only reasoning token counts appear. Absolute local paths were
 replaced with `.`. The structured outputs are the models' answers about the synthetic module.
+
+## SymPy 26063 comparative evaluation (M18.2)
+
+| Directory | Experiment |
+| --- | --- |
+| `e1-528eea5e` | E1, DeepSeek V4.1 Flash high, autonomous run (3 inconclusive candidates) |
+| `smoke-4-e8f039ae` | E2, GLM-5.4 candidate-only smoke (valid patch) |
+| `e3-e2935fd4` | E3, GLM-5.4 autonomous run (180 s provider timeout) |
+| `e4-16b6b8ac` | E4, GPT-6.2 Sol medium reference run (inconclusive, CV above 5%; duplicate) |
+| `comparison.json` | Metrics extracted from all four, including per-experiment ledger deltas |
+
+Each run directory holds `result.json`, `events.jsonl`, `terminal.txt`, the approved
+`authorization.json`, `consumption.json`, `outcome.json`, every measured `candidate-N.patch`,
+`verification.json` (samples, medians, CV, bands, tests and host identity), `accounting.json`
+(the run's LLM ledger rows and SIE delta) and `SHA256SUMS`. Host paths are replaced with
+`<repo>` and `~`. The patches modify SymPy, which is BSD licensed; see
+[SYMPY-LICENSE.txt](SYMPY-LICENSE.txt). The patches are for review only; none was applied to the
+host repository, and no speedup is claimed.

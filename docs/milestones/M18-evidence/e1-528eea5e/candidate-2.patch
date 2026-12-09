@@ -1,0 +1,30 @@
+diff --git a/sympy/matrices/repmatrix.py b/sympy/matrices/repmatrix.py
+--- a/sympy/matrices/repmatrix.py
++++ b/sympy/matrices/repmatrix.py
+@@ -988,17 +988,15 @@
+         rep = self._rep.rep
+         domain = rep.domain
+         is_slice = isinstance(key, slice)
+ 
+         if is_slice:
+             values = [rep.getitem(*divmod(n, cols)) for n in range(rows * cols)[key]]
+-        else:
+-            values = [rep.getitem(*divmod(index_(key), cols))]
+-
+-        if domain != EXRAW:
+-            to_sympy = domain.to_sympy
+-            values = [to_sympy(val) for val in values]
+-
+-        if is_slice:
+-            return values
+-        else:
+-            return values[0]
++            if domain != EXRAW:
++                to_sympy = domain.to_sympy
++                values = [to_sympy(val) for val in values]
++            return values
++        else:
++            val = rep.getitem(*divmod(index_(key), cols))
++            if domain != EXRAW:
++                return domain.to_sympy(val)
++            return val

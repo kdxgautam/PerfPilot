@@ -1,0 +1,68 @@
+LIVE AUTONOMOUS RUN — paid inference via superlinked zai-org/GLM-5.4 and Superlinked SIE retrieval. Model findings are model-generated; host verdicts decide.
+AUTHORIZED LIMITS
+  task: sympy__sympy-26063 · sympy/sympy @ 93ceab17149e
+  workload sha256: 8f307876f7a787d9…
+  model: superlinked zai-org/GLM-5.4 (reasoning model_default), at most 20 requests
+  retrieval: index 4505c16e9165e61e… · 27151 chunks · Qwen/Qwen3-Embedding-4B @ 5cf2132abc99 + Qwen/Qwen3-Reranker-4B @ 22e683669bc0 · new embeddings: 0
+  maximum new LLM charge: $4.00 (reservation cap); cumulative exposure now $2.5921 of $6.59
+  maximum new SIE charge: $0.2586 for at most 12 searches (6,082,560 conservative tokens); cumulative exposure now $1.1129 of $1.37
+  one autonomous investigation; the authorization is consumed before dispatch
+  model contract: reasoning model_default (structured catalog default) · context ≥ 262,144 · output ≤ 32,768 tokens
+  price basis: operator_ceiling $3.0/$9.0 per 1M in/out (Operator ceiling: Superlinked publishes no GLM-5.4 price; about 2x the Z.ai direct list price ($1.40 in, $4.40 out). Settled from X-SIE-Credits-Debited.) · catalog 99a73bb290a960e0…
+  combined Superlinked ceiling (retrieval + generation): $20.00 · fresh baseline: yes
++00:13.9 HOST     ▶ live_dispatch started · reason=b6e514db59c34075a0b25d8e3a2df032
++00:14.2 HOST     workflow prepared · index 4505c16e9165
++00:14.2 HOST     ▶ baseline started
++00:14.2 DOCKER   correctness run started (untouched source)
++00:49.7 DOCKER   correctness run ok (untouched) · 35.485 s
++00:49.7 DOCKER   performance run started (untouched source)
++00:57.0 DOCKER   performance run ok (untouched) · workload 5.8964 s · 7.274 s
++00:57.0 DOCKER   performance run started (untouched source)
++01:04.2 DOCKER   performance run ok (untouched) · workload 5.8790 s · 7.247 s
++01:04.2 DOCKER   performance run started (untouched source)
++01:11.3 DOCKER   performance run ok (untouched) · workload 5.7002 s · 7.037 s
++01:11.3 DOCKER   performance run started (untouched source)
++01:18.5 DOCKER   performance run ok (untouched) · workload 5.8171 s · 7.183 s
++01:18.5 DOCKER   performance run started (untouched source)
++01:25.8 DOCKER   performance run ok (untouched) · workload 5.9704 s · 7.354 s
++01:25.8 DOCKER   performance run started (untouched source)
++01:33.5 DOCKER   performance run ok (untouched) · workload 6.2757 s · 7.657 s
++01:33.5 DOCKER   performance run started (untouched source)
++01:40.7 DOCKER   performance run ok (untouched) · workload 5.8587 s · 7.22 s
++01:40.7 HOST     ✓ baseline valid · measured · 457 tests passed · median 5.8587 s · CV 3.69%
++01:40.7 HOST     ▶ profile started
++01:40.8 DOCKER   container running
++01:59.4 DOCKER   container stopped
++01:59.5 HOST     ✓ profile succeeded · hotspots: _getitem_RepMatrix 3.1247 s, workload 0.0001 s, <built-in method builtins.isinstance> 1.0072 s
++01:59.5 HOST     ▶ investigate started
++02:04.4 HOST     retrieval search 'Find Python implementation and supporting helpers for sympy.matrices.repmatrix._' · complete · reranked · 8 hits
++02:06.9 HOST     retrieval search 'Find Python implementation and supporting helpers for sympy.matrices.matrixbase.' · complete · reranked · 8 hits
++02:13.2 TOOL     get_profile('') → functions=8, top=_getitem_RepMatrix
++02:13.2 TOOL     get_call_context('FN-e2935f-001') → edges=10
++02:18.3 TOOL     get_call_context('FN-e2935f-008') → edges=6
++02:18.3 TOOL     get_call_context('FN-e2935f-010') → edges=2
++02:18.3 TOOL     get_call_context('FN-e2935f-004') → edges=7
++02:18.3 TOOL     read_source('SRC-e2935f-023') → path=sympy/matrices/solvers.py, line=778, characters=2231
++02:26.3 TOOL     get_call_context('FN-e2935f-019') → edges=3
++02:26.3 TOOL     get_call_context('FN-e2935f-020') → edges=3
++02:26.3 TOOL     get_call_context('FN-e2935f-021') → edges=1
++02:26.3 TOOL     get_call_context('FN-e2935f-022') → edges=1
++02:26.3 TOOL     read_source('SRC-e2935f-024') → path=sympy/core/symbol.py, line=130, characters=2345
++02:26.3 TOOL     read_source('SRC-e2935f-025') → path=sympy/core/traversal.py, line=113, characters=872
++02:26.3 TOOL     read_source('SRC-e2935f-026') → path=sympy/core/basic.py, line=869, characters=672
++05:26.4 HOST     model_retry_skipped
++05:26.4 HOST     ✗ workflow error TimeoutError: 
++05:26.4 HOST     ■ workflow completed: TimeoutError · final not run · 0 attempt(s) · 312.231 s
+LIVE MODEL FINDINGS (model-generated; references host-validated)
+  none recorded
+HOST VERDICT (authoritative)
+  workflow status: TimeoutError
+  independent confirmation: not run
+  error: TimeoutError: 
+  selected patch: none; nothing was applied to the host repository
+  report: <repo>/artifacts/cli/sympy__sympy-26063/e2935fd4bced4f4083f7ac05487b41ca/e2935fd4bced4f4083f7ac05487b41ca/result.json
+INFERENCE ACCOUNTING
+  LLM exposure $2.5921 → $3.0498 (+$0.4577, estimated)
+  SIE exposure $1.1129 → $1.1146 · 26 unresolved reservation(s)
+  authorization b6e514db59c34075a0b25d8e3a2df032 consumed; outcome <repo>/artifacts/cli/authorizations/b6e514db59c34075a0b25d8e3a2df032.outcome.json
+exit 6

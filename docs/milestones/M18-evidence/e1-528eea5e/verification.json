@@ -1,0 +1,182 @@
+[
+ {
+  "attempt": 1,
+  "patch_digest": "15e15d335c1cce1eca46620919cb0e14f6266dee51e10304ae781418f48b5ddc",
+  "verdict": "inconclusive",
+  "reasons": [
+   "Observed band crosses the acceptance threshold"
+  ],
+  "speedup": 1.0606628407394882,
+  "band": [
+   1.0048792272251557,
+   1.1481061472131242
+  ],
+  "policy": {
+   "minimum_speedup": 1.05,
+   "allowed_baseline_failures": []
+  },
+  "baseline": {
+   "median": 5.931169440998929,
+   "mean": 5.960818901195307,
+   "stdev": 0.15723288295881302,
+   "cv": 0.026377731913191243,
+   "samples": [
+    5.971673701991676,
+    5.7716353479918325,
+    5.931169440998929,
+    5.922551345996908,
+    6.207064668997191
+   ]
+  },
+  "candidate": {
+   "median": 5.591946105007082,
+   "mean": 5.595761126003344,
+   "stdev": 0.12279429997363488,
+   "cv": 0.02194416402140778,
+   "samples": [
+    5.6461428990005516,
+    5.591946105007082,
+    5.590754789998755,
+    5.406350871009636,
+    5.743610965000698
+   ]
+  },
+  "tests": {
+   "passed": 457,
+   "failed": 0,
+   "errors": 0,
+   "skipped": 2,
+   "xfailed": 1
+  },
+  "host": {
+   "kernel": "7.2.15-200.fc44.x86_64",
+   "machine": "x86_64",
+   "boot": "5602aa40-cf70-40a8-9972-fd187b7eaa36",
+   "cpu": "a9eb8021b8bc4d945e1538eed7d7c800b6e79a532d80e0d27792762a44b8a1f7",
+   "daemon": "591ff1a6-5f87-4e90-bde5-8eb4969e05f4",
+   "docker": "29.9.3",
+   "cpus": 12,
+   "memory": 16464646144
+  }
+ },
+ {
+  "attempt": 2,
+  "patch_digest": "adbde81032bf30e06aba4d79ac2756cd8298f8ca295d39141ba4645342b0da2f",
+  "verdict": "inconclusive",
+  "reasons": [
+   "Observed band crosses the acceptance threshold"
+  ],
+  "speedup": 1.0846722705425351,
+  "band": [
+   1.0488387079550994,
+   1.1448753885238434
+  ],
+  "policy": {
+   "minimum_speedup": 1.05,
+   "allowed_baseline_failures": []
+  },
+  "baseline": {
+   "median": 5.931169440998929,
+   "mean": 5.960818901195307,
+   "stdev": 0.15723288295881302,
+   "cv": 0.026377731913191243,
+   "samples": [
+    5.971673701991676,
+    5.7716353479918325,
+    5.931169440998929,
+    5.922551345996908,
+    6.207064668997191
+   ]
+  },
+  "candidate": {
+   "median": 5.468167300001369,
+   "mean": 5.462455069203861,
+   "stdev": 0.03657446977157329,
+   "cv": 0.006695610180442899,
+   "samples": [
+    5.4281766659987625,
+    5.421607217009296,
+    5.468167300001369,
+    5.491442448008456,
+    5.502881715001422
+   ]
+  },
+  "tests": {
+   "passed": 457,
+   "failed": 0,
+   "errors": 0,
+   "skipped": 2,
+   "xfailed": 1
+  },
+  "host": {
+   "kernel": "7.2.15-200.fc44.x86_64",
+   "machine": "x86_64",
+   "boot": "5602aa40-cf70-40a8-9972-fd187b7eaa36",
+   "cpu": "a9eb8021b8bc4d945e1538eed7d7c800b6e79a532d80e0d27792762a44b8a1f7",
+   "daemon": "591ff1a6-5f87-4e90-bde5-8eb4969e05f4",
+   "docker": "29.9.3",
+   "cpus": 12,
+   "memory": 16464646144
+  }
+ },
+ {
+  "attempt": 3,
+  "patch_digest": "7f5dd5051603050f61d58f298fc6bd3c89665ac03479070c73b3c26b369b38c0",
+  "verdict": "inconclusive",
+  "reasons": [
+   "Observed band crosses the acceptance threshold"
+  ],
+  "speedup": 1.0814583022935327,
+  "band": [
+   1.0426562061956135,
+   1.1615741447180055
+  ],
+  "policy": {
+   "minimum_speedup": 1.05,
+   "allowed_baseline_failures": []
+  },
+  "baseline": {
+   "median": 5.931169440998929,
+   "mean": 5.960818901195307,
+   "stdev": 0.15723288295881302,
+   "cv": 0.026377731913191243,
+   "samples": [
+    5.971673701991676,
+    5.7716353479918325,
+    5.931169440998929,
+    5.922551345996908,
+    6.207064668997191
+   ]
+  },
+  "candidate": {
+   "median": 5.484418057007133,
+   "mean": 5.463669484999263,
+   "stdev": 0.07537508335631808,
+   "cv": 0.013795688696628443,
+   "samples": [
+    5.511707746001775,
+    5.44304384199495,
+    5.484418057007133,
+    5.5355114309932105,
+    5.34366634899925
+   ]
+  },
+  "tests": {
+   "passed": 457,
+   "failed": 0,
+   "errors": 0,
+   "skipped": 2,
+   "xfailed": 1
+  },
+  "host": {
+   "kernel": "7.2.15-200.fc44.x86_64",
+   "machine": "x86_64",
+   "boot": "5602aa40-cf70-40a8-9972-fd187b7eaa36",
+   "cpu": "a9eb8021b8bc4d945e1538eed7d7c800b6e79a532d80e0d27792762a44b8a1f7",
+   "daemon": "591ff1a6-5f87-4e90-bde5-8eb4969e05f4",
+   "docker": "29.9.3",
+   "cpus": 12,
+   "memory": 16464646144
+  }
+ }
+]

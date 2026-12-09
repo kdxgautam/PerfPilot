@@ -1,0 +1,138 @@
+{
+  "run_id": "16b6b8acb4b54e929cf03107b2f59a02",
+  "status": "duplicate_candidate",
+  "provider": "openai",
+  "model": "gpt-6.2-sol",
+  "error_type": null,
+  "error_message": null,
+  "final_verdict": null,
+  "final_speedup": null,
+  "final_verification_artifact": null,
+  "baseline_id": "2f3a74ec7d2548d491848ff243e36f19",
+  "profile_id": "ef336f5c30a443178d842d6fa94d4600",
+  "index_id": "4505c16e9165e61e17a225aff1e41f36d810d036272fa481917a7490eca01f3c",
+  "investigation": {
+    "bottleneck": "Free-parameter name discovery, not row reduction, dominates this run. The Gauss\u2013Jordan solver spends 16.676 s of its 16.767 s cumulative time in one call to `uniquely_named_symbol`. That call scans the augmented matrix twice: once for `Symbol` atoms and once for `AppliedUndef` atoms.",
+    "observations": [
+      "The workload took 16.778 s cumulatively. `solve` took 16.768 s cumulatively, with negligible self time.",
+      "The two name-collection comprehensions took 8.457 s and 8.218 s cumulatively. Each made 1,001,001 calls to matrix `__getitem__` and 1,001,000 calls to `atoms`.",
+      "Within those scans, matrix `__getitem__` accounted for 8.924 s cumulatively and `atoms` for 6.761 s cumulatively. These times are already included in the comprehension totals.",
+      "Across the run, `_getitem_RepMatrix` had the highest self time: 3.044 s across 2,005,010 calls. Its direct calls to domain inequality accounted for 1.773 s cumulatively.",
+      "The solver source calls `uniquely_named_symbol` after checking consistency but before constructing the parameter matrix. The naming call is unconditional even though the number of generated parameters is `(col - rank) * B_cols`."
+    ],
+    "hypotheses": [
+      {
+        "id": "name-scan-without-parameters",
+        "observation": "One name-discovery call accounts for about 99.5% of the solve time. The solver source does not check whether any parameters will be generated before making that call.",
+        "mechanism": "When `(col - rank) * B_cols` is zero, no generated symbol consumes the chosen name. In that case both scans can be unnecessary work, rather than an inherent cost of solving the system.",
+        "risk": "This explanation is conditional on the actual parameter count. When parameters are generated, name discovery protects against collisions with existing symbols and undefined functions.",
+        "function_ids": [
+          "c38376a72871893b8c4fe4b7852685017087b316029ce095ad0df173ddb34ed2",
+          "f7a59406f8027e864f36f088e02efc229e0ecc3f3881afae2059e2e1d06a700a",
+          "b347cbe559f727fa94a5afc54f7485db2e2661f02d31c3cab9a09e941ef650cf",
+          "1816c66d65fe6ffe51899fce62b6e94e3b337263143b604a19befac41e26af74"
+        ],
+        "chunk_ids": [
+          "1d04836dea922aa9002e4afee918c8b7a696ee59a0b67019ec2f70d16f8a1411",
+          "d34ff39eebc40de073457dbcd2dbce1a57fb5b283afcd07cf37fda1ca090b66c"
+        ]
+      },
+      {
+        "id": "duplicate-work-when-naming-is-required",
+        "observation": "Both comprehensions iterate over the same matrix and independently invoke `atoms` on each entry. The supplied `atoms` implementation starts a preorder traversal on each call.",
+        "mechanism": "Even when parameter names are needed, collecting the two kinds of names in separate passes repeats matrix indexing and expression traversal. The large indexing subtotal is therefore partly a consequence of how name discovery scans the input, not evidence that indexing is the primary solver bottleneck.",
+        "risk": "Any shared traversal would need to preserve both name extraction rules and the existing collision comparison behavior; the profile does not measure the benefit on more complex symbolic entries.",
+        "function_ids": [
+          "b347cbe559f727fa94a5afc54f7485db2e2661f02d31c3cab9a09e941ef650cf",
+          "1816c66d65fe6ffe51899fce62b6e94e3b337263143b604a19befac41e26af74",
+          "6db81886cbae01b5e17cb3a2c083a2c5b5c6adb51a97a2e769c9a418898f997a",
+          "a46c671058315f3b6a06461fd6c1d8bf02f5c4e4cfdcf4bf621d5ae5a09bf5c0"
+        ],
+        "chunk_ids": [
+          "d34ff39eebc40de073457dbcd2dbce1a57fb5b283afcd07cf37fda1ca090b66c",
+          "56c8a05d0d2e0809606bd054f1ef0b8ab9f19d1943654ef7d3a9558fc52c5b15",
+          "ae1d0b7d540d1c13907b3008f6377236bccbb27295830c4ba90e0bb296bdda16"
+        ]
+      }
+    ],
+    "uncertainty": "The supplied profile establishes the dominant call path but does not report the runtime rank, parameter count, or returned result. It therefore does not directly establish that the name scan was unnecessary for this specific input. No speedup was measured.",
+    "termination_reason": "evidence_ready"
+  },
+  "attempts": [
+    {
+      "patch_digest": "1620a4ed161219edde4af45b93ae0f3051035529f89ea380b611ab2ac885a043",
+      "hypothesis_id": "name-scan-without-parameters",
+      "verdict": "inconclusive",
+      "reason": "Coefficient of variation exceeds configured maximum",
+      "speedup": null,
+      "patch_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/16b6b8acb4b54e929cf03107b2f59a02/d41e48fcd80d4adc984dce19248fb659/patch.diff",
+      "verification_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/50b6cf6cf7704bf7ad019bc0a54d77d0/50b6cf6cf7704bf7ad019bc0a54d77d0/result.json"
+    },
+    {
+      "patch_digest": "65efe05fe0f5c0cffdf2586186d6f304be5f5a1089f9bc32ae5f15fd5b818e40",
+      "hypothesis_id": "name-scan-without-parameters",
+      "verdict": "invalid_patch",
+      "reason": "Duplicate candidate patch",
+      "speedup": null,
+      "patch_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/16b6b8acb4b54e929cf03107b2f59a02/554e92f570aa47c88b4250b0f52c6b9c/patch.diff",
+      "verification_artifact": null
+    }
+  ],
+  "selected_patch": null,
+  "total_seconds": 230.53398087099777,
+  "report_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/16b6b8acb4b54e929cf03107b2f59a02/16b6b8acb4b54e929cf03107b2f59a02/result.json",
+  "llm_usage": [
+    {
+      "input": 3995,
+      "output": 199,
+      "thinking": 0
+    },
+    {
+      "input": 9117,
+      "output": 154,
+      "thinking": 0
+    },
+    {
+      "input": 10671,
+      "output": 137,
+      "thinking": 0
+    },
+    {
+      "input": 13717,
+      "output": 858,
+      "thinking": 0
+    },
+    {
+      "input": 1743,
+      "output": 413,
+      "thinking": 111
+    },
+    {
+      "input": 1994,
+      "output": 460,
+      "thinking": 0
+    },
+    {
+      "input": 1749,
+      "output": 585,
+      "thinking": 259
+    },
+    {
+      "input": 2024,
+      "output": 603,
+      "thinking": 115
+    }
+  ],
+  "llm_budget": {
+    "estimated_settled_usd": 1.8190808,
+    "estimated_exposure_usd": 3.1649383,
+    "unknown_charges": 7
+  },
+  "sie_budget": {
+    "settled_usd": 0.98654,
+    "settled_plus_reserved_usd": 1.116326815,
+    "http_attempts": 1273,
+    "conservative_input_tokens": 77895845,
+    "unknown_charges": 26
+  }
+}
