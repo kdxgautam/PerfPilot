@@ -387,3 +387,7 @@ a.chip:hover { text-decoration: underline; }
 .related-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 14px; }
 .related-head strong { font-variant-numeric: tabular-nums; }
 .related li p { margin-top: 6px; }
+/* Long model names and code identifiers wrap on narrow screens. */
+.live-run-head { flex-wrap: wrap; }
+.live-run-head > div { min-width: 0; }
+.live-run-head h3, .live-run-head p, .story p, .annotation, .related-head { overflow-wrap: anywhere; }
