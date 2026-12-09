@@ -1,0 +1,17 @@
+== orig: sympy doctest of solvers.py
+
+================== tests finished: 6 passed, in 0.11 seconds ===================
+== orig: sympy test of matrices/tests/test_solvers.py and core/tests/test_symbol.py
+
+============================== 39 passed in 1.12s ==============================
+== cand: sympy doctest of solvers.py
+
+================== tests finished: 6 passed, in 0.11 seconds ===================
+== cand: sympy test of matrices/tests/test_solvers.py and core/tests/test_symbol.py
+
+============================== 39 passed in 1.11s ==============================
+== in-process repeated invocations, workload exactly as benchmarked (gc disabled, as the engine runs it)
+orig [6253.1, 6000.4, 5957.6, 6093.4] ms
+cand [43.6, 42.0, 41.1, 51.7, 40.9, 45.1, 43.8, 40.9, 42.0, 41.9, 42.0, 41.4, 41.2, 41.3, 41.7, 41.0, 44.2, 42.8, 41.6, 41.3, 41.4, 42.1, 42.6, 44.4, 41.5, 40.8, 41.4, 44.9, 91.6, 57.4, 39.6, 40.4, 40.2, 40.3, 40.6, 41.2, 40.2, 40.5, 41.0, 40.2] ms
+== candidate, gc enabled
+cand gc on [44.3, 41.3, 41.1, 49.6, 41.2, 40.9, 40.9, 41.2, 49.7, 41.4, 41.3, 40.8, 49.6, 41.0, 41.4, 51.2, 41.2, 43.5, 42.7, 51.2, 41.2, 41.0, 41.4, 50.6, 41.3, 41.4, 41.2, 49.8, 41.0, 42.2, 58.4, 42.3, 40.7, 41.6, 51.1, 41.2, 40.4, 40.9, 49.0, 41.6] ms
