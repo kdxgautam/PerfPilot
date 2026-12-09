@@ -53,3 +53,27 @@ Production checks against <https://perfpilot-evidence-620483789265.asia-south1.r
 - **API (59 checks, 0 failures).** Each whole-file endpoint (overview, safety, usage, retrieval evaluation, demonstrations) re-serializes to its `manifest.json` SHA-256, and all nine bundle files match locally. All four runs return the same outcome, timeline, retrieval traces, candidate patches, patch digests, initial and final verification, and source excerpts as the committed bundle; both profile rankings return rows and call edges. The M14 figures are 1.924×, 6.22 s → 3.23 s, 457 tests, 24 tool calls, 8 model requests, $0.147 and 0 new embeddings, marked as not counted toward the evaluation. Unknown runs and API paths return 404.
 - **Browser (35 checks, 0 failures, Chromium).** Overview results and live-run card; the three benchmark investigations and the live repeat, each with Summary, Timeline, Patch and Proof; #24884 shown as inconclusive with no independent confirmation; 50-row profile with two rankings, call relationships and source; Evaluation; Safety denials, probes, the live run's accounting and the separately labeled historical snapshot; `/usage` and `/retrieval` redirects; no horizontal overflow at 390 px on seven pages; no console errors.
 - **Headers.** Content-Security-Policy, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; `no-cache` on the shell and immutable caching on hashed assets; `HEAD /api/v1/health` returns 200 and a missing asset returns 404.
+
+## M14.1 dashboard revision
+
+Revision `perfpilot-evidence-00005-vif` replaced `00003-gin` on December 7, 2026 with image `…/cineforge/perfpilot-evidence:m14.1-20261207-11c0947` (digest `sha256:73c11f6a60f5443b8c29502c3d14c0794bf35469a2de6375dcd381b9c1a80bd2`). It served the `demo/evidence/` bundle until the M19 deployment below and remains available under the traffic tag `m141`.
+
+## M19 dashboard deployment — versioned evidence bundle
+
+With operator approval, the dashboard now serves `demo/evidence-m19/`, a versioned copy of the historical bundle with the M19 Stage 1 run added as a second labeled demonstration. `demo/evidence/` is unchanged. In the new bundle, every original file is byte-identical except `demonstrations.json`, which gains the M19 item; the M14 item in it is unchanged, and the seven three-case records and the 2/3 denominator are unchanged.
+
+- **Image:** `asia-south1-docker.pkg.dev/cineforge-515716/cineforge/perfpilot-evidence:m19-20261209-658ced8`, digest `sha256:132e12304bfaf8d79dcf648871402f6a5c5566c5328880a1bfc5ea6d94b22adc`, built from a clean `git archive` of commit `658ced8` and deployed by digest. `Dockerfile.release` copies `demo/evidence-m19/` to `/app/evidence/`.
+- **Revision:** `perfpilot-evidence-00007-qed` (tag `m19`) was deployed with no traffic, validated at <https://m19---perfpilot-evidence-w25htoeuta-el.a.run.app>, then given 100% of traffic. Resources, scaling, timeout and the `allUsers` invoker policy are unchanged.
+- **Rollback:** `00005-vif` (tag `m141`) is kept; `00003-gin`, `00002-c46` and `00001-f4z` also remain.
+
+```sh
+gcloud run services update-traffic perfpilot-evidence --project cineforge-515716 \
+  --region asia-south1 --to-revisions perfpilot-evidence-00005-vif=100
+```
+
+Checks, run against both the tagged URL and production:
+
+- **API (60 checks, 0 failures).** Every manifest-listed file matches its SHA-256; all runs and both demonstrations return the committed outcome, timeline, traces, patches, verification and source excerpts. The M19 demonstration reports 2.106×, 6.159 s → 2.924 s, 457 tests, 19 tool calls, 12 model requests and $0.06941, and is marked as not counted toward the evaluation. One cold-start request timed out at 30 s and passed on retry with a 90 s client timeout.
+- **Browser (38 checks, 0 failures, Chromium).** The overview labels 1.97× as the best verified speedup of the three-case evaluation and features the M19 run with its audit, the hypothesis-to-patch alignment limitation and the separately labeled related results (2.569× not semantically equivalent, ~148× unverified). The M19 Summary, Timeline, Patch and Proof tabs, the M14 run, Evaluation and Safety (per-run limits and accounting) all render; there is no horizontal overflow at 390 px and no console errors.
+
+Serve the same bundle locally with `uv run python examples/dashboard_demo.py serve --bundle demo/evidence-m19`.

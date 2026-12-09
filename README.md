@@ -13,12 +13,12 @@ PerfPilot is a bounded autonomous performance engineering agent for approved Pyt
 | --- | --- |
 | Real autonomous engineering evaluations | **3** SymPy cases |
 | Independently verified optimizations | **2 of 3** intended cases |
-| Best verified speedup | **1.97×** on `sympy__sympy-26063` |
+| Best verified speedup in the three-case evaluation | **1.97×** on `sympy__sympy-26063` (the strongest later audited result is the separate 2.106× M19 run below) |
 | Source discovery Recall@10 | **37.50% BM25 → 94.44% dense SIE**, across 12 frozen queries |
 | Separate live repeat of `sympy__sympy-26063` (M14) | **1.924×** independently verified, 6.22 s → 3.23 s; not counted as a fourth case |
 | Custom repository validation (M15–M17) | python-tabulate and sqlparse: 5 approved live investigations, **0 independently verified** (2 inconclusive, 2 without a candidate, 1 with two candidates verified and no significant improvement); separate from the three cases |
 | Fully Superlinked-powered run (M19 Stage 1) | **2.106×** independently verified on `sympy__sympy-26063` with DeepSeek V4.1 Flash high (6.159 s → 2.924 s); differential audit matched; **$0.06941** total recorded inference |
-| Product validation | **877 passing tests** at the M19 release: 831 unit, 38 Docker integration, 8 frontend |
+| Product validation | **882 passing tests** at the M19 dashboard release: 834 unit, 38 Docker integration, 10 frontend |
 
 The retrieval comparison measures code discovery on a frozen query set. It does **not** establish that SIE alone caused the downstream benchmark speedups. The four-way ablation, including lexical wins and ranking regressions, is in the [evaluation report](docs/evaluation.md).
 
@@ -32,7 +32,7 @@ The retrieval comparison measures code discovery on a frozen query set. It does 
 
 Generation can use OpenAI, Gemini or a Superlinked model contract (M18). The opt-in M19 policy adds deterministic caller-chain analysis of the profile and structured call-context tools, so the agent asks why expensive work happens before optimizing the hotspot itself.
 
-**Release validation (M19):** 831 unit, 38 Docker integration and 8 frontend tests pass, with ruff, mypy and `uv build` clean. The default `m18` policy reproduces the M18 prompts and tool outputs exactly. Timing-sensitive Docker tests can fail on a loaded host; the M18 release recorded two such baseline-variation failures, and none occurred in the M19 runs.
+**Release validation (M19 dashboard):** 834 unit, 38 Docker integration and 10 frontend tests pass, with ruff, mypy and `uv build` clean. The default `m18` policy reproduces the M18 prompts and tool outputs exactly. Timing-sensitive Docker tests can fail on a loaded host; the M18 release recorded two such baseline-variation failures, and none occurred in the M19 runs.
 
 See the [architecture diagram](docs/architecture.md), [measurement and case results](docs/evaluation.md), and [reproduction guide](docs/reproduction.md).
 
@@ -79,9 +79,11 @@ Details: [M19](docs/milestones/M19.md), [M19 release summary](docs/milestones/M1
 
 ## Explore the historical evidence offline
 
-The read-only dashboard is also available at [the public historical viewer](https://perfpilot-evidence-620483789265.asia-south1.run.app/). It serves the same sanitized bundle and does not start benchmarks, providers or the optimization workflow.
+The read-only dashboard is also available at [the public historical viewer](https://perfpilot-evidence-620483789265.asia-south1.run.app/). It serves the versioned bundle [`demo/evidence-m19/`](demo/evidence-m19/) (Cloud Run revision `00007-qed`) and does not start benchmarks, providers or the optimization workflow. That bundle is the original [`demo/evidence/`](demo/evidence/) plus the M19 Stage 1 run as a second labeled demonstration; the three-case records and statistics are byte-identical. See [deployment](docs/deployment.md#m19-dashboard-deployment--versioned-evidence-bundle).
 
-The current demonstration is a live autonomous CLI run of `sympy__sympy-26063` on December 6, 2026, started from the interactive menu with real Docker baseline and profiling, Superlinked SIE retrieval and OpenAI `gpt-6.2-sol`. It recorded a 1.924× independently verified speedup (6.22 s → 3.23 s median workload time), 457 passing correctness tests, 24 tool calls, 8 model requests, $0.147 total recorded inference cost (including the estimated LLM cost) and zero new source embeddings. It is a separate repeat investigation, not one of the three evaluation cases, and it is included in the bundle as a labeled demonstration; see [M14](docs/milestones/M14.md#live-demonstration-run). The [demo video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view) shows this recorded run, with long waits sped up and labeled.
+The featured demonstration is the M19 Stage 1 run described above. The dashboard shows its model and investigation policy, runtime measurements, both candidate patches, all tool calls and SIE searches, correctness results, the independent confirmation, the semantic audit and the hypothesis-to-patch alignment limitation. The related 2.569× (not semantically equivalent), 1.881× and ~148× (unverified) results are listed separately with their status.
+
+The earlier demonstration is a live autonomous CLI run of `sympy__sympy-26063` on December 6, 2026, started from the interactive menu with real Docker baseline and profiling, Superlinked SIE retrieval and OpenAI `gpt-6.2-sol`. It recorded a 1.924× independently verified speedup (6.22 s → 3.23 s median workload time), 457 passing correctness tests, 24 tool calls, 8 model requests, $0.147 total recorded inference cost (including the estimated LLM cost) and zero new source embeddings. It is a separate repeat investigation, not one of the three evaluation cases, and it is included in the bundle as a labeled demonstration; see [M14](docs/milestones/M14.md#live-demonstration-run). The [demo video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view) shows this recorded run, with long waits sped up and labeled.
 
 The repository includes a sanitized, hashed [demo bundle](demo/evidence/). Historical replay starts no benchmark, Docker container, or paid inference request. After the first dependency installation, browsing needs no network access or credentials.
 
@@ -89,7 +91,7 @@ Prerequisites: Python 3.12, [uv](https://docs.astral.sh/uv/), Node.js 24, and pn
 
 ```sh
 uv sync --locked
-uv run python examples/dashboard_demo.py serve --bundle demo/evidence
+uv run python examples/dashboard_demo.py serve --bundle demo/evidence-m19   # or demo/evidence for the M14.1 release
 ```
 
 In a second terminal:
@@ -100,11 +102,13 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The API listens on `127.0.0.1:8000`; Vite proxies `/api` to it. The dashboard has four sections. **Overview** explains PerfPilot and its results. **Investigations** opens each of the three benchmark runs and the separate live repeat, with Summary, Timeline, Patch and Proof tabs; the summary's expandable sections hold the full findings, the runtime profile (both rankings, direct calls and source), the attributed SIE searches and run identifiers. **Evaluation** covers the three tasks, the inconclusive #24884 result and the SIE ablation, including per-query results and index reuse. **Safety** shows each control with its recorded evidence, the one observed duplicate-candidate denial, the ten deterministic probes, the live run's own accounting and the historical ledger snapshot. The bundle is a recorded snapshot, not a live optimization session. See [demo provenance](demo/README.md), [reproduction instructions](docs/reproduction.md) and [deployment preparation](docs/deployment.md).
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The API listens on `127.0.0.1:8000`; Vite proxies `/api` to it. The dashboard has four sections. **Overview** explains PerfPilot and its results. **Investigations** opens each of the three benchmark runs and the separate live repeats, with Summary, Timeline, Patch and Proof tabs; the summary's expandable sections hold the full findings, the runtime profile (both rankings, direct calls and source), the attributed SIE searches and run identifiers. **Evaluation** covers the three tasks, the inconclusive #24884 result and the SIE ablation, including per-query results and index reuse. **Safety** shows each control with its recorded evidence, the observed denials, the ten deterministic probes, each live run's own limits and accounting and the historical ledger snapshot. The bundle is a recorded snapshot, not a live optimization session. See [demo provenance](demo/README.md), [reproduction instructions](docs/reproduction.md) and [deployment preparation](docs/deployment.md).
 
-Actual release-bundle captures of the dashboard: [overview](docs/assets/overview.png), [live run summary](docs/assets/investigation-summary.png), [generated patch](docs/assets/candidate-diff.png), [proof and independent confirmation](docs/assets/final-verification.png), [evaluation](docs/assets/evaluation.png) and [safety](docs/assets/safety.png).
+Captures of the deployed dashboard (revision `00007-qed`): [overview](docs/assets/m19/overview.png), [featured M19 run](docs/assets/m19/overview-live-run.png), [M19 hypothesis reviews and SIE searches](docs/assets/m19/m19-summary.png), [timeline](docs/assets/m19/m19-timeline.png), [accepted patch](docs/assets/m19/m19-patch.png), [independent confirmation](docs/assets/m19/m19-proof.png), [evaluation](docs/assets/m19/evaluation.png) and [safety](docs/assets/m19/safety.png). The M14.1 captures remain in [`docs/assets/`](docs/assets/overview.png).
 
-![PerfPilot overview: 1.97× best verified speedup, 2 of 3 benchmark tasks verified, 94.44% SIE Recall@10, and the live #26063 repeat at 1.924×](docs/assets/overview.png)
+![PerfPilot overview: 1.97× best verified speedup in the three-case evaluation, 2 of 3 benchmark tasks verified, 94.44% SIE Recall@10](docs/assets/m19/overview.png)
+
+![Featured M19 run: 2.106× independently verified on #26063 with DeepSeek V4.1 Flash through Superlinked, with its audit and limitations](docs/assets/m19/overview-live-run.png)
 
 ## Developer CLI
 
@@ -226,7 +230,8 @@ Current scope is the approved SymPy benchmarks, the controlled fixture and opera
 
 - `src/perfpilot/`: execution, benchmarking, profiling, retrieval, agents, evidence evaluation, and read-only API.
 - `frontend/`: React investigation workspace.
-- `demo/evidence/`: portable recorded evidence with manifest hashes and SymPy license.
+- `demo/evidence/`: portable recorded evidence with manifest hashes and SymPy license (M14.1 release).
+- `demo/evidence-m19/`: the versioned bundle served by the dashboard, adding the M19 Stage 1 demonstration.
 - `examples/custom/`: operator repository configs (fixture, python-tabulate and sqlparse).
 - `examples/models/`: Superlinked model contracts (DeepSeek V4.1 Flash experimental; GLM models deferred).
 - `tests/`: unit and Docker integration suites.
