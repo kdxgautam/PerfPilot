@@ -1,0 +1,34 @@
+{
+  "kind": "hypothesis_reviews",
+  "advisory": true,
+  "reviews": [
+    {
+      "hypothesis_id": "H1",
+      "category": "eliminate",
+      "root_cause_or_symptom": "root_cause",
+      "caller_purpose": "`_gauss_jordan_solve` needs one fresh dummy symbol name that does not collide with any symbol already present in the matrix it is solving.",
+      "preconditions": "The set of names produced must be unchanged: every Symbol name and every AppliedUndef function name reachable in every entry, including symbols in bound positions, and the same exception behaviour for empty or non-EXRAW matrices.",
+      "expected_impact": "The element-wise access path it targets is 8.477s cumulative in `_getitem_RepMatrix` (2,005,010 calls, 3.102s self) plus 1.226s in `sdm.getitem` and 1.758s in `domain.__ne__`, inside a 16.942s `uniquely_named_symbol` call out of a 17.036s run.",
+      "regression_risks": "Bypassing `Matrix.__getitem__` may change results for non-EXRAW domains, immutable matrices, MatrixElement fallbacks, and for entries whose sympification is not the identity; the name set could silently lose symbols."
+    },
+    {
+      "hypothesis_id": "H2",
+      "category": "reduce_repetition",
+      "root_cause_or_symptom": "root_cause",
+      "caller_purpose": "`uniquely_named_symbol` needs the union of Symbol names and AppliedUndef function names over all expressions in `exprs` to test candidate names for uniqueness.",
+      "preconditions": "A single traversal must visit exactly the same nodes and keep the two name sources distinct (`i.name` for Symbol atoms, `i.func.name` for AppliedUndef atoms), and the union must remain a set so duplicate names and ordering do not matter.",
+      "expected_impact": "`atoms` currently runs 2,002,000 times for 6.903s cumulative with `_preorder_traversal` at 4,004,000 calls (1.590s) and `__next__` at 4,004,000 calls (2.903s); halving the traversals removes roughly half of that, on the order of 3.4s of the 17.036s run.",
+      "regression_risks": "Merging the filters can drop AppliedUndef names (it is a Function subclass, not a Symbol) or change which atoms are collected for expressions containing both; the intermediate list/set construction order changes but the union must not."
+    },
+    {
+      "hypothesis_id": "H3",
+      "category": "local",
+      "root_cause_or_symptom": "symptom",
+      "caller_purpose": "`Matrix.__getitem__` callers, here the name-collection listcomps, need one element of the matrix per call, sympified when the domain is not EXRAW.",
+      "preconditions": "Identical return values and exceptions for tuple keys, slices, negative indices, empty matrices and non-EXRAW domains; the domain must not be cached across mutations of the underlying rep.",
+      "expected_impact": "Removes the repeated `domain != EXRAW` comparison measured at 2,003,000 calls / 1.758s cumulative and the one-element list scaffolding (FN-a37e96-002, 2,003,000 calls / 1.509s), against 3.102s self over 2,005,010 calls (1.55e-06s per call).",
+      "regression_risks": "Hoisting or caching the domain check can break matrices whose rep or domain is replaced in place, and restructuring the non-tuple branch can alter slice handling or the `[][key]` empty-matrix path."
+    }
+  ],
+  "flags": {}
+}

@@ -1,0 +1,181 @@
+{
+  "run_id": "a37e969c8b0b45e09cc0274977a7bc9f",
+  "status": "accepted",
+  "provider": "superlinked",
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "error_type": null,
+  "error_message": null,
+  "final_verdict": "accepted",
+  "final_speedup": 2.106432902926517,
+  "final_verification_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/d241a385d3c64b7f889f448524ebf295/d241a385d3c64b7f889f448524ebf295/result.json",
+  "baseline_id": "bd2f7806c26948758c2d4142c7cdc0b6",
+  "profile_id": "a4e4f279d187404ebf596a92e4cbd5a1",
+  "index_id": "4505c16e9165e61e17a225aff1e41f36d810d036272fa481917a7490eca01f3c",
+  "investigation": {
+    "bottleneck": "`uniquely_named_symbol` (FN-a37e96-010) is called once from `_gauss_jordan_solve` and accounts for 16.942s of the 17.036s `solve` run, while its own body costs only 2.0e-05s. All of that time is spent eagerly building the `names` set: two list comprehensions (FN-a37e96-011, 8.535s cumulative; FN-a37e96-013, 8.406s cumulative) each iterate every element of `exprs` and call `atoms()` on it, so the run performs 2,002,000 `atoms` calls (FN-a37e96-008, 6.903s cumulative) and 2,005,010 element accesses through `RepMatrix.__getitem__` (FN-a37e96-003, 9.073s cumulative) into `_getitem_RepMatrix` (FN-a37e96-001, 8.477s cumulative, 3.102s self = 18.2% of total self time). The result of all this work is only a set of names used by `while any(x == compare(s) for s in names)`.",
+    "observations": [
+      "`solve` (FN-a37e96-005) runs once with 17.036s cumulative; the chain `_solve` -> `gauss_jordan_solve` -> `_gauss_jordan_solve` (FN-a37e96-019) -> `uniquely_named_symbol` (FN-a37e96-010) carries 16.942s of it, and FN-a37e96-010's self time is 2.0e-05s.",
+      "FN-a37e96-010 has exactly two heavy callees: listcomp FN-a37e96-011 (8.535s cumulative, 0.508s self) and FN-a37e96-013 (8.406s cumulative, 0.498s self); each makes 1,001,000 calls to `atoms` (FN-a37e96-008) and 1,001,000 calls to `__getitem__` (FN-a37e96-003).",
+      "`atoms` (FN-a37e96-008) is called 2,002,000 times for 6.903s cumulative and 1.723s self; beneath it `<setcomp>` (FN-a37e96-007) runs 2,002,000 times (4.045s cumulative), `_preorder_traversal` (FN-a37e96-014) 4,004,000 times (1.590s cumulative), `__next__` (FN-a37e96-016) 4,004,000 times (2.903s cumulative) and `isinstance` 14,078,244 times (1.019s self).",
+      "`__getitem__` (FN-a37e96-003) is called 2,005,010 times (9.073s cumulative, 0.596s self) and its only callee is `_getitem_RepMatrix` (FN-a37e96-001) with the same call count, 8.477s cumulative and 3.102s self.",
+      "Inside `_getitem_RepMatrix` the per-call callees are `domain.__ne__` (FN-a37e96-004) 2,003,000 calls / 1.758s cumulative, listcomp FN-a37e96-002 2,003,000 calls / 1.509s, `sdm.getitem` (FN-a37e96-012) 2,003,002 calls / 1.226s and `isinstance` 4,012,036 calls / 0.292s.",
+      "Source of `uniquely_named_symbol` (SRC-a37e96-024) shows the cost centre: `names = set().union([i.name for e in exprs for i in e.atoms(Symbol)] + [i.func.name for e in exprs for i in e.atoms(AppliedUndef)])`, followed by `while any(x == compare(s) for s in names): x = modify(x)`.",
+      "Source of `_getitem_RepMatrix` (SRC-a37e96-017) shows the non-tuple branch used for flattened element access: `values = [rep.getitem(*divmod(index_(key), cols))]`, then `if domain != EXRAW: values = [to_sympy(val) for val in values]`, then `return values[0]`.",
+      "`atoms` (SRC-a37e96-022) materialises a set from `_preorder_traversal(self)` with an `isinstance` filter, i.e. a full tree walk plus set construction per call."
+    ],
+    "hypotheses": [
+      {
+        "id": "H1",
+        "observation": "The two listcomps in `uniquely_named_symbol` (FN-a37e96-011, FN-a37e96-013) each make 1,001,000 calls to `__getitem__` (FN-a37e96-003), which forwards every one of them to `_getitem_RepMatrix` (FN-a37e96-001: 2,005,010 calls, 8.477s cumulative, 3.102s self), and each of those calls runs `sdm.getitem` (FN-a37e96-012, 1.226s), a `domain != EXRAW` comparison (FN-a37e96-004, 1.758s) and a `to_sympy` conversion before the value is handed to `atoms`.",
+        "mechanism": "`exprs` is iterated element by element, so a large matrix is walked through the generic `Matrix.__getitem__` path: for each entry the code does `divmod(index_(key), cols)`, a sparse-domain `getitem`, a domain comparison and a domain-to-sympy conversion, only for the resulting expression to be immediately traversed by `atoms()` to extract names. The caller needs a set of symbol names, not the sympified entries, so the per-entry sympification and the generic indexing path are not required to produce the result.",
+        "risk": "The name set must stay identical: entries whose domain is not EXRAW, immutable/MatrixElement cases, and symbols that appear only in bound positions must still be collected. Iterating the underlying rep directly must preserve the same element set and the same exception behaviour for empty matrices.",
+        "function_ids": [
+          "1816c66d65fe6ffe51899fce62b6e94e3b337263143b604a19befac41e26af74",
+          "b347cbe559f727fa94a5afc54f7485db2e2661f02d31c3cab9a09e941ef650cf",
+          "6db81886cbae01b5e17cb3a2c083a2c5b5c6adb51a97a2e769c9a418898f997a",
+          "1e891dc9a96930f2bf35924fb77e241239f6a167f48d10e01dcb3daae9b8b035",
+          "99376307be5ae48592cae59029486a0dde6d4a3c1abb7175bff6262dfd2e9c66",
+          "c52b433cee21f233562401993900f39f41fc07098a7d121da10c1e3a21e0910b"
+        ],
+        "chunk_ids": [
+          "d34ff39eebc40de073457dbcd2dbce1a57fb5b283afcd07cf37fda1ca090b66c",
+          "b892ee7477558adf41adc0129678747aa3bd74b6a3358d5289a345a12333bf6a",
+          "ae1d0b7d540d1c13907b3008f6377236bccbb27295830c4ba90e0bb296bdda16"
+        ]
+      },
+      {
+        "id": "H2",
+        "observation": "`atoms` (FN-a37e96-008) is called 2,002,000 times for 6.903s cumulative, and the two listcomps that call it (FN-a37e96-011, FN-a37e96-013) each make 1,001,000 calls, i.e. every element of `exprs` is traversed twice; `_preorder_traversal` (FN-a37e96-014) runs 4,004,000 times and `__next__` (FN-a37e96-016) 4,004,000 times for 2.903s cumulative.",
+        "mechanism": "`names = set().union([i.name for e in exprs for i in e.atoms(Symbol)] + [i.func.name for e in exprs for i in e.atoms(AppliedUndef)])` performs two independent full traversals of every expression, one filtered on `Symbol` and one on `AppliedUndef`, and builds two intermediate lists plus two sets before unioning them. A single traversal per expression that collects both kinds of names produces the same union with half the tree walks and half the set/list construction.",
+        "risk": "The combined filter must keep the two name sources distinct (`i.name` for `Symbol` atoms versus `i.func.name` for `AppliedUndef` atoms) and must not change which nodes are visited; `AppliedUndef` is a `Function` subclass, so a naive `isinstance(node, Symbol)`-style merge could drop or duplicate names.",
+        "function_ids": [
+          "1816c66d65fe6ffe51899fce62b6e94e3b337263143b604a19befac41e26af74",
+          "b347cbe559f727fa94a5afc54f7485db2e2661f02d31c3cab9a09e941ef650cf",
+          "a46c671058315f3b6a06461fd6c1d8bf02f5c4e4cfdcf4bf621d5ae5a09bf5c0",
+          "ff15038585c7f8865a75a133c4eafd83534d85a03568a2adbdf2c3297396a268",
+          "0d973c14830d101c9027a06d2262090668d620849cf4861d70afa4983c0d7780",
+          "cb0a1c196ee6b05cee72a2cfff9342c9a8bf1ff82327014be25d295e2b09f50b"
+        ],
+        "chunk_ids": [
+          "d34ff39eebc40de073457dbcd2dbce1a57fb5b283afcd07cf37fda1ca090b66c",
+          "56c8a05d0d2e0809606bd054f1ef0b8ab9f19d1943654ef7d3a9558fc52c5b15"
+        ]
+      },
+      {
+        "id": "H3",
+        "observation": "`_getitem_RepMatrix` (FN-a37e96-001) costs 3.102s self over 2,005,010 calls (1.55e-06s per call) and its per-call callees include `domain.__ne__` (FN-a37e96-004) with 2,003,000 calls and 1.758s cumulative, a list comprehension (FN-a37e96-002) with 2,003,000 calls and 1.509s, and `sdm.getitem` (FN-a37e96-012) with 2,003,002 calls and 1.226s.",
+        "mechanism": "For a non-tuple key the function rebuilds a one-element list, re-evaluates `domain != EXRAW` on every access (a full `__eq__`/`__ne__` domain comparison, 1.758s cumulative) and then re-runs `to_sympy` per element. The domain is a property of the matrix, not of the key, so the comparison and the list scaffolding are repeated work inside a single call; hoisting the domain check and returning the single value without the intermediate list reduces the per-call cost of an operation that is inherently called once per element.",
+        "risk": "Behaviour must be preserved for tuple keys, slices, negative indices, empty matrices (`return [][key]`), and for domains where `to_sympy` is not the identity; caching the domain is unsafe if `self._rep`/`rep.domain` can be replaced on the same matrix object.",
+        "function_ids": [
+          "1e891dc9a96930f2bf35924fb77e241239f6a167f48d10e01dcb3daae9b8b035",
+          "c52b433cee21f233562401993900f39f41fc07098a7d121da10c1e3a21e0910b",
+          "0c5883cdb2bacc8547acdf29ebb58101630f1522798f1e549cf8ee2a519288c0",
+          "99376307be5ae48592cae59029486a0dde6d4a3c1abb7175bff6262dfd2e9c66"
+        ],
+        "chunk_ids": [
+          "ae1d0b7d540d1c13907b3008f6377236bccbb27295830c4ba90e0bb296bdda16",
+          "077324a5d9b9facfbd6158de143c37e2e655ee6f7de1e54f88c53dee5d6806bf"
+        ]
+      }
+    ],
+    "uncertainty": "I did not read the source of `_gauss_jordan_solve` (FN-a37e96-019), so the identity of `exprs` (a ~1,001,000-entry matrix versus a list of expressions) and the exact call site are inferred from the 1,001,000 `atoms`/`__getitem__` calls per listcomp rather than observed. I also did not read the source line of FN-a37e96-013 directly; its symmetry with FN-a37e96-011 is inferred from the callee measurements of FN-a37e96-010 and the host lead. Whether the resulting name set is used anywhere beyond the `while any(...)` uniqueness loop is unverified, so the 'eliminate' framing of H1 rests on the caller needing only names, not on reading the caller's code.",
+    "termination_reason": "evidence_ready"
+  },
+  "attempts": [
+    {
+      "patch_digest": "135f16d9e9b72fd5d20097f9211501acaefb1d3a3ca3507b638cba35ef62b0db",
+      "hypothesis_id": "H1",
+      "verdict": "invalid_patch",
+      "reason": "Malformed patch hunk",
+      "speedup": null,
+      "patch_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/a37e969c8b0b45e09cc0274977a7bc9f/c217f66768e84a51af0670425b19925e/patch.diff",
+      "verification_artifact": null
+    },
+    {
+      "patch_digest": "1a213d2c4c73e382339d81b45f241f2009ddff3b7ef581376287dc1757532531",
+      "hypothesis_id": "H1",
+      "verdict": "accepted",
+      "reason": "Observed speedup band clears the configured minimum",
+      "speedup": 2.159708730142542,
+      "patch_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/a37e969c8b0b45e09cc0274977a7bc9f/69faeb6f4d604c1981220ef79d1860ef/patch.diff",
+      "verification_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/c65b6c60194543cab59a363a51cc9380/c65b6c60194543cab59a363a51cc9380/result.json"
+    }
+  ],
+  "selected_patch": "diff --git a/sympy/core/symbol.py b/sympy/core/symbol.py\n--- a/sympy/core/symbol.py\n+++ b/sympy/core/symbol.py\n@@ -194,8 +194,12 @@\n     if not is_sequence(exprs):\n         exprs = [exprs]\n-    names = set().union(\n-        [i.name for e in exprs for i in e.atoms(Symbol)] +\n-        [i.func.name for e in exprs for i in e.atoms(AppliedUndef)])\n+    names = set()\n+    for e in exprs:\n+        for i in e.atoms(Symbol, AppliedUndef):\n+            if isinstance(i, Symbol):\n+                names.add(i.name)\n+            else:\n+                names.add(i.func.name)\n     if modify is None:\n         modify = numbered_string_incr\n     while any(x == compare(s) for s in names):\ndiff --git a/sympy/matrices/repmatrix.py b/sympy/matrices/repmatrix.py\n--- a/sympy/matrices/repmatrix.py\n+++ b/sympy/matrices/repmatrix.py\n@@ -990,15 +990,13 @@\n         is_slice = isinstance(key, slice)\n \n         if is_slice:\n             values = [rep.getitem(*divmod(n, cols)) for n in range(rows * cols)[key]]\n+            if domain != EXRAW:\n+                to_sympy = domain.to_sympy\n+                values = [to_sympy(val) for val in values]\n+            return values\n         else:\n-            values = [rep.getitem(*divmod(index_(key), cols))]\n-\n-        if domain != EXRAW:\n-            to_sympy = domain.to_sympy\n-            values = [to_sympy(val) for val in values]\n-\n-        if is_slice:\n-            return values\n-        else:\n-            return values[0]\n+            val = rep.getitem(*divmod(index_(key), cols))\n+            if domain != EXRAW:\n+                val = domain.to_sympy(val)\n+            return val\n",
+  "total_seconds": 504.53595074400073,
+  "report_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/a37e969c8b0b45e09cc0274977a7bc9f/a37e969c8b0b45e09cc0274977a7bc9f/result.json",
+  "llm_usage": [
+    {
+      "input": 6063,
+      "output": 245,
+      "thinking": 83
+    },
+    {
+      "input": 14520,
+      "output": 156,
+      "thinking": 75
+    },
+    {
+      "input": 14836,
+      "output": 83,
+      "thinking": 0
+    },
+    {
+      "input": 15873,
+      "output": 11278,
+      "thinking": 7871
+    },
+    {
+      "input": 3035,
+      "output": 2910,
+      "thinking": 2837
+    },
+    {
+      "input": 3960,
+      "output": 141,
+      "thinking": 58
+    },
+    {
+      "input": 5226,
+      "output": 694,
+      "thinking": 651
+    },
+    {
+      "input": 5268,
+      "output": 1115,
+      "thinking": 0
+    },
+    {
+      "input": 3039,
+      "output": 5317,
+      "thinking": 5245
+    },
+    {
+      "input": 3460,
+      "output": 1276,
+      "thinking": 1193
+    },
+    {
+      "input": 4726,
+      "output": 331,
+      "thinking": 255
+    },
+    {
+      "input": 4875,
+      "output": 11208,
+      "thinking": 10059
+    }
+  ],
+  "llm_budget": {
+    "estimated_settled_usd": 1.8955508,
+    "estimated_exposure_usd": 3.2414083000000002,
+    "unknown_charges": 7
+  },
+  "sie_budget": {
+    "settled_usd": 0.98871,
+    "settled_plus_reserved_usd": 1.118496815,
+    "http_attempts": 1277,
+    "conservative_input_tokens": 78126232,
+    "unknown_charges": 26
+  }
+}

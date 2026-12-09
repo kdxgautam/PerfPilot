@@ -1,0 +1,46 @@
+diff --git a/sympy/core/symbol.py b/sympy/core/symbol.py
+--- a/sympy/core/symbol.py
++++ b/sympy/core/symbol.py
+@@ -194,8 +194,12 @@
+     if not is_sequence(exprs):
+         exprs = [exprs]
+-    names = set().union(
+-        [i.name for e in exprs for i in e.atoms(Symbol)] +
+-        [i.func.name for e in exprs for i in e.atoms(AppliedUndef)])
++    names = set()
++    for e in exprs:
++        for i in e.atoms(Symbol, AppliedUndef):
++            if isinstance(i, Symbol):
++                names.add(i.name)
++            else:
++                names.add(i.func.name)
+     if modify is None:
+         modify = numbered_string_incr
+     while any(x == compare(s) for s in names):
+diff --git a/sympy/matrices/repmatrix.py b/sympy/matrices/repmatrix.py
+--- a/sympy/matrices/repmatrix.py
++++ b/sympy/matrices/repmatrix.py
+@@ -990,15 +990,13 @@
+         is_slice = isinstance(key, slice)
+ 
+         if is_slice:
+             values = [rep.getitem(*divmod(n, cols)) for n in range(rows * cols)[key]]
++            if domain != EXRAW:
++                to_sympy = domain.to_sympy
++                values = [to_sympy(val) for val in values]
++            return values
+         else:
+-            values = [rep.getitem(*divmod(index_(key), cols))]
+-
+-        if domain != EXRAW:
+-            to_sympy = domain.to_sympy
+-            values = [to_sympy(val) for val in values]
+-
+-        if is_slice:
+-            return values
+-        else:
+-            return values[0]
++            val = rep.getitem(*divmod(index_(key), cols))
++            if domain != EXRAW:
++                val = domain.to_sympy(val)
++            return val

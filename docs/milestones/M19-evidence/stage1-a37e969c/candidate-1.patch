@@ -1,0 +1,44 @@
+diff --git a/sympy/core/symbol.py b/sympy/core/symbol.py
+--- a/sympy/core/symbol.py
++++ b/sympy/core/symbol.py
+@@ -130,6 +130,8 @@ def uniquely_named_symbol(xname, exprs=(), compare=str, modify=None, **assumpti
+     >>> uniquely_named_symbol('x', x, modify=lambda s: 2*s)
+     xx
+ 
+     """
++    from sympy.matrices.matrixbase import MatrixBase
++
+     def numbered_string_incr(s, start=0):
+         if not s:
+             return str(start)
+@@ -168,9 +170,25 @@ def uniquely_named_symbol(xname, exprs=(), compare=str, modify=None, **assumpti
+         return _symbol(x, default, **assumptions)
+     if not is_sequence(exprs):
+         exprs = [exprs]
++
++    def _atoms_of(e, types):
++        # For matrices, walk the underlying rep directly instead of going
++        # through the generic element-wise __getitem__ path; the set of
++        # entries visited (and hence the atoms found) is the same.
++        if isinstance(e, MatrixBase):
++            rep = e._rep.rep
++            domain = rep.domain
++            rows, cols = e.shape
++            values = [rep.getitem(*divmod(n, cols)) for n in range(rows * cols)]
++            if domain != EXRAW:
++                to_sympy = domain.to_sympy
++                values = [to_sympy(val) for val in values]
++            result = set()
++            for v in values:
++                result.update(v.atoms(*types))
++            return result
++        return e.atoms(*types)
++
+     names = set().union(
+-        [i.name for e in exprs for i in e.atoms(Symbol)] +
+-        [i.func.name for e in exprs for i in e.atoms(AppliedUndef)])
++        [i.name for e in exprs for i in _atoms_of(e, (Symbol,))] +
++        [i.func.name for e in exprs for i in _atoms_of(e, (AppliedUndef,))])
+     if modify is None:
+         modify = numbered_string_incr
+     while any(x == compare(s) for s in names):
