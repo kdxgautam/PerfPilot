@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "kind": "perfpilot_model_smoke_authorization",
+  "authorization_id": "fbd7ca6b7a814b969d41ab9c64f3981b",
+  "authorization_status": "approved",
+  "approved_runs": 1,
+  "mode": "candidate",
+  "models": [
+    {
+      "contract": {
+        "schema_version": 1,
+        "provider": "superlinked",
+        "model": "zai-org/GLM-5.4",
+        "reasoning_effort": null,
+        "structured_reasoning_effort": null,
+        "min_context_tokens": 262144,
+        "max_output_tokens": 32768,
+        "request_timeout_seconds": 180,
+        "price_basis": "operator_ceiling",
+        "input_usd_per_million": 3.0,
+        "output_usd_per_million": 9.0,
+        "price_source": "Operator ceiling: Superlinked publishes no GLM-5.4 price; about 2x the Z.ai direct list price ($1.40 in, $4.40 out). Settled from X-SIE-Credits-Debited.",
+        "catalog_digest": "99a73bb290a960e08830f080137eebd221e2fb3ab53aa3d3f53e56366c9d43f6"
+      },
+      "run_usd": 0.91
+    },
+    {
+      "contract": {
+        "schema_version": 1,
+        "provider": "superlinked",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "reasoning_effort": "high",
+        "structured_reasoning_effort": "high",
+        "min_context_tokens": 262144,
+        "max_output_tokens": 32768,
+        "request_timeout_seconds": 90,
+        "price_basis": "published",
+        "input_usd_per_million": 0.3,
+        "output_usd_per_million": 1.2,
+        "price_source": "Superlinked Serverless list price effective December 3, 2026",
+        "catalog_digest": "1ea0962966e214dc84dd44eb43e830ac730cbc707288705e38505279e1616ead"
+      },
+      "run_usd": 0.12
+    }
+  ],
+  "total_usd": 1.03,
+  "llm_cumulative_usd": 3.521141,
+  "superlinked_combined_usd": 20.0,
+  "scenario_sha256": "f2751e62d27afea9c95c39c74900bc2a33d006581aeaf0cada224ef65fd0f310",
+  "artifact_root": "./artifacts/cli/smoke",
+  "ledger": "./artifacts/llm-ledger.sqlite",
+  "retrieval_store": "./artifacts/retrieval",
+  "prepared_at": "2026-12-09T03:25:20.255231+00:00",
+  "basis": {
+    "llm_exposure_usd": 2.4911407,
+    "combined_superlinked_exposure_usd": 1.390136315
+  }
+}

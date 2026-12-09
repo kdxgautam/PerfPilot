@@ -358,9 +358,8 @@ def test_candidate_only_smoke_rebuilds_and_validates_the_line_patch(tmp_path, ca
     assert code == ExitCode.REFUSED
 
 
-def test_historical_full_smoke_manifests_still_load():
+def test_historical_smoke_manifests_still_load():
     root = Path(__file__).resolve().parents[2] / "docs" / "milestones" / "M18-evidence"
     paths = sorted(root.glob("smoke-*/authorization.json"))
-    assert len(paths) == 2
-    for path in paths:
-        assert SmokeAuthorization.model_validate_json(path.read_text()).mode == "full"
+    modes = [SmokeAuthorization.model_validate_json(p.read_text()).mode for p in paths]
+    assert modes[:2] == ["full", "full"] and set(modes) <= {"full", "candidate"}
