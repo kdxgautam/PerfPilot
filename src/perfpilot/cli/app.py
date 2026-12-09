@@ -187,6 +187,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="model contract to smoke (repeatable, run in the given order)",
     )
     smoke.add_argument("--approval", type=Path, help="approved single-use smoke manifest")
+    smoke.add_argument(
+        "--candidate-only",
+        action="store_true",
+        help="smoke candidate generation only, from a fixed synthetic hypothesis",
+    )
     report = repo_commands.add_parser(
         "report",
         parents=[common, with_artifacts],
@@ -274,7 +279,13 @@ def dispatch(
         from perfpilot.cli.smoke import SmokeRuntime, smoke
 
         return run_docker(
-            smoke(args.model_contract, args.approval, reporter, live or SmokeRuntime(paths=paths)),
+            smoke(
+                args.model_contract,
+                args.approval,
+                reporter,
+                live or SmokeRuntime(paths=paths),
+                args.candidate_only,
+            ),
             reporter,
         )
     from perfpilot.cli import execute

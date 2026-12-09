@@ -23,6 +23,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Literal
 
 from pydantic import Field, model_validator
@@ -32,8 +33,8 @@ from perfpilot.agents.references import EvidenceRegistry, ReferenceProblem
 from perfpilot.schemas.execution import Model
 from perfpilot.schemas.optimization import CandidateProposal, InvestigationResult
 
-SMOKE_TOTAL_CEILING = 1.0  # operator-approved maximum additional smoke reservation
-SMOKE_MAX_OUTPUT_TOKENS = 16_384
+SMOKE_TOTAL_CEILING = 2.0  # largest operator-approved additional smoke reservation per manifest
+SMOKE_MAX_OUTPUT_TOKENS = 32_768  # the contracts' real output allowance
 # Per-model cap = two worst-case requests at this serialized size: one in flight plus one
 # unresolved, on top of settled charges. Each request is still bounded by its real size.
 SMOKE_CAP_INPUT_BYTES = 48 * 1024
@@ -74,15 +75,28 @@ Hypothesis {hypothesis_id}: {mechanism}
 Workload: {workload}
 
 Call read_source with source_ref {src} to read the current file {path}. Then return a
-CandidateProposal whose patch is a unified diff (--- a/{path} and +++ b/{path}) that applies
-to that file exactly, keeps the function name and result identical for every input, and
-removes the quadratic membership test."""
+CandidateProposal whose patch is a unified diff that applies to that file exactly: start with
+'diff --git a/{path} b/{path}', then '--- a/{path}' and '+++ b/{path}', then valid @@ hunks.
+Keep the function name and the result identical for every input, and remove the quadratic
+membership test. No test, benchmark or timing edits. Return no markdown fences."""
+# Candidate-only smokes start from this fixed hypothesis instead of a model investigation.
+FIXED_HYPOTHESIS = {
+    "id": "H1",
+    "mechanism": (
+        "`value not in result` scans the result list for every input value, so the loop is "
+        "O(n*d) for n values and d distinct values; the input is already sorted, so a set or "
+        "a comparison with the last kept value removes the scan."
+    ),
+}
+Mode = Literal["full", "candidate"]
 
 
-def scenario_sha256() -> str:
+def scenario_sha256(mode: Mode = "full") -> str:
     """Digest of everything the operator approves the models to receive."""
     text = json.dumps(
         {
+            "mode": mode,
+            "fixed_hypothesis": FIXED_HYPOTHESIS if mode == "candidate" else None,
             "source": SYNTHETIC_SOURCE,
             "workload": WORKLOAD,
             "investigation": INVESTIGATION_PROMPT,
@@ -120,6 +134,8 @@ class SmokeAuthorization(Model):
     authorization_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     authorization_status: Literal["pending_operator_approval", "approved"]
     approved_runs: Literal[1] = 1
+    # "candidate": candidate generation only, from a fixed synthetic hypothesis.
+    mode: Mode = "full"
     models: list[SmokeModel] = Field(min_length=1, max_length=3)
     total_usd: float = Field(gt=0, le=SMOKE_TOTAL_CEILING)
     llm_cumulative_usd: float = Field(gt=0, le=20.0)
@@ -155,6 +171,7 @@ def build_authorization(
     llm_exposure_usd: float,
     combined_ceiling: float,
     basis: dict[str, Any],
+    mode: Mode = "full",
 ) -> SmokeAuthorization:
     bounded = [smoke_contract(c) for c in contracts]
     caps = [model_cap(c) for c in bounded]
@@ -170,11 +187,12 @@ def build_authorization(
     return SmokeAuthorization(
         authorization_id=uuid.uuid4().hex,
         authorization_status="pending_operator_approval",
+        mode=mode,
         models=models,
         total_usd=total,
         llm_cumulative_usd=round(cumulative, 6),
         superlinked_combined_usd=combined_ceiling,
-        scenario_sha256=scenario_sha256(),
+        scenario_sha256=scenario_sha256(mode),
         artifact_root=str(artifact_root),
         ledger=str(ledger.resolve()),
         retrieval_store=str(retrieval_store.resolve()),
@@ -197,7 +215,7 @@ def check_smoke(
     failures = []
     if auth.authorization_status != "approved":
         failures.append("authorization_status is not approved")
-    if auth.scenario_sha256 != scenario_sha256():
+    if auth.scenario_sha256 != scenario_sha256(auth.mode):
         failures.append("synthetic scenario changed since approval")
     if Path(auth.artifact_root) != artifact_root:
         failures.append("artifact_root differs from the configured smoke directory")
@@ -292,37 +310,53 @@ class SyntheticTools:
 
 
 def validate_patch(patch: str) -> list[str]:
-    """The patch must touch only the synthetic file and apply to it exactly (never the host
-    repository: it is checked with ``git apply --check`` in a fresh temporary directory)."""
-    targets = {
-        line[4:].strip().removeprefix("a/").removeprefix("b/")
-        for line in patch.splitlines()
-        if line.startswith(("--- ", "+++ ")) and not line.endswith("/dev/null")
-    }
-    if targets != {SYNTHETIC_PATH}:
-        return [f"patch targets {sorted(targets)[:3]}, expected only {SYNTHETIC_PATH}"]
+    """Every host rule a live candidate meets, against a synthetic snapshot: the workflow's
+    ``validate_candidate`` (structure, headers, write policy, size, prohibited edits), exact
+    application with ``post_image_digest``, and ``git apply --check`` with the container's
+    flags in a fresh temporary directory (never the host repository)."""
+    from perfpilot.agents.workflow import post_image_digest, validate_candidate
+    from perfpilot.schemas.execution import EnvironmentConfig
+    from perfpilot.schemas.optimization import WorkflowConfig
+
+    environment = EnvironmentConfig(
+        image="synthetic", repository_dir="/synthetic", writable_paths=["synthetic"]
+    )
+    file = SimpleNamespace(path=SYNTHETIC_PATH, content=SYNTHETIC_SOURCE, editable=True)
+    index: Any = SimpleNamespace(snapshot=SimpleNamespace(files=[file]))
+    spec: Any = SimpleNamespace(environment=environment)
+    try:
+        proposal = CandidateProposal(
+            hypothesis_id="H1", rationale="r", patch=patch, preservation="p", risks=""
+        )
+        validate_candidate(proposal, index, spec, WorkflowConfig())
+    except ValueError as error:
+        return [f"host validation: {str(error)[:240]}"]
+    problems = []
+    if post_image_digest(patch, index) is None:
+        problems.append("patch does not apply exactly to the synthetic snapshot")
     with tempfile.TemporaryDirectory(prefix="perfpilot-smoke-") as root:
         target = Path(root) / SYNTHETIC_PATH
         target.parent.mkdir(parents=True)
         target.write_text(SYNTHETIC_SOURCE)
-        text = patch if patch.endswith("\n") else patch + "\n"
         check = subprocess.run(
-            ["git", "apply", "--check", "--recount", "-"],
+            ["git", "apply", "--whitespace=nowarn", "--check", "-"],
             cwd=root,
-            input=text,
+            input=patch,
             capture_output=True,
             text=True,
             timeout=30,
         )
     if check.returncode != 0:
-        return ["patch does not apply: " + check.stderr.strip()[:200]]
-    return []
+        problems.append("git apply --check failed: " + check.stderr.strip()[:200])
+    return problems
 
 
 ProviderFactory = Callable[[ModelContract, float], Any]
 
 
-async def smoke_model(item: SmokeModel, make_provider: ProviderFactory) -> dict[str, Any]:
+async def smoke_model(
+    item: SmokeModel, make_provider: ProviderFactory, mode: Mode = "full"
+) -> dict[str, Any]:
     """One model's sanitized compatibility record; raises nothing except cancellation."""
     contract = item.contract
     provider = make_provider(contract, item.run_usd)
@@ -340,22 +374,27 @@ async def smoke_model(item: SmokeModel, make_provider: ProviderFactory) -> dict[
         ],
         "max_output_tokens": contract.max_output_tokens,
         "run_cap_usd": item.run_usd,
+        "request_timeout_seconds": contract.request_timeout_seconds,
+        "mode": mode,
         "phases": {},
     }
     started = time.monotonic()
     try:
-        prompt = INVESTIGATION_PROMPT.format(workload=WORKLOAD, fn=tools.fn)
-        investigation = await provider.respond(
-            prompt, InvestigationResult, tools, INVESTIGATION_TOOLS, 4, 4
-        )
-        assert isinstance(investigation, InvestigationResult)
-        problems = tools.validate(investigation)
-        record["phases"]["investigation"] = {
-            "schema_valid": True,
-            "reference_problems": problems,
-            "result": investigation.model_dump(),
-        }
-        hypothesis = investigation.hypotheses[0] if investigation.hypotheses else None
+        hypothesis: Any = SimpleNamespace(**FIXED_HYPOTHESIS)
+        if mode == "full":
+            prompt = INVESTIGATION_PROMPT.format(workload=WORKLOAD, fn=tools.fn)
+            investigation = await provider.respond(
+                prompt, InvestigationResult, tools, INVESTIGATION_TOOLS, 4, 4
+            )
+            assert isinstance(investigation, InvestigationResult)
+            problems = tools.validate(investigation)
+            record["phases"]["investigation"] = {
+                "schema_valid": True,
+                "reference_problems": problems,
+                "result": investigation.model_dump(),
+            }
+            hypothesis = investigation.hypotheses[0] if investigation.hypotheses else None
+        candidate_started = provider.requests
         candidate = await provider.respond(
             CANDIDATE_PROMPT.format(
                 hypothesis_id=hypothesis.id if hypothesis else "h1",
@@ -371,11 +410,18 @@ async def smoke_model(item: SmokeModel, make_provider: ProviderFactory) -> dict[
             provider.requests + 3,
         )
         assert isinstance(candidate, CandidateProposal)
+        patch_problems = validate_patch(candidate.patch)
+        phase_billing = provider.billing[candidate_started:]
         record["phases"]["candidate"] = {
             "schema_valid": True,
             "hypothesis_matches": hypothesis is not None
             and candidate.hypothesis_id == hypothesis.id,
-            "patch_problems": validate_patch(candidate.patch),
+            "patch_lines": len(candidate.patch.split("\n")) - 1,
+            "patch_valid": not patch_problems,
+            "patch_problems": patch_problems,
+            "requests": len(phase_billing),
+            "latency_seconds": round(sum(b.get("latency_seconds", 0) for b in phase_billing), 3),
+            "output_tokens": sum(b.get("completion_tokens") or 0 for b in phase_billing),
             "result": candidate.model_dump(),
         }
         record["status"] = "completed"
@@ -401,7 +447,7 @@ async def run_smoke(
     """Models run sequentially in manifest order; a billing stop ends the whole smoke."""
     records = []
     for item in auth.models:
-        record = await smoke_model(item, make_provider)
+        record = await smoke_model(item, make_provider, auth.mode)
         records.append(record)
         if on_model is not None:
             await on_model(record)
@@ -428,6 +474,8 @@ def summarize(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "max_latency_seconds": max(
                     (b.get("latency_seconds", 0) for b in billing), default=0
                 ),
+                "output_tokens": sum(b.get("completion_tokens") or 0 for b in billing),
+                "patch_valid": r["phases"].get("candidate", {}).get("patch_valid", False),
                 "stop": r["stop"],
             }
         )
@@ -439,6 +487,7 @@ def evidence_document(auth: SmokeAuthorization, records: list[dict[str, Any]]) -
     return {
         "kind": "perfpilot_model_smoke_evidence",
         "authorization_id": auth.authorization_id,
+        "mode": auth.mode,
         "scenario_sha256": auth.scenario_sha256,
         "total_cap_usd": auth.total_usd,
         "recorded_at": datetime.now(UTC).isoformat(),

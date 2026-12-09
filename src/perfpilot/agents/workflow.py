@@ -281,10 +281,18 @@ async def run_optimization(
     def can_start(estimate: float, *, final: bool = False) -> bool:
         return remaining() >= estimate + (0 if final else cfg.final_reserve_seconds)
 
+    # The provider's physical request timeout (90 s for OpenAI and Gemini, up to 180 s for a
+    # Superlinked contract). Model phases get the extra time of one slower request; the overall
+    # deadline and the final verification reserve are unchanged.
+    request_timeout = float(getattr(model, "request_timeout_seconds", 90.0))
+    slower = max(0.0, request_timeout - 90.0)
+
     def request_window_open() -> bool:
-        """A physical request (90 s) must fit the run reserve and the current phase window."""
+        """A physical request must fit the run reserve and the current phase window."""
         end = phase["end"]
-        return can_start(90) and (end is None or end - time.monotonic() >= 90)
+        return can_start(request_timeout) and (
+            end is None or end - time.monotonic() >= request_timeout
+        )
 
     if hasattr(model, "can_request"):
         model.can_request = request_window_open
@@ -570,7 +578,7 @@ async def run_optimization(
 
     async def investigate(state: State) -> State:
         nonlocal investigation
-        if not can_start(240) or model.requests >= cfg.model_requests - 8:
+        if not can_start(240 + slower) or model.requests >= cfg.model_requests - 8:
             return await skipped("investigate", "investigation_budget")
         await trace("stage_started", stage="investigate")
         assert current_profile and current_profile.report
@@ -600,7 +608,7 @@ async def run_optimization(
                     ],
                 }
             )
-        if not can_start(240):
+        if not can_start(240 + slower):
             return await skipped("investigate", "deadline_before_investigation_model")
         compact = [
             {
@@ -634,7 +642,7 @@ async def run_optimization(
         )
         asked = time.monotonic()
         pending.clear()
-        window = min(240, remaining() - cfg.final_reserve_seconds)
+        window = min(240 + slower, remaining() - cfg.final_reserve_seconds)
         open_phase(window, cfg.model_requests - 8)
         try:
             async with asyncio.timeout(window):
@@ -746,7 +754,7 @@ async def run_optimization(
         stop = ""
         if corrections_used >= cfg.hypothesis_corrections:
             stop = "correction_limit"
-        elif model.requests >= cfg.model_requests - 8 or not can_start(90):
+        elif model.requests >= cfg.model_requests - 8 or not can_start(request_timeout):
             stop = "correction_budget"
         if not stop:
             if attempt == 0:
@@ -786,7 +794,7 @@ async def run_optimization(
             f"Previous result: {previous.model_dump_json()}"
         )
         asked = time.monotonic()
-        window = min(120, remaining() - cfg.final_reserve_seconds)
+        window = min(120 + slower, remaining() - cfg.final_reserve_seconds)
         open_phase(window, cfg.model_requests - 8)
         try:
             async with asyncio.timeout(window):
@@ -837,7 +845,7 @@ async def run_optimization(
         nonlocal candidate, candidate_patch_artifact
         if (
             state.get("attempts", 0) >= cfg.candidates
-            or not can_start(240)
+            or not can_start(240 + slower)
             or model.requests >= cfg.model_requests - 2
         ):
             return await skipped("generate", "candidate_budget")
@@ -868,7 +876,7 @@ async def run_optimization(
             f"Feedback: {feedback[:2500]}"
         )
         asked = time.monotonic()
-        window = min(240, remaining() - cfg.final_reserve_seconds)
+        window = min(240 + slower, remaining() - cfg.final_reserve_seconds)
         open_phase(window, cfg.model_requests)
         try:
             async with asyncio.timeout(window):

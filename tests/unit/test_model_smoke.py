@@ -33,7 +33,7 @@ FASTER = SYNTHETIC_SOURCE.replace(
     "            result.append(value)\n    return result\n",
     "    return sorted(set(values))\n",
 )
-PATCH = "".join(
+PATCH = f"diff --git a/{SYNTHETIC_PATH} b/{SYNTHETIC_PATH}\n" + "".join(
     difflib.unified_diff(
         SYNTHETIC_SOURCE.splitlines(True),
         FASTER.splitlines(True),
@@ -107,7 +107,7 @@ class ScriptClient:
                 body = {
                     "hypothesis_id": "h1",
                     "rationale": "set removes the scan",
-                    "patch": PATCH,
+                    "patch_lines": PATCH.split("\n")[:-1],
                     "preservation": "same ordering and values",
                     "risks": "",
                 }
@@ -211,8 +211,12 @@ def test_preflight_writes_a_bounded_pending_manifest_without_clients(tmp_path, c
         Path(out["approval_request"]["manifest"]).read_text()
     )
     assert [m.contract.model for m in auth.models] == [contract().model, GLM]
-    assert all(m.contract.max_output_tokens <= 16_384 for m in auth.models)
-    assert auth.total_usd <= 1.0 and auth.llm_cumulative_usd == pytest.approx(2.2 + auth.total_usd)
+    assert [m.contract.max_output_tokens for m in auth.models] == [4096, 32_768]
+    assert (
+        auth.mode == "full"
+        and auth.total_usd <= 2.0
+        and auth.llm_cumulative_usd == pytest.approx(2.2 + auth.total_usd)
+    )
     assert auth.models[1].contract.price_basis == "operator_ceiling"
     assert smoke.clients == []
 
@@ -282,12 +286,12 @@ def test_caps_above_the_smoke_total_are_refused(tmp_path, capsys):
     path = tmp_path / "expensive.json"
     path.write_text(expensive.model_dump_json())
     code, result = smoke.prepare(capsys, [path])
-    assert code == ExitCode.REFUSED and "above the approved $1.00" in result["error"]
+    assert code == ExitCode.REFUSED and "above the approved $2.00" in result["error"]
 
 
 def test_caps_cover_two_worst_case_requests():
     glm = smoke_contract(contracts()[GLM])
-    assert glm.max_output_tokens == 16_384
+    assert glm.max_output_tokens == 32_768
     assert model_cap(glm) >= 2 * glm.reservation_usd(48 * 1024)
 
 
@@ -321,3 +325,42 @@ def test_host_reference_validation_requires_exposed_content():
     ]
     foreign = hypothesis.model_copy(update={"function_ids": ["FN-abcdef-001"]})
     assert tools.validate(result.model_copy(update={"hypotheses": [foreign]}))
+
+
+def test_candidate_only_smoke_rebuilds_and_validates_the_line_patch(tmp_path, capsys):
+    from perfpilot.evaluation.smoke import scenario_sha256
+
+    smoke = Smoke(tmp_path)
+    code, out = smoke.main(
+        capsys,
+        "--candidate-only",
+        *[a for f in smoke.contract_files for a in ("--model-contract", str(f))],
+    )
+    assert code == ExitCode.REFUSED
+    manifest = Path(out["approval_request"]["manifest"])
+    auth = SmokeAuthorization.model_validate_json(manifest.read_text())
+    assert auth.mode == "candidate" and auth.scenario_sha256 == scenario_sha256("candidate")
+    assert auth.scenario_sha256 != scenario_sha256("full")
+    code, result = smoke.main(capsys, "--approval", str(approve(manifest)))
+    assert code == ExitCode.OK, result
+    document = json.loads(Path(result["evidence"]).read_text())
+    for record in document["models"]:
+        assert list(record["phases"]) == ["candidate"]
+        phase = record["phases"]["candidate"]
+        assert phase["patch_valid"] and phase["patch_problems"] == []
+        assert phase["patch_lines"] == len(PATCH.split("\n")) - 1
+        assert phase["output_tokens"] > 0 and phase["requests"] == record["requests"]
+        assert phase["result"]["patch"] == PATCH
+    final = smoke.clients[0].calls[-1]
+    assert "patch_lines" in final["response_format"]["json_schema"]["schema"]["properties"]
+    assert all(row["patch_valid"] for row in result["summary"])
+    code, result = smoke.main(capsys, "--approval", str(manifest), "--candidate-only")
+    assert code == ExitCode.REFUSED
+
+
+def test_historical_full_smoke_manifests_still_load():
+    root = Path(__file__).resolve().parents[2] / "docs" / "milestones" / "M18-evidence"
+    paths = sorted(root.glob("smoke-*/authorization.json"))
+    assert len(paths) == 2
+    for path in paths:
+        assert SmokeAuthorization.model_validate_json(path.read_text()).mode == "full"

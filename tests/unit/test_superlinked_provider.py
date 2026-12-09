@@ -25,10 +25,11 @@ from perfpilot.agents.superlinked_provider import (
 from perfpilot.schemas.optimization import CandidateProposal
 
 MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+# Wire form returned by Superlinked models: the patch is an ordered array of lines.
 PROPOSAL = {
     "hypothesis_id": "h",
     "rationale": "faster",
-    "patch": "diff",
+    "patch_lines": ["diff"],
     "preservation": "same",
     "risks": "",
 }
@@ -175,6 +176,7 @@ async def test_tool_loop_then_strict_structured_output(tmp_path):
     )
     result = await model.respond("Find a patch", CandidateProposal, tool, ["read_source"], 1, 4)
     assert result.hypothesis_id == "h" and model.requests == 2
+    assert result.patch == "diff\n"  # rebuilt canonical patch
     first, final = client.calls
     assert first["model"] == MODEL and first["max_tokens"] == 4096
     assert first["extra_body"] == {"reasoning_effort": "high"}
@@ -189,6 +191,10 @@ async def test_tool_loop_then_strict_structured_output(tmp_path):
         "content": '{"value": "read_source:SRC-1"}',
     }
     assert final["response_format"]["json_schema"]["strict"] is True
+    wire = final["response_format"]["json_schema"]["schema"]
+    assert "patch_lines" in wire["properties"] and "patch" not in wire["properties"]
+    assert final["response_format"]["json_schema"]["name"] == "candidateproposal"
+    assert "patch_lines" in final["messages"][-1]["content"]
     assert final["tool_choice"] == "none" and final["tools"] == first["tools"]
     assert model.usage[0] == {"input": 1000, "output": 200, "thinking": 150}
     settled = [r[1] for r in rows(model)]

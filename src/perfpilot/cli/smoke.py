@@ -67,7 +67,9 @@ class SmokeRuntime:
         return sie + float(self.provider_exposure(self.paths.ledger, "superlinked"))
 
 
-async def prepare(contracts: list[Path], reporter: Reporter, rt: SmokeRuntime) -> int:
+async def prepare(
+    contracts: list[Path], reporter: Reporter, rt: SmokeRuntime, mode: str = "full"
+) -> int:
     from perfpilot.agents.model_contract import catalog_failures, load_contract
     from perfpilot.evaluation.smoke import build_authorization
 
@@ -94,6 +96,7 @@ async def prepare(contracts: list[Path], reporter: Reporter, rt: SmokeRuntime) -
             llm_exposure_usd=llm,
             combined_ceiling=SUPERLINKED_COMBINED_CEILING,
             basis={"llm_exposure_usd": llm, "combined_superlinked_exposure_usd": combined},
+            mode="candidate" if mode == "candidate" else "full",
         )
     except ValueError as error:
         raise Refused(str(error)) from None
@@ -116,7 +119,8 @@ async def prepare(contracts: list[Path], reporter: Reporter, rt: SmokeRuntime) -
             f"total smoke cap ${auth.total_usd:.2f}; LLM cumulative ceiling "
             f"${auth.llm_cumulative_usd:.6f} (exposure ${llm:.6f}); combined Superlinked "
             f"exposure ${combined:.6f} of ${auth.superlinked_combined_usd:.2f}",
-            f"synthetic scenario {auth.scenario_sha256[:16]}… (no repository source)",
+            f"{auth.mode} smoke · synthetic scenario {auth.scenario_sha256[:16]}… "
+            "(no repository source)",
         ],
     )
     raise Refused(
@@ -181,22 +185,29 @@ async def execute(approval: Path, reporter: Reporter, rt: SmokeRuntime) -> int:
             f"{r['model']}: {r['status']} · {r['requests']} requests · actual "
             f"${r['actual_usd']:.6f} ({r['billed_requests']} billed, {r['unresolved']} "
             f"unresolved) · contract price ${r['contract_price_usd']:.6f} · max latency "
-            f"{r['max_latency_seconds']}s" + (" · STOPPED" if r["stop"] else "")
+            f"{r['max_latency_seconds']}s · {r['output_tokens']:,} output tokens · patch "
+            f"{'valid' if r['patch_valid'] else 'not valid'}" + (" · STOPPED" if r["stop"] else "")
             for r in document["summary"]
         ],
     )
-    code = (
-        ExitCode.OK if all(r["status"] == "completed" for r in records) else ExitCode.INCONCLUSIVE
+    passed = all(
+        r["status"] == "completed" and (auth.mode == "full" or r["patch_valid"])
+        for r in document["summary"]
     )
+    code = ExitCode.OK if passed else ExitCode.INCONCLUSIVE
     reporter.result("models smoke", code, {"evidence": str(out), "summary": document["summary"]})
     return code
 
 
 async def smoke(
-    contracts: list[Path], approval: Path | None, reporter: Reporter, rt: SmokeRuntime
+    contracts: list[Path],
+    approval: Path | None,
+    reporter: Reporter,
+    rt: SmokeRuntime,
+    candidate_only: bool = False,
 ) -> int:
     if approval is None:
-        return await prepare(contracts, reporter, rt)
-    if contracts:
-        raise Refused("--model-contract applies only to a new smoke preflight")
+        return await prepare(contracts, reporter, rt, "candidate" if candidate_only else "full")
+    if contracts or candidate_only:
+        raise Refused("--model-contract and --candidate-only apply only to a new smoke preflight")
     return await execute(approval, reporter, rt)

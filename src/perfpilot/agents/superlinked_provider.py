@@ -34,6 +34,11 @@ from pydantic import BaseModel
 
 from perfpilot.agents.combined_budget import CombinedCeiling
 from perfpilot.agents.model_contract import CREDIT_USD, SUPERLINKED_URL, ModelContract
+from perfpilot.agents.patch_lines import (
+    LINES_INSTRUCTION,
+    CandidateProposalLines,
+    canonical_proposal,
+)
 from perfpilot.agents.provider import (
     EXHAUSTED_TOOLS_INSTRUCTION,
     MAX_TOOL_HISTORY_BYTES,
@@ -46,6 +51,7 @@ from perfpilot.agents.provider import (
     open_ledger,
     reserve_request,
 )
+from perfpilot.schemas.optimization import CandidateProposal
 
 MAX_INPUT_BYTES = 96 * 1024
 # Documented pre-admission refusals: nothing ran and nothing was billed.
@@ -66,6 +72,10 @@ EVIDENCE_HEADERS = (
     "x-sie-credits-debited-decimal",
     "x-sie-error-code",
     "x-sie-request-id",
+    "x-sie-units-input-tokens",
+    "x-sie-units-cached-input-tokens",
+    "x-sie-units-output-tokens",
+    "x-sie-upstream",
 )
 
 
@@ -200,6 +210,8 @@ class SuperlinkedProvider:
             timeout=contract.request_timeout_seconds,
         )
         self.model = contract.model
+        # The workflow sizes its deadline gates from the provider's physical request timeout.
+        self.request_timeout_seconds = float(contract.request_timeout_seconds)
         self.provider_name = "superlinked"
         self.run_id = uuid.uuid4().hex
         self.run_limit = run_limit
@@ -348,6 +360,11 @@ class SuperlinkedProvider:
         final_instruction = "Return the final structured result now using only supplied evidence."
         if exhausted and schema.__name__ == "InvestigationResult":
             final_instruction += EXHAUSTED_TOOLS_INSTRUCTION
+        # Strict JSON output can drop newlines inside one long string, so patches travel as an
+        # ordered array of lines and are rebuilt exactly on the host.
+        wire: type[BaseModel] = CandidateProposalLines if schema is CandidateProposal else schema
+        if wire is not schema:
+            final_instruction += LINES_INSTRUCTION
         messages.append({"role": "user", "content": final_instruction})
         # Tool history stays well-formed when the same tools are declared; "none" forbids calls
         # and, unlike a forced tool_choice, combines with response_format.
@@ -363,7 +380,7 @@ class SuperlinkedProvider:
                 "json_schema": {
                     "name": schema.__name__.lower(),
                     "strict": True,
-                    "schema": schema.model_json_schema(),
+                    "schema": wire.model_json_schema(),
                 },
             },
             **tools,
@@ -373,7 +390,10 @@ class SuperlinkedProvider:
             raise ValueError(f"Structured output incomplete: {choice.finish_reason}")
         if not choice.message.content:
             raise ValueError("Missing structured model output")
-        return schema.model_validate(json.loads(choice.message.content))
+        parsed = wire.model_validate(json.loads(choice.message.content))
+        if isinstance(parsed, CandidateProposalLines):
+            return canonical_proposal(parsed)
+        return parsed
 
     async def _call(
         self,
