@@ -547,6 +547,44 @@ def profile_plan(
     }
 
 
+def caller_context_query(
+    index: RetrievalIndex, profile: ProfileResult, function_ids: list[str]
+) -> str | None:
+    """M19 generic discovery query about why an upstream function does its work.
+
+    ``function_ids`` come from an analyzer lead, ordered from the farthest caller to the
+    hotspot. The query names the nearest mapped ancestor and, when mapped, its own caller. It is
+    built only from indexed code metadata (names, signatures, docstrings), never from the
+    workload, a task or a known change.
+    """
+    assert profile.report is not None
+    functions = {f.identity.id: f for f in profile.report.functions}
+
+    def chunk(identifier: str) -> CodeChunk | None:
+        identity = functions[identifier].identity if identifier in functions else None
+        if identity is None or not identity.repository_path:
+            return None
+        found = index.lookup(path=identity.repository_path, line=identity.line)
+        return found[0] if len({c.definition_id for c in found}) == 1 else None
+
+    upstream = [c for c in (chunk(i) for i in function_ids[:-1]) if c is not None]
+    if not upstream:
+        return None
+    target = upstream[-1]
+    caller = upstream[-2] if len(upstream) > 1 else None
+    query = (
+        f"Find code that calls {target.module}.{target.qualified_name} or uses its result, and "
+        f"the conditions under which it does its work. Signature: {target.signature}. "
+        f"{(target.docstring or '')[:300]} "
+    )
+    if caller is not None:
+        query += (
+            f"Caller: {caller.module}.{caller.qualified_name}. Signature: {caller.signature}. "
+            f"{(caller.docstring or '')[:300]}"
+        )
+    return query.strip().encode()[:1500].decode("utf-8", "ignore")
+
+
 async def build_context(
     index: RetrievalIndex,
     spec: BenchmarkSpec,

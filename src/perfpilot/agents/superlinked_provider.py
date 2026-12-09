@@ -41,6 +41,7 @@ from perfpilot.agents.patch_lines import (
 )
 from perfpilot.agents.provider import (
     EXHAUSTED_TOOLS_INSTRUCTION,
+    INVESTIGATION_SCHEMAS,
     MAX_TOOL_HISTORY_BYTES,
     MAX_TOOL_RESPONSE_BYTES,
     TOOL_ARGUMENTS,
@@ -358,7 +359,7 @@ class SuperlinkedProvider:
         if self.requests >= max_requests:
             raise ValueError("Model request budget exhausted")
         final_instruction = "Return the final structured result now using only supplied evidence."
-        if exhausted and schema.__name__ == "InvestigationResult":
+        if exhausted and schema.__name__ in INVESTIGATION_SCHEMAS:
             final_instruction += EXHAUSTED_TOOLS_INSTRUCTION
         # Strict JSON output can drop newlines inside one long string, so patches travel as an
         # ordered array of lines and are rebuilt exactly on the host.

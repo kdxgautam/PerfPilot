@@ -196,6 +196,7 @@ async def _run(spec: Any, index: Any, model: Any, search: Any, auth: LiveAuthori
         llm_run_usd=auth.llm_run_usd,
         llm_cumulative_usd=auth.llm_cumulative_usd,
         fresh_baseline=bool(getattr(auth, "fresh_baseline", False)),
+        investigation_policy=getattr(auth, "investigation_policy", "m18"),
     )
     return await run_optimization(
         spec, index, model, config=config, retrieval=search, live_approved=True
@@ -229,9 +230,18 @@ class ModelChoice:
     provider: str = "gemini"
     contract_path: Path | None = None
     llm_run_usd: float | None = None
+    investigation_policy: str = "m18"
 
 
 async def model_terms(choice: ModelChoice, rt: LiveRuntime, sie: dict[str, Any]) -> dict[str, Any]:
+    """Manifest fields for the chosen model and investigation policy."""
+    if choice.investigation_policy not in {"m18", "m19"}:
+        raise Refused(f"Unknown investigation policy {choice.investigation_policy!r}")
+    terms = await _model_terms(choice, rt, sie)
+    return {**terms, "investigation_policy": choice.investigation_policy}
+
+
+async def _model_terms(choice: ModelChoice, rt: LiveRuntime, sie: dict[str, Any]) -> dict[str, Any]:
     """Manifest fields for the chosen model; contract models are checked against the catalog."""
     run_usd = DEFAULT_LLM_RUN_USD if choice.llm_run_usd is None else choice.llm_run_usd
     if not 0 < run_usd <= LLM_RUN_CEILING:
@@ -319,7 +329,8 @@ def manifest_rows(auth: LiveAuthorization, sie: dict[str, Any], llm: float) -> l
         f"task: {auth.task} · {auth.repository} @ {auth.revision[:12]}",
         f"workload sha256: {auth.workload_sha256[:16]}…",
         f"model: {auth.provider} {auth.model} (reasoning {auth.reasoning}), "
-        f"at most {auth.max_model_requests} requests",
+        f"at most {auth.max_model_requests} requests · investigation policy "
+        f"{auth.investigation_policy}",
         f"retrieval: index {auth.index_id[:16]}… · {auth.chunks} chunks · "
         f"{auth.embedding_model} @ {auth.embedding_revision[:12]} + "
         f"{auth.reranking_model} @ {auth.reranking_revision[:12]} · "

@@ -131,6 +131,9 @@ class LiveAuthorization(Model):
     # M18: new manifests re-measure the baseline so model comparisons share fresh evidence;
     # manifests written before M18 omit the field and keep their original behavior.
     fresh_baseline: bool = False
+    # M19: the investigation policy this single run is approved for. Manifests written before
+    # M19 omit it and keep the M18 behavior.
+    investigation_policy: Literal["m18", "m19"] = "m18"
     max_model_requests: int = Field(default=20, ge=1, le=20)
     max_searches: int = Field(default=MAX_SEARCHES, ge=0, le=MAX_SEARCHES)
     llm_run_usd: float = Field(gt=0, le=LLM_RUN_CEILING)

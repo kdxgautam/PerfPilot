@@ -113,6 +113,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="operator-approved Superlinked model contract (JSON); required for superlinked",
     )
     optimize.add_argument(
+        "--investigation-policy",
+        choices=["m18", "m19"],
+        help="investigation policy bound to a new live request (default m18)",
+    )
+    optimize.add_argument(
         "--llm-run-usd",
         type=float,
         help="per-run LLM reservation cap for a new live request (default 2, at most 10)",
@@ -310,9 +315,21 @@ def dispatch(
             raise UsageError("--approval for optimize requires --live")
         from perfpilot.cli.live import ModelChoice
 
-        if args.approval is not None and (args.model_contract or args.llm_run_usd is not None):
-            raise UsageError("--model-contract and --llm-run-usd apply only to a new preflight")
-        choice = ModelChoice(args.provider, args.model_contract, args.llm_run_usd)
+        if args.approval is not None and (
+            args.model_contract
+            or args.llm_run_usd is not None
+            or args.investigation_policy is not None
+        ):
+            raise UsageError(
+                "--model-contract, --llm-run-usd and --investigation-policy apply only to a "
+                "new preflight"
+            )
+        choice = ModelChoice(
+            args.provider,
+            args.model_contract,
+            args.llm_run_usd,
+            args.investigation_policy or "m18",
+        )
         live_runtime = live or LiveRuntime(paths=paths)
         if args.config is not None:
             from perfpilot.cli import custom_live

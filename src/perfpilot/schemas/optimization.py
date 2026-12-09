@@ -34,6 +34,30 @@ class InvestigationResult(Model):
     termination_reason: str = Field(max_length=200)
 
 
+Category = Literal["eliminate", "reduce_repetition", "algorithm", "reuse", "local", "other"]
+
+
+class HypothesisReview(Model):
+    """M19 inline self-review of one hypothesis. Advisory: never evidence or a verdict."""
+
+    hypothesis_id: str = Field(min_length=1, max_length=64)
+    category: Category
+    root_cause_or_symptom: Literal["root_cause", "symptom", "unknown"]
+    caller_purpose: str = Field(max_length=1000)
+    preconditions: str = Field(max_length=1000)
+    expected_impact: str = Field(max_length=500)
+    regression_risks: str = Field(max_length=1000)
+
+
+class InvestigationResultReviewed(InvestigationResult):
+    """M19 wire schema; the host splits it into the canonical result and its reviews."""
+
+    reviews: list[HypothesisReview] = Field(max_length=3)
+
+    def canonical(self) -> InvestigationResult:
+        return InvestigationResult.model_validate(self.model_dump(exclude={"reviews"}))
+
+
 class CandidateProposal(Model):
     hypothesis_id: str
     rationale: str = Field(min_length=1, max_length=2000)
@@ -62,6 +86,10 @@ class WorkflowConfig(Model):
     llm_cumulative_usd: float = Field(default=20, gt=0, le=20)
     max_files: int = Field(default=5, ge=1, le=5)
     max_changed_lines: int = Field(default=300, ge=1, le=300)
+    # M19: "m18" keeps the M18 prompts, tool outputs, schemas and candidate selection exactly;
+    # "m19" adds opportunity leads, structured tool views, inline review and outcome-aware
+    # hypothesis selection. Both share every budget.
+    investigation_policy: Literal["m18", "m19"] = "m18"
 
 
 class Attempt(Model):

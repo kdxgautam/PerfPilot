@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from perfpilot.agents.provider import (
     EXHAUSTED_TOOLS_INSTRUCTION,
+    INVESTIGATION_SCHEMAS,
     TOOL_ARGUMENTS,
     TOOL_DESCRIPTIONS,
     call_with_retry,
@@ -195,7 +196,7 @@ class OpenAIProvider:
         if self.requests >= max_requests:
             raise ValueError("Model request budget exhausted")
         final_instruction = "Return the final structured result now using only supplied evidence."
-        if exhausted and schema.__name__ == "InvestigationResult":
+        if exhausted and schema.__name__ in INVESTIGATION_SCHEMAS:
             final_instruction += EXHAUSTED_TOOLS_INSTRUCTION
         history.append({"role": "user", "content": final_instruction})
         response = await self._call(

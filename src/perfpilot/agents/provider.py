@@ -61,6 +61,8 @@ TOOL_ARGUMENTS = {
     "read_source": "source_ref",
     "search_code": "query",
 }
+# Investigation schemas that receive the exhausted-tools instruction (M19 adds a wire schema).
+INVESTIGATION_SCHEMAS = frozenset({"InvestigationResult", "InvestigationResultReviewed"})
 EXHAUSTED_TOOLS_INSTRUCTION = (
     " Tool access is exhausted. Cite only FN and SRC references whose content was already "
     "supplied. If the evidence is insufficient, return hypotheses=[] and "
@@ -402,7 +404,7 @@ class GeminiProvider:
         if self.requests >= max_requests:
             raise ValueError("Model request budget exhausted")
         final_instruction = "Return the final structured result now."
-        if exhausted and schema.__name__ == "InvestigationResult":
+        if exhausted and schema.__name__ in INVESTIGATION_SCHEMAS:
             final_instruction += EXHAUSTED_TOOLS_INSTRUCTION
         contents.append(
             types.Content(role="user", parts=[types.Part.from_text(text=final_instruction)])

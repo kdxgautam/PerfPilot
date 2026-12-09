@@ -174,3 +174,68 @@ class ProfileResult(Model):
     summary_truncated: bool = False
     error: str | None = None
     artifacts: dict[str, str] = Field(default_factory=dict)
+
+
+# M19: deterministic opportunity analysis over an existing profile report. Every number is a
+# measurement read from the aggregated cProfile graph or a ratio of two such measurements;
+# every lead is an inference and is labeled as one.
+
+RatioNote = Literal[
+    "zero_denominator",
+    "recursive_edge_exceeds_callee_cumulative",
+    "recursive_edge_exceeds_caller_calls",
+]
+
+
+class EdgeMeasurement(Model):
+    """One aggregated caller→callee edge. It is a graph relationship, not one call site."""
+
+    caller_id: str
+    callee_id: str
+    edge_total_calls: Count
+    edge_primitive_calls: Count
+    edge_self_seconds: Seconds
+    edge_cumulative_seconds: Seconds
+    # Edge total calls divided by the caller's primitive (non-recursive) calls.
+    calls_per_caller_call: float | None
+    # Edge cumulative seconds divided by the callee's cumulative seconds, for this edge only.
+    share_of_callee_cumulative: float | None
+    ratio_notes: list[RatioNote] = Field(default_factory=list)
+
+
+class CallerChain(Model):
+    """Dominant-caller walk upward from one hotspot, one aggregated edge per hop."""
+
+    hotspot_id: str
+    hops: list[EdgeMeasurement]
+    tied_callers: list[int]  # equally ranked alternative callers at each hop
+    stop: Literal["entry", "cycle", "max_depth", "missing_edges", "weak_attribution"]
+
+
+class OpportunityLead(Model):
+    kind: Literal["local_hotspot", "upstream_aggregation", "high_repetition", "dependency_entry"]
+    category_hint: Literal["local", "eliminate", "reduce_repetition", "algorithm", "reuse"]
+    function_ids: list[str]
+    measured: dict[str, float | int]
+    question: str
+    status: Literal["inferred"] = "inferred"
+
+
+class ProfileCoverage(Model):
+    truncated: StrictBool
+    truncation_reasons: list[str]
+    omitted_functions: Count
+    omitted_edges: Count
+    retained_self_time_coverage: float | None
+    ranking_scope: str
+    partial: StrictBool  # truncated, or some retained function lost caller edges
+
+
+class OpportunityReport(Model):
+    profile_id: str
+    coverage: ProfileCoverage
+    top_self_time: list[str]
+    top_repository_cumulative: list[str]
+    chains: list[CallerChain]
+    leads: list[OpportunityLead]
+    limitations: list[str]

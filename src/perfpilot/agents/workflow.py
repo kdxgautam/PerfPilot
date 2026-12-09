@@ -12,19 +12,23 @@ from typing import Any, Protocol, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from perfpilot.agents import investigation_policy as policy
 from perfpilot.agents.provider import ModelProvider
 from perfpilot.agents.references import EvidenceRegistry, Kind, ReferenceProblem
 from perfpilot.benchmarking.engine import VerificationEngine
 from perfpilot.execution.artifacts import ArtifactManager
 from perfpilot.execution.container_helper import patch_paths
 from perfpilot.profiling import profile_workload
-from perfpilot.retrieval.engine import RetrievalIndex, profile_plan
+from perfpilot.profiling.opportunities import Graph, analyze
+from perfpilot.retrieval.engine import RetrievalIndex, caller_context_query, profile_plan
 from perfpilot.retrieval.snapshot import validate_profile, validate_snapshot
 from perfpilot.schemas.benchmarking import BenchmarkSpec, Verdict
 from perfpilot.schemas.optimization import (
     Attempt,
     CandidateProposal,
+    HypothesisReview,
     InvestigationResult,
+    InvestigationResultReviewed,
     WorkflowConfig,
     WorkflowResult,
 )
@@ -151,6 +155,18 @@ def post_image_digest(patch: str, index: RetrievalIndex) -> str | None:
 def tool_summary(name: str, value: Any) -> dict[str, Any]:
     """Bounded counts and identities for the journal; never source text."""
     try:
+        if name == "get_profile" and isinstance(value, dict):
+            top = (
+                value["top_self_time"][0]["identity"].get("name")
+                if value["top_self_time"]
+                else None
+            )
+            return {
+                "functions": len(value["top_self_time"]),
+                "top": str(top)[:120] if top else None,
+            }
+        if name == "get_call_context" and isinstance(value, dict):
+            return {"callers": len(value["callers"]), "callees": len(value["callees"])}
         if name == "get_profile":
             top = value[0]["identity"].get("name") if value else None
             return {"functions": len(value), "top": str(top)[:120] if top else None}
@@ -274,6 +290,16 @@ async def run_optimization(
     model_view: InvestigationResult | None = None
     corrections_used = 0
     phase: dict[str, float | None] = {"end": None}
+    # M19 state (unused under the M18 policy).
+    m19 = cfg.investigation_policy == "m19"
+    graphs: dict[str, Graph] = {}
+    review_buffer: list[HypothesisReview] = []
+    corrected_ids: set[str] = set()
+    reviews: dict[str, HypothesisReview] = {}
+    review_flags: dict[str, list[str]] = {}
+    hypothesis_history: dict[str, list[str]] = {}
+    last_outcome: list[tuple[str, str]] = []
+    current_key: list[str] = []
 
     def remaining() -> float:
         return deadline - time.monotonic()
@@ -341,6 +367,21 @@ async def run_optimization(
     async def trace(kind: str, /, **details: Any) -> None:
         await artifacts.event(kind, **details)
 
+    def graph_for(profile: ProfileResult) -> Graph:
+        assert profile.report is not None
+        if profile.profile_id not in graphs:
+            graphs[profile.profile_id] = Graph(profile.report)
+        return graphs[profile.profile_id]
+
+    def expose_fn(identifier: str) -> str:
+        return refs.expose("FN", identifier)
+
+    def record_outcome(verdict: str) -> None:
+        if m19 and current_key:
+            outcome = policy.outcome_class(verdict)
+            hypothesis_history.setdefault(current_key[-1], []).append(outcome)
+            last_outcome.append((current_key[-1], outcome))
+
     def search_attempt_bound() -> int:
         return 2 * getattr(retrieval, "max_attempts", 1) if retrieval else 1
 
@@ -385,13 +426,38 @@ async def run_optimization(
                 )
             return canonical
 
-        if name == "get_profile":
+        if name == "get_profile" and m19 and not query:
+            from perfpilot.profiling.opportunities import top_repository_cumulative, top_self
+
+            graph = graph_for(current_profile)
+            value: Any = {
+                "top_self_time": [function_view(functions[i]) for i in top_self(graph)],
+                "top_repository_cumulative": [
+                    function_view(functions[i]) for i in top_repository_cumulative(graph)
+                ],
+                "coverage": {
+                    "truncated": report.truncated,
+                    "truncation_reasons": list(report.truncation_reasons),
+                    "omitted_functions": report.omitted_functions,
+                    "omitted_edges": report.omitted_edges,
+                    "retained_self_time_coverage": report.retained_self_time_coverage,
+                    "ranking_scope": report.ranking_scope,
+                },
+                "note": "Cumulative times overlap between functions and are never additive.",
+            }
+        elif name == "get_call_context" and m19:
+            resolved = runtime(query)
+            refs.expose("FN", resolved)
+            value = policy.call_context_view(
+                resolved, graph_for(current_profile), expose_fn, function_view
+            )
+        elif name == "get_profile":
             if query:
                 resolved = runtime(query)
                 values = [functions[resolved]]
             else:
                 values = sorted(report.functions, key=lambda f: -f.self_seconds)[:8]
-            value: Any = [function_view(f) for f in values]
+            value = [function_view(f) for f in values]
         elif name == "get_call_context":
             resolved = runtime(query)
             edges = [e for e in report.edges if resolved in (e.caller_id, e.callee_id)][:10]
@@ -470,12 +536,17 @@ async def run_optimization(
             }
         else:
             raise ValueError("Unknown or prohibited tool")
+        details: dict[str, Any] = {}
+        if m19:
+            # The size the adapters count against their per-response and history byte limits.
+            details["response_bytes"] = len(json.dumps({"value": value}, ensure_ascii=True))
         await trace(
             "tool",
             tool=name,
             query=query[:200],
             resolved=resolved,
             result=tool_summary(name, value),
+            **details,
         )
         return {"value": value}
 
@@ -520,7 +591,10 @@ async def run_optimization(
         return scoped
 
     async def prepare(state: State) -> State:
-        await trace("prepare", index=index.id)
+        if m19:
+            await trace("prepare", index=index.id, investigation_policy="m19")
+        else:
+            await trace("prepare", index=index.id)
         return {"stage": "baseline", "attempts": 0}
 
     async def skipped(stage: str, reason: str) -> State:
@@ -583,8 +657,27 @@ async def run_optimization(
         await trace("stage_started", stage="investigate")
         assert current_profile and current_profile.report
         plan = profile_plan(index, spec, current_profile)
+        queries = list(plan["queries"])
+        opportunities = None
+        if m19:
+            opportunities = analyze(current_profile.report, current_profile.profile_id)
+            upstream = [lead for lead in opportunities.leads if lead.kind == "upstream_aggregation"]
+            extra = (
+                caller_context_query(index, current_profile, upstream[0].function_ids)
+                if upstream
+                else None
+            )
+            if extra and extra not in queries:
+                # Same two discovery searches: the second asks why the upstream work happens.
+                queries = [*queries[:1], extra, *queries[1:]]
+            await trace(
+                "opportunities",
+                leads=[lead.kind for lead in opportunities.leads],
+                partial=opportunities.coverage.partial,
+                caller_query=bool(extra),
+            )
         discoveries = []
-        for query in plan["queries"][: max(0, min(2, cfg.sie_searches - sie_calls))]:
+        for query in queries[: max(0, min(2, cfg.sie_searches - sie_calls))]:
             if sie_calls + search_attempt_bound() > cfg.sie_searches:
                 # Re-investigation continues with the evidence already gathered.
                 discoveries.append({"query": query, "status": "skipped_budget", "hits": []})
@@ -640,16 +733,27 @@ async def run_optimization(
             f"Anchors: {compact}. Additional source references (metadata only; read before "
             f"citing): {listed}. Discoveries: {discoveries}. Previous feedback: {feedback[:2000]}"
         )
+        if m19 and opportunities is not None:
+            prompt += (
+                f" {policy.POLICY} get_profile with an empty value returns top_self_time and "
+                "top_repository_cumulative with profile coverage; get_call_context returns "
+                "separate sorted callers and callees with per-edge measurements and bounded "
+                "upstream context. Opportunity leads (inferred; host-computed): "
+                f"{json.dumps(policy.leads_view(opportunities, expose_fn))}"
+            )
+        schema: type[InvestigationResult] = (
+            InvestigationResultReviewed if m19 else InvestigationResult
+        )
         asked = time.monotonic()
         pending.clear()
         window = min(240 + slower, remaining() - cfg.final_reserve_seconds)
         open_phase(window, cfg.model_requests - 8)
         try:
             async with asyncio.timeout(window):
-                raw = InvestigationResult.model_validate(
+                answer = schema.model_validate(
                     await model.respond(
                         prompt,
-                        InvestigationResult,
+                        schema,
                         phase_tool(INVESTIGATION_TOOLS),
                         INVESTIGATION_TOOLS,
                         cfg.investigation_tools,
@@ -658,7 +762,13 @@ async def run_optimization(
                 )
         finally:
             close_phase()
-        await responded("investigation", InvestigationResult, asked)
+        if isinstance(answer, InvestigationResultReviewed):
+            raw = answer.canonical()
+            review_buffer[:] = answer.reviews
+            corrected_ids.clear()
+        else:
+            raw = InvestigationResult.model_validate(answer.model_dump())
+        await responded("investigation", schema, asked)
         # Provider prose is evidence, never authority for workflow termination.
         await trace("model_termination_claim", claim=raw.termination_reason, authoritative=False)
         return await accept_or_correct(raw, attempt=0)
@@ -715,6 +825,34 @@ async def run_optimization(
             result.investigation = investigation
             if attempt:
                 await trace("investigation_corrected", attempt=attempt)
+            if m19:
+                assert current_profile is not None
+                bound, flags = policy.bind_reviews(
+                    investigation.hypotheses,
+                    review_buffer,
+                    graph_for(current_profile),
+                    corrected_ids,
+                )
+                reviews.clear()
+                reviews.update(bound)
+                review_flags.clear()
+                review_flags.update(flags)
+                record = await artifacts.write_json(
+                    uuid.uuid4().hex,
+                    {
+                        "kind": "hypothesis_reviews",
+                        "advisory": True,
+                        "reviews": [r.model_dump(mode="json") for r in bound.values()],
+                        "flags": flags,
+                    },
+                )
+                await trace(
+                    "hypothesis_reviews",
+                    artifact=str(record),
+                    reviewed=sorted(bound),
+                    flags={k: v[:6] for k, v in flags.items()},
+                    advisory=True,
+                )
             await trace("investigation", hypotheses=[h.id for h in investigation.hypotheses])
             return {
                 "stage": "generate" if investigation.hypotheses else "report",
@@ -777,6 +915,7 @@ async def run_optimization(
         problems: list[dict[str, Any]] = pending.pop("problems")
         original: InvestigationResult = pending["original"]
         valid: set[str] = pending["valid"]
+        corrected_ids.update(str(p.get("hypothesis")) for p in problems if p.get("hypothesis"))
         await trace(
             "investigation_correction_requested",
             attempt=corrections_used,
@@ -852,6 +991,23 @@ async def run_optimization(
         await trace("stage_started", stage="generate", attempt=state.get("attempts", 0) + 1)
         assert investigation and model_view
         hypothesis = investigation.hypotheses[0]
+        if m19:
+            chosen, why = policy.select_hypothesis(
+                investigation.hypotheses,
+                hypothesis_history,
+                last_outcome[-1] if last_outcome else None,
+            )
+            await trace(
+                "hypothesis_selected",
+                hypothesis=chosen.id if chosen else None,
+                key=policy.hypothesis_key(chosen)[:16] if chosen else None,
+                reason=why,
+                attempt=state.get("attempts", 0) + 1,
+            )
+            if chosen is None:
+                return await skipped("generate", "no_eligible_hypothesis")
+            hypothesis = chosen
+            current_key.append(policy.hypothesis_key(chosen))
         shown = next(h for h in model_view.hypotheses if h.id == hypothesis.id)
         sources = [
             {
@@ -875,6 +1031,14 @@ async def run_optimization(
             "enclosing definition. "
             f"Feedback: {feedback[:2500]}"
         )
+        if m19:
+            review = reviews.get(hypothesis.id)
+            prompt += (
+                " Inline review of this hypothesis (model-written, advisory): "
+                f"{review.model_dump_json() if review else 'none'}. Host review flags (advisory, "
+                f"not verdicts): {review_flags.get(hypothesis.id, [])}. Preserve the stated "
+                "preconditions; verification alone decides correctness and speed."
+            )
         asked = time.monotonic()
         window = min(240 + slower, remaining() - cfg.final_reserve_seconds)
         open_phase(window, cfg.model_requests)
@@ -932,6 +1096,15 @@ async def run_optimization(
                 )
             )
             await trace("candidate_denied", patch_digest=digest, reason=feedback)
+            if m19:
+                duplicate = feedback == "Duplicate candidate patch"
+                record_outcome("duplicate" if duplicate else "invalid_patch")
+                if duplicate:
+                    alternative, _ = policy.select_hypothesis(
+                        investigation.hypotheses, hypothesis_history, last_outcome[-1]
+                    )
+                    if alternative is not None and state.get("attempts", 0) < cfg.candidates:
+                        return {"stage": "generate"}
             return {
                 "stage": "report" if feedback == "Duplicate candidate patch" else "generate",
                 "reason": "duplicate_candidate" if feedback == "Duplicate candidate patch" else "",
@@ -979,6 +1152,19 @@ async def run_optimization(
         )
         if verdict == Verdict.ACCEPTED:
             return {"stage": "final_verify", "accepted": True}
+        if m19:
+            record_outcome(verdict.value)
+            if (
+                policy.outcome_class(verdict.value) == "not_improving"
+                and state.get("attempts", 0) < cfg.candidates
+            ):
+                assert investigation is not None
+                alternative, _ = policy.select_hypothesis(
+                    investigation.hypotheses, hypothesis_history, last_outcome[-1]
+                )
+                # An untried supported hypothesis first; otherwise reinvestigate as in M18.
+                return {"stage": "generate" if alternative is not None else "investigate"}
+            return {"stage": "generate"}
         if (
             verdict
             in {
