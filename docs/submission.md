@@ -77,4 +77,4 @@ The [original demo video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75e
 6. **Result (2:20).** 6.22 s to 3.23 s, a 1.924× verified speedup, 8 model requests and $0.147 of recorded inference. The patch was not applied.
 7. **Dashboard (2:44).** Overview, investigation pages, the runtime profile, the three benchmark cases, the SIE evaluation and safety evidence.
 
-The [original presentation](https://docs.google.com/presentation/d/1PN9mmdo2j-n6s-XvE43wy_YifGUJHjeP/edit) accompanied it. The current video follows the [M19 video plan](video-plan-m19.md).
+The [original presentation](https://docs.google.com/presentation/d/1PN9mmdo2j-n6s-XvE43wy_YifGUJHjeP/edit) accompanied it.

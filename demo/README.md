@@ -1,6 +1,6 @@
 # Recorded evaluation evidence
 
-See the [live dashboard](https://perfpilot-evidence-620483789265.asia-south1.run.app/), the [demo video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view) and the [presentation](https://docs.google.com/presentation/d/1PN9mmdo2j-n6s-XvE43wy_YifGUJHjeP/edit).
+See the [live dashboard](https://perfpilot-evidence-620483789265.asia-south1.run.app/), the [demo video](https://drive.google.com/file/d/167lqCnS36zlpYyjoqu2-arPn5NMb6d47/view) and the [presentation](https://docs.google.com/presentation/d/1_3oR7t5N9x8glFvBLQ4ekKcMZMwxdWK8/edit). The [original M14 video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view) remains available.
 
 `evidence/` is an audited, portable export of three historical SymPy investigations, plus one separate live CLI demonstration added in M14.1. Its nine JSON records are listed with SHA-256 hashes in [`manifest.json`](evidence/manifest.json). The seven three-case records are byte-identical to the original export; the demonstration (`demonstrations.json` and its run record) is listed under `demonstrations` and never enters `overview.json` or its 2/3 denominator. They contain actual generated patches, selected public SymPy source spans, runtime profiles, agent findings, verification results, a frozen retrieval evaluation, safety outcomes and an accounting snapshot. [`SYMPY-LICENSE.txt`](evidence/SYMPY-LICENSE.txt) accompanies the source material.
 
