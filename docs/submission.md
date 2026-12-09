@@ -6,10 +6,11 @@ The [official Infer-a-Thon problem statement](https://docs.google.com/document/d
 
 - **Repository:** <https://github.com/kdxgautam/PerfPilot>
 - **Live Dashboard:** <https://perfpilot-evidence-620483789265.asia-south1.run.app/>
-- **Demo Video:** <https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view>
-- **Presentation:** <https://docs.google.com/presentation/d/1PN9mmdo2j-n6s-XvE43wy_YifGUJHjeP/edit>
+- **Demo Video:** <https://drive.google.com/file/d/167lqCnS36zlpYyjoqu2-arPn5NMb6d47/view>
+- **Presentation:** <https://docs.google.com/presentation/d/1_3oR7t5N9x8glFvBLQ4ekKcMZMwxdWK8/edit>
+- **Original M14 video:** <https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view>
 
-The repository is public and the read-only viewer is deployed at the dashboard link above. The 4-minute [demo video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view) shows a live autonomous CLI run of `sympy__sympy-26063`, a separate repeat investigation that recorded a 1.924× independently verified speedup (6.22 s → 3.23 s median workload time), 457 passing correctness tests, 24 tool calls, 8 model requests, $0.147 total recorded inference cost (including the estimated LLM cost) and zero new source embeddings. The fixture clip renders the actual event trace from a new offline run with scripted model responses.
+The repository is public and the read-only viewer is deployed at the dashboard link above. The original 4-minute [M14 video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view) shows a live autonomous CLI run of `sympy__sympy-26063`, a separate repeat investigation that recorded a 1.924× independently verified speedup (6.22 s → 3.23 s median workload time), 457 passing correctness tests, 24 tool calls, 8 model requests, $0.147 total recorded inference cost (including the estimated LLM cost) and zero new source embeddings. The fixture clip renders the actual event trace from a new offline run with scripted model responses.
 
 Since that video, the dashboard serves the versioned `demo/evidence-m19/` bundle (Cloud Run revision `00007-qed`). It features the M19 Stage 1 run, the strongest result audited after the evaluation: on `sympy__sympy-26063`, DeepSeek V4.1 Flash with high reasoning, served by Superlinked SIE Serverless, ran the whole workflow with SIE retrieval. The host confirmed **2.106×** against a fresh baseline (6.159 s → 2.924 s; band 2.007–2.219×), with 457 tests passing, 307 differential cases matching the original, 655 upstream tests and 28 doctests passing, and **$0.06941** total recorded inference. Like the M14 repeat, it is a separate demonstration and not a fourth evaluation task. Dashboard captures are in [`docs/assets/m19/`](assets/m19/).
 
@@ -25,7 +26,7 @@ Since that video, the dashboard serves the versioned `demo/evidence-m19/` bundle
 | Superlinked generation (beyond retrieval) | M19 Stage 1: DeepSeek V4.1 Flash high on SIE Serverless for both model roles, under a pinned model contract and the combined Superlinked ceiling; 2.106× independently verified | Demonstrated in one run; shown on the dashboard |
 | Agent acts through tools and checks its work | Search/source tools, isolated patch verification, correctness tests and fresh confirmation | Demonstrated |
 | Controlled actions, human approval and action log | Protected paths, bounded tool/model budgets, retained event logs; no host patch application | Demonstrated within stated limits |
-| Demo shows three real cases and how each was checked | 26063 and 26710 verified; 24884 correct but performance inconclusive | Shown in the demo video and the public dashboard |
+| Demo shows three real cases and how each was checked | 26063 and 26710 verified; 24884 correct but performance inconclusive | Shown in the public dashboard and both demo videos |
 | Demo shows a measured number | Two fresh speedups and four-way retrieval ablation | Prepared; retrieval and downstream speedups separated |
 | Demo shows unsafe action blocked or uncertainty | Real 24884 duplicate denial; separate ten simulated probes | Prepared |
 
@@ -51,7 +52,22 @@ Submission links: the repository, live dashboard, demo video and presentation li
 
 ## Demo video
 
-The [final demo video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view) runs about 4 minutes at 1080p, with narration and subtitles. Long waits in the terminal recording are sped up, and each terminal shot is labeled with its real speed. All numbers were checked against the committed evidence bundle.
+The current [demo video](https://drive.google.com/file/d/167lqCnS36zlpYyjoqu2-arPn5NMb6d47/view) runs 3:12 at 1080p, with narration and captions. It features the fully Superlinked-powered M19 Stage 1 run (`a37e969c`). That run has no screen recording, so its terminal scenes show lines of the committed CLI transcript verbatim, labeled "Recorded transcript of run a37e969c · not a screen capture", with the real time span each covers. Dashboard scenes are captures of the deployed revision `00007-qed`. Every figure was checked against `demo/evidence-m19` and the M19 evidence files.
+
+1. **Problem (0:00).** Finding the real bottleneck, changing it safely and proving the speedup.
+2. **Authorization (0:16).** DeepSeek V4.1 Flash high on Superlinked SIE Serverless for both roles, SIE retrieval, and the single-use limits ($2 model spend, zero new embeddings).
+3. **Baseline and profile (0:40).** 457 tests and a 6.18 s median; matrix element access is the hottest function.
+4. **Investigation (0:54).** M19 caller-chain analysis, SIE searches including a caller-context query, call-context tools and three hypotheses with advisory self-reviews.
+5. **Patch (1:22).** The first patch is refused as malformed; the second validates. The accepted diff.
+6. **Verification (1:39).** 2.160× initially, then independent confirmation from a fresh baseline: 6.16 s → 2.92 s, **2.106×**, band 2.007–2.219×.
+7. **Audit and limits (2:11).** 307 differential cases identical, 655 upstream tests and 28 doctests; the hypothesis-to-patch alignment limitation; related results with their status; $0.069 total recorded inference; nothing applied to the repository.
+8. **Evaluation and SIE (2:37).** The separate three-task evaluation (2 of 3 verified, 1.971× and 1.307×, one inconclusive) and SIE Recall@10 of 94.44% against 37.50% for BM25.
+
+The [presentation](https://docs.google.com/presentation/d/1_3oR7t5N9x8glFvBLQ4ekKcMZMwxdWK8/edit) summarizes the same material.
+
+### Original M14 video
+
+The [original demo video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view) runs about 4 minutes at 1080p, with narration and subtitles. Long waits in the terminal recording are sped up, and each terminal shot is labeled with its real speed. All numbers were checked against the committed evidence bundle.
 
 1. **Problem (0:00).** Finding the real bottleneck, changing it safely and proving the speedup.
 2. **CLI (0:25).** The interactive menu, live autonomous optimization and the single-use authorization with its cost limits.
@@ -61,6 +77,4 @@ The [final demo video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoV
 6. **Result (2:20).** 6.22 s to 3.23 s, a 1.924× verified speedup, 8 model requests and $0.147 of recorded inference. The patch was not applied.
 7. **Dashboard (2:44).** Overview, investigation pages, the runtime profile, the three benchmark cases, the SIE evaluation and safety evidence.
 
-The [presentation](https://docs.google.com/presentation/d/1PN9mmdo2j-n6s-XvE43wy_YifGUJHjeP/edit) summarizes the same material.
-
-The original video and presentation predate the M19 run and remain the submitted versions. A [revised three-minute video plan](video-plan-m19.md) built only from recorded M19 evidence is prepared but not rendered.
+The [original presentation](https://docs.google.com/presentation/d/1PN9mmdo2j-n6s-XvE43wy_YifGUJHjeP/edit) accompanied it. The current video follows the [M19 video plan](video-plan-m19.md).
