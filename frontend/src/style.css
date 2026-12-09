@@ -391,3 +391,6 @@ a.chip:hover { text-decoration: underline; }
 .live-run-head { flex-wrap: wrap; }
 .live-run-head > div { min-width: 0; }
 .live-run-head h3, .live-run-head p, .story p, .annotation, .related-head { overflow-wrap: anywhere; }
+.live-run { grid-template-columns: minmax(0, 1fr); }
+.live-run > *, .story li > div, .annotation > * { min-width: 0; }
+.annotation a, .story code { overflow-wrap: anywhere; word-break: break-word; }
