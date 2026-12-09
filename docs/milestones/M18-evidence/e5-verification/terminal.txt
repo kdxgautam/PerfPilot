@@ -1,0 +1,47 @@
+{
+ "patch_sha256": "1620a4ed161219edde4af45b93ae0f3051035529f89ea380b611ab2ac885a043",
+ "recorded_performance": {
+  "warmups": 2,
+  "min_samples": 5,
+  "max_samples": 10,
+  "timeout": 120,
+  "budget": 900,
+  "max_cv": 0.05,
+  "method": "callable",
+  "iterations": 1,
+  "setup_each_iteration": false,
+  "gc_enabled": false
+ },
+ "e5_performance": {
+  "warmups": 2,
+  "min_samples": 10,
+  "max_samples": 10,
+  "timeout": 120,
+  "budget": 1500.0,
+  "max_cv": 0.05,
+  "method": "callable",
+  "iterations": 10,
+  "setup_each_iteration": false,
+  "gc_enabled": false
+ },
+ "policy": {
+  "minimum_speedup": 1.05,
+  "allowed_baseline_failures": []
+ },
+ "preparation_status": {
+  "original_present": true,
+  "original_image_id": "sha256:aa65a7f3eb90d29febc7e84a0c753bb2fe9cc5ec89e17d00e5dd811e4543ddf2",
+  "prepared_key": "2849c7f324507325cbe9db755c1a7f49de362f5612cae08e7c93737a6ce4a164",
+  "prepared_present": true
+ }
+}
+{
+ "verdict": "baseline_invalid",
+ "reasons": [
+  "Coefficient of variation exceeds configured maximum"
+ ],
+ "speedup": null,
+ "observed_speedup_band": null
+}
+exit 0
+ 15:42:43 up  3:54,  1 user,  load average: 3.96, 3.83, 2.91

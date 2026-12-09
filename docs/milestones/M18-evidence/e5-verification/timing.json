@@ -1,0 +1,93 @@
+{
+ "note": "Each sample is the mean of 10 consecutive workload invocations in one fresh container process (aggregate_seconds / completed_invocations). The candidate was not measured because the baseline was invalid.",
+ "baseline": {
+  "warmups": [
+   {
+    "run": 1,
+    "aggregate_seconds": 65.35005738600012,
+    "completed_invocations": 10,
+    "per_invocation_seconds": 6.535005738600011
+   },
+   {
+    "run": 2,
+    "aggregate_seconds": 68.35824354400029,
+    "completed_invocations": 10,
+    "per_invocation_seconds": 6.835824354400029
+   }
+  ],
+  "samples": [
+   {
+    "run": 3,
+    "aggregate_seconds": 67.86576936199981,
+    "completed_invocations": 10,
+    "per_invocation_seconds": 6.786576936199981
+   },
+   {
+    "run": 4,
+    "aggregate_seconds": 66.51464995399965,
+    "completed_invocations": 10,
+    "per_invocation_seconds": 6.651464995399965
+   },
+   {
+    "run": 5,
+    "aggregate_seconds": 67.66735340199966,
+    "completed_invocations": 10,
+    "per_invocation_seconds": 6.766735340199967
+   },
+   {
+    "run": 6,
+    "aggregate_seconds": 71.20473823600014,
+    "completed_invocations": 10,
+    "per_invocation_seconds": 7.120473823600014
+   },
+   {
+    "run": 7,
+    "aggregate_seconds": 75.77996502899987,
+    "completed_invocations": 10,
+    "per_invocation_seconds": 7.577996502899987
+   },
+   {
+    "run": 8,
+    "aggregate_seconds": 74.59463878799988,
+    "completed_invocations": 10,
+    "per_invocation_seconds": 7.459463878799989
+   },
+   {
+    "run": 9,
+    "aggregate_seconds": 71.70966466999971,
+    "completed_invocations": 10,
+    "per_invocation_seconds": 7.170966466999971
+   },
+   {
+    "run": 10,
+    "aggregate_seconds": 71.4803319939997,
+    "completed_invocations": 10,
+    "per_invocation_seconds": 7.14803319939997
+   },
+   {
+    "run": 11,
+    "aggregate_seconds": 75.2809152599998,
+    "completed_invocations": 10,
+    "per_invocation_seconds": 7.52809152599998
+   },
+   {
+    "run": 12,
+    "aggregate_seconds": 66.83747887499976,
+    "completed_invocations": 10,
+    "per_invocation_seconds": 6.683747887499976
+   }
+  ],
+  "median": 7.134253511499992,
+  "mean": 7.08935505569998,
+  "stdev": 0.354547531718575,
+  "cv": 0.05001125334151685,
+  "minimum": 6.651464995399965,
+  "maximum": 7.577996502899987,
+  "valid": true,
+  "reliable": false,
+  "reasons": [
+   "Coefficient of variation exceeds configured maximum"
+  ]
+ },
+ "candidate": null
+}

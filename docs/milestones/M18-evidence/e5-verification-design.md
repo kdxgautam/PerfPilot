@@ -67,3 +67,17 @@ The operator authorized offline verification, not SymPy image preparation, so **
 built and nothing was measured**. The pending request is at
 `artifacts/cli/e5-verification/approvals/verify-image-2849c7f3.json`. With that approval, E5
 would run once exactly as designed above.
+
+## Outcome (run once, December 9, 2026; evidence in `e5-verification/`)
+
+The operator approved the image request. The new prepared image `sha256:83aad4d9…` (key
+`2849c7f3…`) differs from the previous one (`e890b668…`) only in
+`/opt/perfpilot-verification/settings.json`, and only in `performance.iterations` 1 → 10,
+`min_samples` 5 → 10 and `budget` 900 → 1500. The runner, workload (`8f307876…`), helper, helper
+configuration, base layers and `/testbed` (HEAD `93ceab17…`, clean, identical tree and file
+digests) are identical. The candidate digest `1620a4ed…` matched before execution.
+
+**Host verdict: `baseline_invalid`** ("Coefficient of variation exceeds configured maximum"). The
+fresh baseline passed all 457 tests, but its 10 fixed samples had a CV of **5.0011%**, just above
+the 5% limit. The engine does not measure a candidate against an invalid baseline, so the
+candidate was neither tested nor timed, and **no speedup band exists**. E5 is not repeated.
