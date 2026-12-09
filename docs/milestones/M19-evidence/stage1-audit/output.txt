@@ -1,0 +1,17 @@
+== patch applied:  2 files changed, 14 insertions(+), 12 deletions(-)
+== differential: IDENTICAL (307 cases)
+== errors recorded (identical on both sides when IDENTICAL): 102
+== workload result
+MutableDenseMatrix (1000, 1) True 3790fc6f4a2daf29 6.065s
+MutableDenseMatrix (1000, 1) True 3790fc6f4a2daf29 2.987s
+== SymPy test runner (diagnostic only)
+-- orig
+================== tests finished: 28 passed, in 0.17 seconds ==================
+  /tmp/orig/sympy/matrices/tests/test_matrices.py:2967: DeprecationWarning: __array__ implementation doesn't accept a copy keyword, so passing copy=False failed. __array__ must implement 'dtype' and 'copy' keyword arguments. To learn more, see the migration guide https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword
+  /tmp/orig/sympy/matrices/tests/test_matrixbase.py:3641: DeprecationWarning: __array__ implementation doesn't accept a copy keyword, so passing copy=False failed. __array__ must implement 'dtype' and 'copy' keyword arguments. To learn more, see the migration guide https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword
+= 655 passed, 4 skipped, 3 deselected, 14 xfailed, 2 warnings in 69.71s (0:01:09) =
+-- cand
+================== tests finished: 28 passed, in 0.17 seconds ==================
+  /tmp/cand/sympy/matrices/tests/test_matrices.py:2967: DeprecationWarning: __array__ implementation doesn't accept a copy keyword, so passing copy=False failed. __array__ must implement 'dtype' and 'copy' keyword arguments. To learn more, see the migration guide https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword
+  /tmp/cand/sympy/matrices/tests/test_matrixbase.py:3641: DeprecationWarning: __array__ implementation doesn't accept a copy keyword, so passing copy=False failed. __array__ must implement 'dtype' and 'copy' keyword arguments. To learn more, see the migration guide https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword
+= 655 passed, 4 skipped, 3 deselected, 14 xfailed, 2 warnings in 69.33s (0:01:09) =

@@ -1,0 +1,143 @@
+LIVE AUTONOMOUS RUN — paid inference via superlinked deepseek-ai/DeepSeek-V4.1-Flash-1017 and Superlinked SIE retrieval. Model findings are model-generated; host verdicts decide.
+AUTHORIZED LIMITS
+  task: sympy__sympy-26063 · sympy/sympy @ 93ceab17149e
+  workload sha256: 8f307876f7a787d9…
+  model: superlinked deepseek-ai/DeepSeek-V4.1-Flash-1017 (reasoning high), at most 20 requests · investigation policy m18
+  retrieval: index 4505c16e9165e61e… · 27151 chunks · Qwen/Qwen3-Embedding-4B @ 5cf2132abc99 + Qwen/Qwen3-Reranker-4B @ 22e683669bc0 · new embeddings: 0
+  maximum new LLM charge: $2.00 (reservation cap); cumulative exposure now $3.2414 of $5.24
+  maximum new SIE charge: $0.2586 for at most 12 searches (6,082,560 conservative tokens); cumulative exposure now $1.1185 of $1.38
+  one autonomous investigation; the authorization is consumed before dispatch
+  model contract: reasoning high (structured high) · context ≥ 262,144 · output ≤ 32,768 tokens
+  price basis: published $0.3/$1.2 per 1M in/out (Superlinked Serverless list price effective December 3, 2026) · catalog 1ea0962966e214dc…
+  combined Superlinked ceiling (retrieval + generation): $20.00 · fresh baseline: yes
++00:20.9 HOST     ▶ live_dispatch started · reason=d9923df25d33463a9b7791e0d60d6cb3
++00:21.4 HOST     workflow prepared · index 4505c16e9165
++00:21.4 HOST     ▶ baseline started
++00:21.5 DOCKER   correctness run started (untouched source)
++00:58.8 DOCKER   correctness run ok (untouched) · 37.289 s
++00:58.8 DOCKER   performance run started (untouched source)
++01:06.3 DOCKER   performance run ok (untouched) · workload 6.0430 s · 7.545 s
++01:06.3 DOCKER   performance run started (untouched source)
++01:13.8 DOCKER   performance run ok (untouched) · workload 6.0300 s · 7.496 s
++01:13.8 DOCKER   performance run started (untouched source)
++01:21.4 DOCKER   performance run ok (untouched) · workload 6.1568 s · 7.606 s
++01:21.4 DOCKER   performance run started (untouched source)
++01:28.8 DOCKER   performance run ok (untouched) · workload 6.0098 s · 7.396 s
++01:28.8 DOCKER   performance run started (untouched source)
++01:36.2 DOCKER   performance run ok (untouched) · workload 5.9670 s · 7.408 s
++01:36.2 DOCKER   performance run started (untouched source)
++01:43.8 DOCKER   performance run ok (untouched) · workload 6.1139 s · 7.562 s
++01:43.8 DOCKER   performance run started (untouched source)
++01:51.4 DOCKER   performance run ok (untouched) · workload 6.2210 s · 7.658 s
++01:51.5 HOST     ✓ baseline valid · measured · 457 tests passed · median 6.1139 s · CV 1.72%
++01:51.5 HOST     ▶ profile started
++01:51.6 DOCKER   container running
++02:10.2 DOCKER   container stopped
++02:10.2 HOST     ✓ profile succeeded · hotspots: _getitem_RepMatrix 3.0851 s, workload 0.0001 s, <built-in method builtins.isinstance> 1.0114 s
++02:10.2 HOST     ▶ investigate started
++02:15.2 HOST     retrieval search 'Find Python implementation and supporting helpers for sympy.matrices.repmatrix._' · complete · reranked · 8 hits
++02:18.6 HOST     retrieval search 'Find Python implementation and supporting helpers for sympy.matrices.matrixbase.' · complete · reranked · 8 hits
++02:21.5 TOOL     get_profile('') → functions=8, top=_getitem_RepMatrix
++02:21.5 TOOL     get_call_context('FN-6cad79-001') → edges=10
++02:21.5 TOOL     get_call_context('FN-6cad79-003') → edges=7
++02:26.4 TOOL     get_call_context('FN-6cad79-020') → edges=3
++02:26.4 TOOL     get_call_context('FN-6cad79-021') → edges=3
++02:26.4 TOOL     get_call_context('FN-6cad79-008') → edges=6
++02:26.4 TOOL     get_call_context('FN-6cad79-010') → edges=2
++02:26.4 TOOL     get_call_context('FN-6cad79-002') → edges=2
++02:26.4 TOOL     read_source('SRC-6cad79-023') → path=sympy/matrices/solvers.py, line=778, characters=2231
++02:26.4 TOOL     read_source('SRC-6cad79-024') → path=sympy/core/symbol.py, line=130, characters=2345
++02:26.4 TOOL     read_source('SRC-6cad79-025') → path=sympy/core/traversal.py, line=113, characters=872
++02:26.4 TOOL     read_source('SRC-6cad79-026') → path=sympy/core/basic.py, line=869, characters=672
++02:35.5 TOOL     get_profile('FN-6cad79-028') → functions=1, top=to_sympy
++02:35.5 TOOL     get_profile('FN-6cad79-026') → functions=1, top=__init__
++02:35.5 TOOL     get_profile('FN-6cad79-027') → functions=1, top=__iter__
++02:35.5 TOOL     get_profile('FN-6cad79-014') → functions=1, top=shape
++02:35.5 TOOL     get_profile('FN-6cad79-015') → functions=1, top=<built-in method _operator.index>
++02:35.5 TOOL     get_profile('FN-6cad79-016') → functions=1, top=<built-in method builtins.divmod>
++02:35.5 TOOL     get_profile('FN-6cad79-017') → functions=1, top=extract
++02:35.5 TOOL     get_profile('FN-6cad79-025') → functions=1, top=uniquely_named_symbol
++02:54.1 LIVE     InvestigationResult received (investigation) after 35.525 s · request 4 · tokens input=13069, output=3869, thinking=1303
++02:54.1 LIVE     termination claim 'Sufficient evidence: hot path traced from uniquely_named_symbol through solve/on' (not authoritative)
++02:54.1 LIVE     hypotheses proposed: H1, H2, H3
++02:54.1 HOST     ▶ generate started (attempt 1)
++03:22.6 TOOL     read_source('SRC-6cad79-024') → path=sympy/core/symbol.py, line=130, characters=2345
++03:22.6 TOOL     lookup_symbol('preorder_traversal') → matches=1
++03:22.6 TOOL     lookup_symbol('_preorder_traversal') → matches=1
++03:32.6 TOOL     read_source('SRC-6cad79-027') → path=sympy/core/traversal.py, line=64, characters=1480
++03:32.6 TOOL     read_source('SRC-6cad79-022') → path=sympy/core/basic.py, line=568, characters=2742
++03:37.9 TOOL     lookup_symbol('is_sequence') → matches=1
++03:37.9 TOOL     read_source('SRC-6cad79-024@0') → path=sympy/core/symbol.py, line=130, characters=2345
++04:22.8 LIVE     CandidateProposal received (generation) after 88.672 s · request 8 · tokens input=6276, output=11449, thinking=10601
++04:22.8 LIVE     candidate patch proposed for H1
++04:22.8 HOST     ✓ patch validated 1b919cc5015b · sympy/core/symbol.py
++04:22.8 HOST     ▶ verify started
++04:22.8 DOCKER   correctness run started (candidate source)
++04:58.9 DOCKER   correctness run ok (candidate) · 36.024 s
++04:58.9 DOCKER   performance run started (candidate source)
++05:02.6 DOCKER   performance run ok (candidate) · workload 2.3265 s · 3.774 s
++05:02.6 DOCKER   performance run started (candidate source)
++05:06.4 DOCKER   performance run ok (candidate) · workload 2.3175 s · 3.732 s
++05:06.4 DOCKER   performance run started (candidate source)
++05:10.1 DOCKER   performance run ok (candidate) · workload 2.3140 s · 3.707 s
++05:10.1 DOCKER   performance run started (candidate source)
++05:13.8 DOCKER   performance run ok (candidate) · workload 2.3130 s · 3.759 s
++05:13.8 DOCKER   performance run started (candidate source)
++05:17.6 DOCKER   performance run ok (candidate) · workload 2.3261 s · 3.744 s
++05:17.6 DOCKER   performance run started (candidate source)
++05:21.3 DOCKER   performance run ok (candidate) · workload 2.2706 s · 3.724 s
++05:21.3 DOCKER   performance run started (candidate source)
++05:25.0 DOCKER   performance run ok (candidate) · workload 2.3069 s · 3.718 s
++05:25.0 HOST     ■ verification: accepted · 457 passed / 0 failed · speedup 2.643× · band 2.565×–2.740×
++05:25.0 HOST     ▶ final_verify started
++05:25.1 DOCKER   correctness run started (untouched source)
++06:00.4 DOCKER   correctness run ok (untouched) · 35.328 s
++06:00.4 DOCKER   performance run started (untouched source)
++06:07.6 DOCKER   performance run ok (untouched) · workload 5.8573 s · 7.187 s
++06:07.6 DOCKER   performance run started (untouched source)
++06:14.9 DOCKER   performance run ok (untouched) · workload 5.9037 s · 7.277 s
++06:14.9 DOCKER   performance run started (untouched source)
++06:22.1 DOCKER   performance run ok (untouched) · workload 5.9171 s · 7.274 s
++06:22.1 DOCKER   performance run started (untouched source)
++06:29.8 DOCKER   performance run ok (untouched) · workload 6.2259 s · 7.693 s
++06:29.8 DOCKER   performance run started (untouched source)
++06:37.4 DOCKER   performance run ok (untouched) · workload 6.1665 s · 7.592 s
++06:37.4 DOCKER   performance run started (untouched source)
++06:44.8 DOCKER   performance run ok (untouched) · workload 5.9522 s · 7.392 s
++06:44.8 DOCKER   performance run started (untouched source)
++06:52.2 DOCKER   performance run ok (untouched) · workload 5.9657 s · 7.345 s
++06:52.2 DOCKER   correctness run started (candidate source)
++07:28.9 DOCKER   correctness run ok (candidate) · 36.652 s
++07:28.9 DOCKER   performance run started (candidate source)
++07:32.9 DOCKER   performance run ok (candidate) · workload 2.4645 s · 4.006 s
++07:32.9 DOCKER   performance run started (candidate source)
++07:36.7 DOCKER   performance run ok (candidate) · workload 2.2963 s · 3.847 s
++07:36.7 DOCKER   performance run started (candidate source)
++07:40.6 DOCKER   performance run ok (candidate) · workload 2.3219 s · 3.843 s
++07:40.6 DOCKER   performance run started (candidate source)
++07:44.3 DOCKER   performance run ok (candidate) · workload 2.2961 s · 3.732 s
++07:44.3 DOCKER   performance run started (candidate source)
++07:48.1 DOCKER   performance run ok (candidate) · workload 2.4064 s · 3.828 s
++07:48.1 DOCKER   performance run started (candidate source)
++07:51.9 DOCKER   performance run ok (candidate) · workload 2.3750 s · 3.817 s
++07:51.9 DOCKER   performance run started (candidate source)
++07:55.7 DOCKER   performance run ok (candidate) · workload 2.2721 s · 3.776 s
++07:55.8 HOST     ■ independent confirmation: accepted · 457 passed / 0 failed · speedup 2.569× · band 2.459×–2.740×
++07:55.8 HOST     ■ workflow completed: accepted · final accepted · 1 attempt(s) · 454.573 s
+LIVE MODEL FINDINGS (model-generated; references host-validated)
+  bottleneck: The run is dominated by per-element work on a large matrix: `uniquely_named_symbol` (FN-6cad79-025, 16.90s cumulative) calls `solve` (FN-6cad79-020, 8.52s) and `ones` (FN-6cad79-021, 8.37s), each of which calls `Basic.atoms` (FN-6cad79-008) 1,001,000 times — 2,002,000 atoms calls / 6.89s cumulative, each doing a full `_preorder_traversal` (4,004,000 generator calls). In parallel, every element read goes through `__getitem__` (FN-6cad79-003) → `_getitem_RepMatrix` (FN-6cad79-001, 2,005,010 calls, 8.42s cumulative, 3.09s self), which re-derives `shape`, re-checks `domain != EXRAW` via a Python-level `Domain.__ne__` (FN-6cad79-004, 2,006,006 calls, 1.74s), and builds a `to_sympy` listcomp (FN-6cad79-002, 1.49s) for each single element.
+  H1: SRC-6cad79-024 computes `names = set().union([i.name for e in exprs for i in e.atoms(Symbol)] + [i.func.name for e in exprs for i in e.atoms(AppliedUndef)])`, i.e. it calls `atoms` once per element of `exprs`. When `exprs` is a 1001x1001 matrix, that is ~1e6 independent full expression traversals per call site, and the same matrix is scanned twice (Symbol and AppliedUndef), so the cost scales with element count times tree size rather than with the number of distinct subexpressions. (risk: Replacing per-element `atoms` with a single traversal over the whole container (or caching per-element atom sets) changes behaviour if elements are mutable or if `atoms` results are expected to be recomputed after in-place mutation; also `AppliedUndef` filtering must still be applied per element to preserve `i.func.name` semantics.)
+  H2: In SRC-6cad79-017 the non-tuple branch recomputes `rows, cols = self.shape`, evaluates `domain != EXRAW` (SRC-6cad79-019 shows `__ne__` is `not self == other`, a full Python method call rather than an identity/attribute test), then always materialises `values` as a list and maps `to_sympy` over it before returning `values[0]`. For scalar keys this allocates a one-element list, a listcomp frame, and a domain comparison per element, so bulk element-wise iteration over a matrix pays fixed Python overhead ~2e6 times. (risk: Hoisting the domain check or special-casing scalar keys must preserve the exact exception behaviour (`[][key]` for empty matrices, `IndexError`/`TypeError` propagation) and the `EXRAW` fast path where values are already SymPy objects; caching `shape`/`domain` on the instance risks staleness if `_rep` is replaced.)
+  H3: SRC-6cad79-022 always constructs a `_preorder_traversal` generator and a set comprehension, even when the target is a leaf or a shallow expression; SRC-6cad79-025 shows the generator recursing via `yield from` per argument and checking `isinstance(node, Basic)`/`iterable(node)` at every node. For the many small expressions produced by element-wise matrix access, the fixed cost of building the generator and the per-node `isinstance`/`args` property lookups (SRC-6cad79-026) dominates the actual atom collection. (risk: Adding a fast path for nodes without `args` (or short-circuiting when `types` is a single class) must keep the documented semantics for iterable/container nodes and for the `types`-implicit form (`atoms(x)` where `x` is a Symbol), and must not change the returned set for `LatticeOp` nodes that expose `_argset`.)
+  host termination assessment: evidence_ready
+HOST VERDICT (authoritative)
+  workflow status: accepted
+  independent confirmation: accepted · 2.5694×
+  attempt 1: accepted · 2.6432× · Observed speedup band clears the configured minimum
+  selected patch: available in the report for human review; nothing was applied to the host repository
+  report: <repo>/artifacts/cli/sympy__sympy-26063/6cad7950629b4828bbeb9839219b495d/6cad7950629b4828bbeb9839219b495d/result.json
+INFERENCE ACCOUNTING
+  LLM exposure $3.2414 → $3.2908 (+$0.0494, estimated)
+  SIE exposure $1.1185 → $1.1202 · 26 unresolved reservation(s)
+  authorization d9923df25d33463a9b7791e0d60d6cb3 consumed; outcome <repo>/artifacts/cli/authorizations/d9923df25d33463a9b7791e0d60d6cb3.outcome.json
+exit done

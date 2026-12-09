@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "kind": "perfpilot_live_authorization",
+  "authorization_id": "d9923df25d33463a9b7791e0d60d6cb3",
+  "authorization_status": "approved",
+  "approved_live_runs": 1,
+  "task": "sympy__sympy-26063",
+  "repository": "sympy/sympy",
+  "revision": "93ceab17149ed2d92e614b1916803624f6577d32",
+  "workload_sha256": "8f307876f7a787d97d8bc3cea3efb671aaa76a16c3d4fffde58bcd017ffbb1de",
+  "original_image_id": "sha256:aa65a7f3eb90d29febc7e84a0c753bb2fe9cc5ec89e17d00e5dd811e4543ddf2",
+  "prepared_images": {
+    "verify": "e890b66832f92328190a9b12905934c33237cf1ebb4a1c78ef5727db0ea5de2f",
+    "profile": "750eb3a10b2ced6743e2a25f625725ddec588e3e3e22954bc0a5d6602d6f2b0a"
+  },
+  "snapshot_id": "fa470cb11f80bffd75876515c38a3c26253096a752b0d8b4eced552451c015ce",
+  "index_id": "4505c16e9165e61e17a225aff1e41f36d810d036272fa481917a7490eca01f3c",
+  "chunks": 27151,
+  "representation_hashes_sha256": "6c74a02add1187f106d3b307b1868c5e195481c99f7cdbacfbe07f2fa16ab4c4",
+  "sie_model_key": "19c7741746c616d1e8514385acb5b4f7911a88ba9a7ebffc26d55c1ebbf90748",
+  "embedding_model": "Qwen/Qwen3-Embedding-4B",
+  "embedding_revision": "5cf2132abc99cad020ac570b19d031efec650f2b",
+  "reranking_model": "Qwen/Qwen3-Reranker-4B",
+  "reranking_revision": "22e683669bc0f0bd69640a1354a6d0aebcfeede5",
+  "expected_new_embeddings": 0,
+  "provider": "superlinked",
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "reasoning": "high",
+  "model_contract": {
+    "schema_version": 1,
+    "provider": "superlinked",
+    "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+    "reasoning_effort": "high",
+    "structured_reasoning_effort": "high",
+    "min_context_tokens": 262144,
+    "max_output_tokens": 32768,
+    "request_timeout_seconds": 90,
+    "price_basis": "published",
+    "input_usd_per_million": 0.3,
+    "output_usd_per_million": 1.2,
+    "price_source": "Superlinked Serverless list price effective December 3, 2026",
+    "catalog_digest": "1ea0962966e214dc84dd44eb43e830ac730cbc707288705e38505279e1616ead"
+  },
+  "superlinked_combined_usd": 20.0,
+  "fresh_baseline": true,
+  "investigation_policy": "m18",
+  "max_model_requests": 20,
+  "max_searches": 12,
+  "llm_run_usd": 2.0,
+  "llm_cumulative_usd": 5.241409,
+  "sie_cumulative_usd": 1.378497,
+  "sie_token_limit": 84208792,
+  "sie_request_limit": 1349,
+  "artifact_root": "<repo>/artifacts/cli",
+  "prepared_at": "2026-12-09T14:00:27.987880+00:00",
+  "basis": {
+    "cache": {
+      "chunks": 27151,
+      "cache_hits": 27151,
+      "cache_misses": 0,
+      "conservative_input_tokens": 0
+    },
+    "sie_budget": {
+      "settled_usd": 0.98871,
+      "settled_plus_reserved_usd": 1.118496815,
+      "http_attempts": 1277,
+      "conservative_input_tokens": 78126232,
+      "unknown_charges": 26
+    },
+    "llm_exposure_usd": 3.2414083000000002
+  }
+}

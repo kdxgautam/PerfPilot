@@ -1,0 +1,125 @@
+{
+ "run_id": "6cad7950629b4828bbeb9839219b495d",
+ "status": "accepted",
+ "final_verdict": "accepted",
+ "final": {
+  "speedup": 2.5693611658088993,
+  "band": [
+   2.458921313635859,
+   2.7401570673936373
+  ],
+  "baseline_median": 5.965738833001524,
+  "baseline_cv": 0.02320875064256462,
+  "candidate_median": 2.3218763139993825,
+  "candidate_cv": 0.023793136329213954,
+  "tests": [
+   457,
+   0
+  ],
+  "baseline_cache_hit": false
+ },
+ "workflow_seconds": 454.6,
+ "baseline": {
+  "median_seconds": 6.113882672998443,
+  "cv": 0.017151542586301836,
+  "tests_passed": 457,
+  "cache_hit": false
+ },
+ "hotspot": "_getitem_RepMatrix",
+ "chain": [
+  "uniquely_named_symbol",
+  "__getitem__",
+  "<listcomp>",
+  "_solve",
+  "gauss_jordan_solve",
+  "_gauss_jordan_solve"
+ ],
+ "hypotheses": [
+  {
+   "id": "H1",
+   "cites": [
+    "uniquely_named_symbol",
+    "<listcomp>",
+    "<listcomp>",
+    "atoms",
+    "_preorder_traversal"
+   ],
+   "cites_ancestor": true,
+   "mechanism": "SRC-6cad79-024 computes `names = set().union([i.name for e in exprs for i in e.atoms(Symbol)] + [i.func.name for e in exprs for i in e.atoms(AppliedUndef)])`, i.e. it calls `atoms` once per element of `exprs`. When `exprs` is a 1001x1001 ma"
+  },
+  {
+   "id": "H2",
+   "cites": [
+    "_getitem_RepMatrix",
+    "__getitem__",
+    "__ne__",
+    "shape",
+    "<listcomp>",
+    "getitem"
+   ],
+   "cites_ancestor": true,
+   "mechanism": "In SRC-6cad79-017 the non-tuple branch recomputes `rows, cols = self.shape`, evaluates `domain != EXRAW` (SRC-6cad79-019 shows `__ne__` is `not self == other`, a full Python method call rather than an identity/attribute test), then always m"
+  },
+  {
+   "id": "H3",
+   "cites": [
+    "atoms",
+    "<setcomp>",
+    "_preorder_traversal",
+    "__next__",
+    "__init__",
+    "__iter__"
+   ],
+   "cites_ancestor": false,
+   "mechanism": "SRC-6cad79-022 always constructs a `_preorder_traversal` generator and a set comprehension, even when the target is a leaf or a shallow expression; SRC-6cad79-025 shows the generator recursing via `yield from` per argument and checking `isi"
+  }
+ ],
+ "reviews": null,
+ "review_flags": null,
+ "tools": {
+  "get_profile": 9,
+  "get_call_context": 7,
+  "read_source": 8,
+  "lookup_symbol": 3
+ },
+ "tool_calls": 27,
+ "tool_denied": [],
+ "tool_bytes_per_phase": "not recorded (response_bytes is journaled only under the M19 policy)",
+ "searches": [
+  "Find Python implementation and supporting helpers for sympy.matrices.repmatrix._getitem_Re",
+  "Find Python implementation and supporting helpers for sympy.matrices.matrixbase.MatrixBase"
+ ],
+ "selections": [],
+ "attempts": [
+  {
+   "hypothesis_id": "H1",
+   "verdict": "accepted",
+   "reason": "Observed speedup band clears the configured minimum",
+   "speedup": 2.643247476220258,
+   "files": [
+    "sympy/core/symbol.py"
+   ]
+  }
+ ],
+ "corrections": 0,
+ "retries": 0,
+ "requests": 8,
+ "tokens": {
+  "input": 55079,
+  "output": 27320,
+  "thinking": 22875
+ },
+ "phases": [
+  [
+   "investigation",
+   35.525
+  ],
+  [
+   "generation",
+   88.672
+  ]
+ ],
+ "llm_settled_usd": 0.09181,
+ "llm_unresolved": 0,
+ "report_dir": "<repo>/artifacts/cli/sympy__sympy-26063/6cad7950629b4828bbeb9839219b495d/6cad7950629b4828bbeb9839219b495d"
+}

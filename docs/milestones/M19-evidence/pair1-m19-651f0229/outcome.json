@@ -1,0 +1,58 @@
+{
+  "run_id": "651f0229f25847c8a9f3688387f34070",
+  "status": "accepted",
+  "final_verdict": "accepted",
+  "final_speedup": 1.8813883706566548,
+  "report": "<repo>/artifacts/cli/sympy__sympy-26063/651f0229f25847c8a9f3688387f34070/651f0229f25847c8a9f3688387f34070/result.json",
+  "accounting": {
+    "llm_exposure_before_usd": 3.2907683,
+    "llm_exposure_after_usd": 3.3332183,
+    "llm_run_increase_usd": 0.0424500000000001,
+    "sie_exposure_before_usd": 1.120186815,
+    "sie_exposure_after_usd": 1.122356815,
+    "sie_unresolved_after": 26,
+    "llm_usage": [
+      {
+        "input": 6042,
+        "output": 420,
+        "thinking": 114
+      },
+      {
+        "input": 20013,
+        "output": 292,
+        "thinking": 103
+      },
+      {
+        "input": 22303,
+        "output": 648,
+        "thinking": 458
+      },
+      {
+        "input": 24688,
+        "output": 5113,
+        "thinking": 2358
+      },
+      {
+        "input": 3169,
+        "output": 95,
+        "thinking": 0
+      },
+      {
+        "input": 4129,
+        "output": 867,
+        "thinking": 784
+      },
+      {
+        "input": 4391,
+        "output": 3283,
+        "thinking": 3075
+      },
+      {
+        "input": 4471,
+        "output": 2331,
+        "thinking": 1732
+      }
+    ],
+    "note": "LLM charges are adapter estimates; unresolved reservations are not settlements"
+  }
+}

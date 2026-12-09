@@ -1,0 +1,150 @@
+{
+  "run_id": "651f0229f25847c8a9f3688387f34070",
+  "status": "accepted",
+  "provider": "superlinked",
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "error_type": null,
+  "error_message": null,
+  "final_verdict": "accepted",
+  "final_speedup": 1.8813883706566548,
+  "final_verification_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/59cc100a3dbe4334b0e33ca97f439e72/59cc100a3dbe4334b0e33ca97f439e72/result.json",
+  "baseline_id": "ccd35d80293e4aab9e26a2862c0c1460",
+  "profile_id": "bee0631899c94d558eb3a4244b463c40",
+  "index_id": "4505c16e9165e61e17a225aff1e41f36d810d036272fa481917a7490eca01f3c",
+  "investigation": {
+    "bottleneck": "A single call to sympy.core.symbol.uniquely_named_symbol (FN-651f02-010, 1 primitive call, 16.726 s cumulative of the 16.821 s solve) dominates the run. It builds a set of existing names by iterating over ~1,001,000 elements of the `exprs` container and, for each element, calling `e.atoms(Symbol)` and `e.atoms(AppliedUndef)` (FN-651f02-011 and FN-651f02-013, 1,001,000 calls each to FN-651f02-008 `atoms`, 6.85 s cumulative combined). Each element is fetched through MatrixBase.__getitem__ (FN-651f02-003) into _getitem_RepMatrix (FN-651f02-001): 2,005,010 calls, 3.02 s self / 8.32 s cumulative, of which 2,003,002 calls go to sdm.getitem (FN-651f02-012, 1.21 s) and 2,003,000 to Domain.__ne__ (FN-651f02-004, 1.73 s cumulative). The cost is therefore repeated per-element traversal plus per-element matrix indexing, not one expensive operation.",
+    "observations": [
+      "FN-651f02-010 uniquely_named_symbol has 1 primitive call and 16.726 s cumulative (self 1.78e-05 s); its only caller is FN-651f02-019 _gauss_jordan_solve (1 call, 16.820 s cumulative).",
+      "FN-651f02-010's two dominant callees are FN-651f02-011 (8.450 s cumulative) and FN-651f02-013 (8.275 s cumulative), both listcomps at sympy/core/symbol.py lines 197-198.",
+      "SRC-651f02-024 shows those listcomps are `[i.name for e in exprs for i in e.atoms(Symbol)]` and `[i.func.name for e in exprs for i in e.atoms(AppliedUndef)]`, unioned into `names` and used only by `while any(x == compare(s) for s in names)`.",
+      "Each listcomp makes 1,001,000 calls to FN-651f02-008 atoms (edge cumulative 3.441 s and 3.407 s) and 1,001,001 calls to FN-651f02-003 __getitem__ (edge cumulative 4.494 s and 4.372 s).",
+      "FN-651f02-008 atoms (2,002,000 calls, 1.74 s self / 6.85 s cumulative) always calls FN-651f02-007 <setcomp> (2,002,000 calls, 4.03 s cumulative) and FN-651f02-009 <listcomp> (0.52 s cumulative); SRC-651f02-022 shows atoms() runs a full `_preorder_traversal(self)` per call.",
+      "FN-651f02-003 __getitem__ (2,005,010 calls, 0.59 s self / 8.91 s cumulative) has exactly one callee, FN-651f02-001 _getitem_RepMatrix (2,005,010 calls, 3.02 s self / 8.32 s cumulative).",
+      "FN-651f02-001's callees are dominated by FN-651f02-012 sdm.getitem (2,003,002 calls, 1.21 s), FN-651f02-004 Domain.__ne__ (2,003,000 calls, 1.73 s cumulative) and FN-651f02-002 <listcomp> (2,003,000 calls, 1.48 s cumulative), i.e. the flat-index branch of SRC-651f02-017.",
+      "SRC-651f02-019 shows Domain.__ne__ is `not self == other`, so the `domain != EXRAW` test in the flat-index branch of SRC-651f02-017 is a full domain equality check executed once per element access."
+    ],
+    "hypotheses": [
+      {
+        "id": "H1",
+        "observation": "FN-651f02-011 and FN-651f02-013 each call FN-651f02-008 atoms 1,001,000 times (3.441 s and 3.407 s edge cumulative), and SRC-651f02-024 shows these are two separate comprehensions over the same `exprs`, one asking for Symbol atoms and one for AppliedUndef atoms.",
+        "mechanism": "Every element of `exprs` is traversed twice by _preorder_traversal (SRC-651f02-022, SRC-651f02-025) to collect two disjoint name sets that are immediately unioned into one `names` set. A single traversal per element that collects both Symbol names and AppliedUndef function names (e.g. one atoms(Symbol, AppliedUndef) pass, or one explicit traversal filling both sets) produces the same `names` set with half the traversals.",
+        "risk": "atoms() with multiple types returns a mixed set, so the name extraction must still distinguish Symbol from AppliedUndef; a merged traversal must preserve exactly the same name strings, otherwise the uniqueness loop could pick a different symbol name.",
+        "function_ids": [
+          "1816c66d65fe6ffe51899fce62b6e94e3b337263143b604a19befac41e26af74",
+          "b347cbe559f727fa94a5afc54f7485db2e2661f02d31c3cab9a09e941ef650cf",
+          "a46c671058315f3b6a06461fd6c1d8bf02f5c4e4cfdcf4bf621d5ae5a09bf5c0",
+          "cb0a1c196ee6b05cee72a2cfff9342c9a8bf1ff82327014be25d295e2b09f50b",
+          "ff15038585c7f8865a75a133c4eafd83534d85a03568a2adbdf2c3297396a268"
+        ],
+        "chunk_ids": [
+          "d34ff39eebc40de073457dbcd2dbce1a57fb5b283afcd07cf37fda1ca090b66c",
+          "56c8a05d0d2e0809606bd054f1ef0b8ab9f19d1943654ef7d3a9558fc52c5b15",
+          "34e37e7fb83a2de5897334390c656639159b8a514f794646f9ceb1304966dd2b"
+        ]
+      },
+      {
+        "id": "H2",
+        "observation": "FN-651f02-011 and FN-651f02-013 each make 1,001,001 calls to FN-651f02-003 __getitem__ (4.494 s and 4.372 s edge cumulative), which forwards every call to FN-651f02-001 _getitem_RepMatrix (2,005,010 calls, 3.02 s self / 8.32 s cumulative).",
+        "mechanism": "SRC-651f02-024 iterates `for e in exprs`, and the call counts show each element is fetched individually through the matrix __getitem__ path (SRC-651f02-018), which in the flat-index branch of SRC-651f02-017 does divmod, an sdm.getitem lookup and a domain check per element. Traversing the container once (e.g. calling atoms on the matrix itself, or iterating the underlying rep's stored elements) would collect the same atoms without 2,005,010 per-element __getitem__ dispatches.",
+        "risk": "Iterating the underlying rep bypasses any per-element conversion (domain.to_sympy) that the public __getitem__ performs, so the collected atoms could differ for non-EXRAW domains; the change must keep the same element values that atoms() would see.",
+        "function_ids": [
+          "1e891dc9a96930f2bf35924fb77e241239f6a167f48d10e01dcb3daae9b8b035",
+          "6db81886cbae01b5e17cb3a2c083a2c5b5c6adb51a97a2e769c9a418898f997a",
+          "1816c66d65fe6ffe51899fce62b6e94e3b337263143b604a19befac41e26af74",
+          "b347cbe559f727fa94a5afc54f7485db2e2661f02d31c3cab9a09e941ef650cf",
+          "99376307be5ae48592cae59029486a0dde6d4a3c1abb7175bff6262dfd2e9c66"
+        ],
+        "chunk_ids": [
+          "d34ff39eebc40de073457dbcd2dbce1a57fb5b283afcd07cf37fda1ca090b66c",
+          "ae1d0b7d540d1c13907b3008f6377236bccbb27295830c4ba90e0bb296bdda16",
+          "b892ee7477558adf41adc0129678747aa3bd74b6a3358d5289a345a12333bf6a"
+        ]
+      },
+      {
+        "id": "H3",
+        "observation": "FN-651f02-001 calls FN-651f02-004 Domain.__ne__ 2,003,000 times (1.727 s edge cumulative, 0.693 s self) and FN-651f02-012 sdm.getitem 2,003,002 times (1.215 s), i.e. roughly once per element access.",
+        "mechanism": "In the flat-index branch of SRC-651f02-017 the code recomputes `rep = self._rep.rep`, `domain = rep.domain` and evaluates `domain != EXRAW` on every single-element access; SRC-651f02-019 shows that comparison is a full `not self == other` domain equality. Caching the domain/EXRAW decision per matrix (or comparing the domain object directly) removes that repeated equality work from each of the ~2 million accesses.",
+        "risk": "Domain equality is not identity for some domain classes, so replacing `!=` with an identity test could change behaviour for equivalent-but-distinct domain instances; a cache must be invalidated if the rep's domain can change.",
+        "function_ids": [
+          "1e891dc9a96930f2bf35924fb77e241239f6a167f48d10e01dcb3daae9b8b035",
+          "c52b433cee21f233562401993900f39f41fc07098a7d121da10c1e3a21e0910b",
+          "99376307be5ae48592cae59029486a0dde6d4a3c1abb7175bff6262dfd2e9c66"
+        ],
+        "chunk_ids": [
+          "ae1d0b7d540d1c13907b3008f6377236bccbb27295830c4ba90e0bb296bdda16",
+          "077324a5d9b9facfbd6158de143c37e2e655ee6f7de1e54f88c53dee5d6806bf"
+        ]
+      }
+    ],
+    "uncertainty": "The source of the caller FN-651f02-019 _gauss_jordan_solve (SRC-651f02-027/SRC-651f02-028) was not read, so how `exprs` is built and whether the full `names` set is required for that call is unverified. The link between the listcomp iteration and the 1,001,001 __getitem__ calls per listcomp is inferred from matching call counts, not from reading MatrixBase.__iter__. No evidence was obtained about the contents of the matrix (e.g. whether it contains any Symbol atoms at all), so an elimination hypothesis was not proposed.",
+    "termination_reason": "evidence_ready"
+  },
+  "attempts": [
+    {
+      "patch_digest": "7e0897c2820ef5569a25b39d82ab0c6262d6b0b3dda2cee6adb805d8b3ae0234",
+      "hypothesis_id": "H1",
+      "verdict": "accepted",
+      "reason": "Observed speedup band clears the configured minimum",
+      "speedup": 1.9629119144493354,
+      "patch_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/651f0229f25847c8a9f3688387f34070/5446390312ee4a8f8b00ccfcb3d7b8e5/patch.diff",
+      "verification_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/dde2f5c9a1e549f697b8705eb920f4ef/dde2f5c9a1e549f697b8705eb920f4ef/result.json"
+    }
+  ],
+  "selected_patch": "diff --git a/sympy/core/symbol.py b/sympy/core/symbol.py\n--- a/sympy/core/symbol.py\n+++ b/sympy/core/symbol.py\n@@ -193,9 +193,8 @@\n         return _symbol(x, default, **assumptions)\n     if not is_sequence(exprs):\n         exprs = [exprs]\n-    names = set().union(\n-        [i.name for e in exprs for i in e.atoms(Symbol)] +\n-        [i.func.name for e in exprs for i in e.atoms(AppliedUndef)])\n+    names = {i.name if isinstance(i, Symbol) else i.func.name\n+             for e in exprs for i in e.atoms(Symbol, AppliedUndef)}\n     if modify is None:\n         modify = numbered_string_incr\n     while any(x == compare(s) for s in names):\n",
+  "total_seconds": 407.76817019900045,
+  "report_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/651f0229f25847c8a9f3688387f34070/651f0229f25847c8a9f3688387f34070/result.json",
+  "llm_usage": [
+    {
+      "input": 6042,
+      "output": 420,
+      "thinking": 114
+    },
+    {
+      "input": 20013,
+      "output": 292,
+      "thinking": 103
+    },
+    {
+      "input": 22303,
+      "output": 648,
+      "thinking": 458
+    },
+    {
+      "input": 24688,
+      "output": 5113,
+      "thinking": 2358
+    },
+    {
+      "input": 3169,
+      "output": 95,
+      "thinking": 0
+    },
+    {
+      "input": 4129,
+      "output": 867,
+      "thinking": 784
+    },
+    {
+      "input": 4391,
+      "output": 3283,
+      "thinking": 3075
+    },
+    {
+      "input": 4471,
+      "output": 2331,
+      "thinking": 1732
+    }
+  ],
+  "llm_budget": {
+    "estimated_settled_usd": 1.9873608,
+    "estimated_exposure_usd": 3.3332183,
+    "unknown_charges": 7
+  },
+  "sie_budget": {
+    "settled_usd": 0.99257,
+    "settled_plus_reserved_usd": 1.122356815,
+    "http_attempts": 1285,
+    "conservative_input_tokens": 78541407,
+    "unknown_charges": 26
+  }
+}

@@ -1,0 +1,8 @@
+P1-m18.patch: DIFFERENT
+16,17c16,17
+< {"case": "uns:non_basic_raises", "error": "AttributeError", "message": "'int' object has no attribute 'atoms'"}
+< {"case": "uns:string_exprs_raise", "error": "AttributeError", "message": "'str' object has no attribute 'atoms'"}
+---
+> {"case": "uns:non_basic_raises", "result": {"shape": null, "srepr": "Symbol('x0')", "type": "Symbol"}}
+> {"case": "uns:string_exprs_raise", "result": {"shape": null, "srepr": "Symbol('x')", "type": "Symbol"}}
+P1-m19.patch: IDENTICAL (307 cases)

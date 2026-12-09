@@ -1,0 +1,149 @@
+{
+ "run_id": "651f0229f25847c8a9f3688387f34070",
+ "status": "accepted",
+ "final_verdict": "accepted",
+ "final": {
+  "speedup": 1.8813883706566548,
+  "band": [
+   1.8177776103074939,
+   2.028942473721892
+  ],
+  "baseline_median": 5.919657668997388,
+  "baseline_cv": 0.016376582301525198,
+  "candidate_median": 3.146430455999507,
+  "candidate_cv": 0.025660900412720202,
+  "tests": [
+   457,
+   0
+  ],
+  "baseline_cache_hit": false
+ },
+ "workflow_seconds": 407.8,
+ "baseline": {
+  "median_seconds": 6.004966415999661,
+  "cv": 0.02205079085242571,
+  "tests_passed": 457,
+  "cache_hit": false
+ },
+ "hotspot": "_getitem_RepMatrix",
+ "chain": [
+  "uniquely_named_symbol",
+  "__getitem__",
+  "<listcomp>",
+  "_solve",
+  "gauss_jordan_solve",
+  "_gauss_jordan_solve"
+ ],
+ "hypotheses": [
+  {
+   "id": "H1",
+   "cites": [
+    "<listcomp>",
+    "<listcomp>",
+    "atoms",
+    "<setcomp>",
+    "_preorder_traversal"
+   ],
+   "cites_ancestor": true,
+   "mechanism": "Every element of `exprs` is traversed twice by _preorder_traversal (SRC-651f02-022, SRC-651f02-025) to collect two disjoint name sets that are immediately unioned into one `names` set. A single traversal per element that collects both Symbo"
+  },
+  {
+   "id": "H2",
+   "cites": [
+    "_getitem_RepMatrix",
+    "__getitem__",
+    "<listcomp>",
+    "<listcomp>",
+    "getitem"
+   ],
+   "cites_ancestor": true,
+   "mechanism": "SRC-651f02-024 iterates `for e in exprs`, and the call counts show each element is fetched individually through the matrix __getitem__ path (SRC-651f02-018), which in the flat-index branch of SRC-651f02-017 does divmod, an sdm.getitem looku"
+  },
+  {
+   "id": "H3",
+   "cites": [
+    "_getitem_RepMatrix",
+    "__ne__",
+    "getitem"
+   ],
+   "cites_ancestor": false,
+   "mechanism": "In the flat-index branch of SRC-651f02-017 the code recomputes `rep = self._rep.rep`, `domain = rep.domain` and evaluates `domain != EXRAW` on every single-element access; SRC-651f02-019 shows that comparison is a full `not self == other` d"
+  }
+ ],
+ "reviews": [
+  {
+   "hypothesis_id": "H1",
+   "category": "reduce_repetition",
+   "root_cause_or_symptom": "root_cause"
+  },
+  {
+   "hypothesis_id": "H2",
+   "category": "algorithm",
+   "root_cause_or_symptom": "root_cause"
+  },
+  {
+   "hypothesis_id": "H3",
+   "category": "local",
+   "root_cause_or_symptom": "symptom"
+  }
+ ],
+ "review_flags": {},
+ "tools": {
+  "get_profile": 1,
+  "get_call_context": 9,
+  "lookup_symbol": 3,
+  "read_source": 7
+ },
+ "tool_calls": 20,
+ "tool_denied": [
+  "tool_response_budget_exhausted",
+  "tool_budget_exhausted",
+  "tool_budget_exhausted"
+ ],
+ "tool_bytes_per_phase": {
+  "0": 50675,
+  "1": 3344
+ },
+ "searches": [
+  "Find Python implementation and supporting helpers for sympy.matrices.repmatrix._getitem_Re",
+  "Find code that calls sympy.core.symbol.uniquely_named_symbol or uses its result, and the c"
+ ],
+ "selections": [
+  [
+   "H1",
+   "first_supported"
+  ]
+ ],
+ "attempts": [
+  {
+   "hypothesis_id": "H1",
+   "verdict": "accepted",
+   "reason": "Observed speedup band clears the configured minimum",
+   "speedup": 1.9629119144493354,
+   "files": [
+    "sympy/core/symbol.py"
+   ]
+  }
+ ],
+ "corrections": 0,
+ "retries": 0,
+ "requests": 8,
+ "tokens": {
+  "input": 89206,
+  "output": 13049,
+  "thinking": 8624
+ },
+ "phases": [
+  [
+   "investigation",
+   36.657
+  ],
+  [
+   "generation",
+   28.821
+  ]
+ ],
+ "llm_settled_usd": 0.04245,
+ "llm_unresolved": 0,
+ "report_dir": "<repo>/artifacts/cli/sympy__sympy-26063/651f0229f25847c8a9f3688387f34070/651f0229f25847c8a9f3688387f34070"
+}

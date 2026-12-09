@@ -1,0 +1,60 @@
+{
+ "llm_rows": [
+  {
+   "id": "a6883d351977419ba5f99c49c22c74f3",
+   "reserved": 0.0468168,
+   "settled": 0.00232,
+   "provider": "superlinked",
+   "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+  },
+  {
+   "id": "574b6e2816454c9fa13bc65da0e6d284",
+   "reserved": 0.0590082,
+   "settled": 0.00636,
+   "provider": "superlinked",
+   "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+  },
+  {
+   "id": "f6585e17b12745e59087b30268196361",
+   "reserved": 0.061625099999999995,
+   "settled": 0.00747,
+   "provider": "superlinked",
+   "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+  },
+  {
+   "id": "dd1fbbd0c2764b5aa2caf13f8b910fd3",
+   "reserved": 0.064629,
+   "settled": 0.01355,
+   "provider": "superlinked",
+   "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+  },
+  {
+   "id": "56c1b027bcb649668286b7a895dc513f",
+   "reserved": 0.043856099999999995,
+   "settled": 0.00107,
+   "provider": "superlinked",
+   "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+  },
+  {
+   "id": "ca7199a838924373b32db105c1b78af1",
+   "reserved": 0.044913299999999996,
+   "settled": 0.00228,
+   "provider": "superlinked",
+   "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+  },
+  {
+   "id": "601d11cab4924d7db336450a4c2ed9b7",
+   "reserved": 0.0452361,
+   "settled": 0.00526,
+   "provider": "superlinked",
+   "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+  },
+  {
+   "id": "93f34a5c39f44359bbfec62eb891d662",
+   "reserved": 0.0458364,
+   "settled": 0.00414,
+   "provider": "superlinked",
+   "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+  }
+ ]
+}

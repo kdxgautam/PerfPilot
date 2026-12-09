@@ -1,0 +1,34 @@
+{
+  "kind": "hypothesis_reviews",
+  "advisory": true,
+  "reviews": [
+    {
+      "hypothesis_id": "H1",
+      "category": "reduce_repetition",
+      "root_cause_or_symptom": "root_cause",
+      "caller_purpose": "uniquely_named_symbol needs the set of symbol and applied-function names already present in `exprs` so it can pick a name not colliding with them.",
+      "preconditions": "The merged traversal must yield exactly the same set of Symbol names and AppliedUndef function names as the two separate atoms() calls, for every element type in `exprs`.",
+      "expected_impact": "Removes one of the two per-element traversals: FN-651f02-011 and FN-651f02-013 each contribute ~1,001,000 atoms() calls (3.441 s and 3.407 s edge cumulative) out of FN-651f02-008's 6.848 s cumulative.",
+      "regression_risks": "A combined atoms(Symbol, AppliedUndef) call returns a mixed set, so name extraction must still branch on type; a mistake would change the generated symbol name and thus the solution's free parameters."
+    },
+    {
+      "hypothesis_id": "H2",
+      "category": "algorithm",
+      "root_cause_or_symptom": "root_cause",
+      "caller_purpose": "The listcomps only need the atoms of each element; they do not need the matrix indexing machinery per element.",
+      "preconditions": "The bulk traversal must visit the same element values (including any domain.to_sympy conversion) that the public __getitem__ returns today.",
+      "expected_impact": "Targets FN-651f02-001's 2,005,010 calls (3.02 s self, 8.32 s cumulative) and the 1,001,001 __getitem__ calls from each of FN-651f02-011 (4.494 s) and FN-651f02-013 (4.372 s).",
+      "regression_risks": "Bypassing __getitem__ may skip domain conversion for non-EXRAW domains, changing which atoms are found; also relies on rep internals that other matrix classes may not share."
+    },
+    {
+      "hypothesis_id": "H3",
+      "category": "local",
+      "root_cause_or_symptom": "symptom",
+      "caller_purpose": "Each single-element access needs the element value converted to a SymPy object when the domain is not EXRAW.",
+      "preconditions": "The domain of a given rep does not change between accesses, and the EXRAW decision is equivalent whether computed once per matrix or per access.",
+      "expected_impact": "Removes up to 2,003,000 Domain.__ne__ calls (1.727 s edge cumulative, 0.693 s self) from FN-651f02-001's 8.32 s cumulative, a modest share of the 16.82 s total.",
+      "regression_risks": "Domain equality is not identity for all domain classes; substituting an identity check or a stale cache could mis-handle equivalent domains and skip or add to_sympy conversion."
+    }
+  ],
+  "flags": {}
+}

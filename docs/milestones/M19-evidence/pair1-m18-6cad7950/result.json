@@ -1,0 +1,155 @@
+{
+  "run_id": "6cad7950629b4828bbeb9839219b495d",
+  "status": "accepted",
+  "provider": "superlinked",
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "error_type": null,
+  "error_message": null,
+  "final_verdict": "accepted",
+  "final_speedup": 2.5693611658088993,
+  "final_verification_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/efde722421734dd6a3bbadbe18ab28af/efde722421734dd6a3bbadbe18ab28af/result.json",
+  "baseline_id": "abadbf6fcfc2417ea7d73cdfb2e056b0",
+  "profile_id": "68b254fa57ea4d2ba1b59075e62e5cd4",
+  "index_id": "4505c16e9165e61e17a225aff1e41f36d810d036272fa481917a7490eca01f3c",
+  "investigation": {
+    "bottleneck": "The run is dominated by per-element work on a large matrix: `uniquely_named_symbol` (FN-6cad79-025, 16.90s cumulative) calls `solve` (FN-6cad79-020, 8.52s) and `ones` (FN-6cad79-021, 8.37s), each of which calls `Basic.atoms` (FN-6cad79-008) 1,001,000 times \u2014 2,002,000 atoms calls / 6.89s cumulative, each doing a full `_preorder_traversal` (4,004,000 generator calls). In parallel, every element read goes through `__getitem__` (FN-6cad79-003) \u2192 `_getitem_RepMatrix` (FN-6cad79-001, 2,005,010 calls, 8.42s cumulative, 3.09s self), which re-derives `shape`, re-checks `domain != EXRAW` via a Python-level `Domain.__ne__` (FN-6cad79-004, 2,006,006 calls, 1.74s), and builds a `to_sympy` listcomp (FN-6cad79-002, 1.49s) for each single element.",
+    "observations": [
+      "`uniquely_named_symbol` (FN-6cad79-025) has 1 primitive call but 16.90s cumulative, split almost evenly between `solve` (FN-6cad79-020, 8.52s) and `ones` (FN-6cad79-021, 8.37s).",
+      "`solve` and `ones` each call `atoms` (FN-6cad79-008) exactly 1,001,000 times (2,002,000 total, 6.89s cumulative, 1.74s self).",
+      "`atoms` drives 2,002,000 `_preorder_traversal` generator calls (FN-6cad79-011, 4,004,000 total calls incl. recursion, 1.58s) plus 2,002,000 `<setcomp>` calls (FN-6cad79-007, 4.07s cumulative) and 2,002,000 traversal `__init__`/`__iter__` calls (FN-6cad79-026 0.39s, FN-6cad79-027 0.16s).",
+      "`_getitem_RepMatrix` (FN-6cad79-001) is called 2,005,010 times with 3.09s self and 8.42s cumulative; its only caller is `__getitem__` (FN-6cad79-003), invoked 1,001,001 times each from `solve` and `ones`.",
+      "Per element access, `_getitem_RepMatrix` calls `Domain.__ne__` (FN-6cad79-004) 2,003,000 times (1.74s cumulative), `shape` (FN-6cad79-014) 2,006,009 times (0.27s), `sdm.getitem` (FN-6cad79-010) 2,003,002 times (1.23s), and the `to_sympy` listcomp (FN-6cad79-002) 2,003,000 times (1.49s) which calls `IntegerRing.to_sympy` (FN-6cad79-028) 2,004,000 times (1.02s).",
+      "`builtins.isinstance` (FN-6cad79-012) is called 14,078,244 times (1.01s), with 4,012,036 of those coming from `_getitem_RepMatrix` alone.",
+      "`extract` (FN-6cad79-017) is only called 1,006 times (0.026s), so the slice/tuple branch of `_getitem_RepMatrix` is not the hot path; the flattened-key branch is.",
+      "`_solve` (SRC-6cad79-023) dispatches to `M.gauss_jordan_solve(rhs)` for the default 'GJ' method, and `uniquely_named_symbol` (SRC-6cad79-024) builds `names` via `[i.name for e in exprs for i in e.atoms(Symbol)]` \u2014 one `atoms` call per element of `exprs`."
+    ],
+    "hypotheses": [
+      {
+        "id": "H1",
+        "observation": "`uniquely_named_symbol` (FN-6cad79-025) accounts for 16.90s cumulative from a single call, and its two callees `solve` (FN-6cad79-020) and `ones` (FN-6cad79-021) each invoke `atoms` (FN-6cad79-008) 1,001,000 times, totalling 2,002,000 atoms calls and 6.89s cumulative.",
+        "mechanism": "SRC-6cad79-024 computes `names = set().union([i.name for e in exprs for i in e.atoms(Symbol)] + [i.func.name for e in exprs for i in e.atoms(AppliedUndef)])`, i.e. it calls `atoms` once per element of `exprs`. When `exprs` is a 1001x1001 matrix, that is ~1e6 independent full expression traversals per call site, and the same matrix is scanned twice (Symbol and AppliedUndef), so the cost scales with element count times tree size rather than with the number of distinct subexpressions.",
+        "risk": "Replacing per-element `atoms` with a single traversal over the whole container (or caching per-element atom sets) changes behaviour if elements are mutable or if `atoms` results are expected to be recomputed after in-place mutation; also `AppliedUndef` filtering must still be applied per element to preserve `i.func.name` semantics.",
+        "function_ids": [
+          "f7a59406f8027e864f36f088e02efc229e0ecc3f3881afae2059e2e1d06a700a",
+          "1816c66d65fe6ffe51899fce62b6e94e3b337263143b604a19befac41e26af74",
+          "b347cbe559f727fa94a5afc54f7485db2e2661f02d31c3cab9a09e941ef650cf",
+          "a46c671058315f3b6a06461fd6c1d8bf02f5c4e4cfdcf4bf621d5ae5a09bf5c0",
+          "ff15038585c7f8865a75a133c4eafd83534d85a03568a2adbdf2c3297396a268"
+        ],
+        "chunk_ids": [
+          "d34ff39eebc40de073457dbcd2dbce1a57fb5b283afcd07cf37fda1ca090b66c",
+          "56c8a05d0d2e0809606bd054f1ef0b8ab9f19d1943654ef7d3a9558fc52c5b15",
+          "34e37e7fb83a2de5897334390c656639159b8a514f794646f9ceb1304966dd2b"
+        ]
+      },
+      {
+        "id": "H2",
+        "observation": "`_getitem_RepMatrix` (FN-6cad79-001) runs 2,005,010 times for 8.42s cumulative / 3.09s self, and per call it re-reads `shape` (FN-6cad79-014, 2,006,009 calls), performs a Python-level `domain != EXRAW` through `Domain.__ne__` (FN-6cad79-004, 2,006,006 calls, 1.74s), and builds a `to_sympy` listcomp (FN-6cad79-002, 1.49s) even for single-element integer keys.",
+        "mechanism": "In SRC-6cad79-017 the non-tuple branch recomputes `rows, cols = self.shape`, evaluates `domain != EXRAW` (SRC-6cad79-019 shows `__ne__` is `not self == other`, a full Python method call rather than an identity/attribute test), then always materialises `values` as a list and maps `to_sympy` over it before returning `values[0]`. For scalar keys this allocates a one-element list, a listcomp frame, and a domain comparison per element, so bulk element-wise iteration over a matrix pays fixed Python overhead ~2e6 times.",
+        "risk": "Hoisting the domain check or special-casing scalar keys must preserve the exact exception behaviour (`[][key]` for empty matrices, `IndexError`/`TypeError` propagation) and the `EXRAW` fast path where values are already SymPy objects; caching `shape`/`domain` on the instance risks staleness if `_rep` is replaced.",
+        "function_ids": [
+          "1e891dc9a96930f2bf35924fb77e241239f6a167f48d10e01dcb3daae9b8b035",
+          "6db81886cbae01b5e17cb3a2c083a2c5b5c6adb51a97a2e769c9a418898f997a",
+          "c52b433cee21f233562401993900f39f41fc07098a7d121da10c1e3a21e0910b",
+          "2287831f1b5de8a3caf737dd2a1d3c1107dc5570e7b2a4f8fe19c167499e5f27",
+          "0c5883cdb2bacc8547acdf29ebb58101630f1522798f1e549cf8ee2a519288c0",
+          "99376307be5ae48592cae59029486a0dde6d4a3c1abb7175bff6262dfd2e9c66"
+        ],
+        "chunk_ids": [
+          "ae1d0b7d540d1c13907b3008f6377236bccbb27295830c4ba90e0bb296bdda16",
+          "b892ee7477558adf41adc0129678747aa3bd74b6a3358d5289a345a12333bf6a",
+          "077324a5d9b9facfbd6158de143c37e2e655ee6f7de1e54f88c53dee5d6806bf"
+        ]
+      },
+      {
+        "id": "H3",
+        "observation": "`atoms` (FN-6cad79-008) spends 1.74s in its own frame and 4.07s in the `<setcomp>` (FN-6cad79-007), while the traversal machinery it constructs \u2014 `_preorder_traversal` (FN-6cad79-011, 4,004,000 calls), its `__next__` (FN-6cad79-013, 4,004,000 calls, 2.90s cumulative), `__init__` (FN-6cad79-026) and `__iter__` (FN-6cad79-027) \u2014 adds ~2.9s of generator/iterator overhead for 2,002,000 traversals.",
+        "mechanism": "SRC-6cad79-022 always constructs a `_preorder_traversal` generator and a set comprehension, even when the target is a leaf or a shallow expression; SRC-6cad79-025 shows the generator recursing via `yield from` per argument and checking `isinstance(node, Basic)`/`iterable(node)` at every node. For the many small expressions produced by element-wise matrix access, the fixed cost of building the generator and the per-node `isinstance`/`args` property lookups (SRC-6cad79-026) dominates the actual atom collection.",
+        "risk": "Adding a fast path for nodes without `args` (or short-circuiting when `types` is a single class) must keep the documented semantics for iterable/container nodes and for the `types`-implicit form (`atoms(x)` where `x` is a Symbol), and must not change the returned set for `LatticeOp` nodes that expose `_argset`.",
+        "function_ids": [
+          "a46c671058315f3b6a06461fd6c1d8bf02f5c4e4cfdcf4bf621d5ae5a09bf5c0",
+          "cb0a1c196ee6b05cee72a2cfff9342c9a8bf1ff82327014be25d295e2b09f50b",
+          "ff15038585c7f8865a75a133c4eafd83534d85a03568a2adbdf2c3297396a268",
+          "0d973c14830d101c9027a06d2262090668d620849cf4861d70afa4983c0d7780",
+          "eaf3714f5778c8ef4df114a598b1d69858b0bd9d7fe22698f5e101d18cc4ea1c",
+          "520e1617663c0cf395dd6eed00c69475da0dba4f206fd6ea9874abf1ba7e2b3c"
+        ],
+        "chunk_ids": [
+          "56c8a05d0d2e0809606bd054f1ef0b8ab9f19d1943654ef7d3a9558fc52c5b15",
+          "34e37e7fb83a2de5897334390c656639159b8a514f794646f9ceb1304966dd2b",
+          "64e109c3237744e84645333bcd6d787f515d74829620570c88b6b13c82ddc154"
+        ]
+      }
+    ],
+    "uncertainty": "The profile gives no caller of `uniquely_named_symbol` (FN-6cad79-025) beyond a single primitive call, and no source for the code that builds the 1001x1001 matrix passed as `exprs`, so the exact call site (and whether `exprs` is a Matrix or a list of expressions) is inferred from the 1,001,000-element counts rather than observed. The split between `solve` and `ones` (8.52s vs 8.37s) suggests two symmetric element-wise scans, but the source of the loop performing them was not supplied. Whether `domain != EXRAW` is always true in this workload (making the `to_sympy` listcomp unconditional) is not directly evidenced; only the call counts are.",
+    "termination_reason": "evidence_ready"
+  },
+  "attempts": [
+    {
+      "patch_digest": "1b919cc5015b51c974ee626e74099f01988ba288ee37a799e3dd77c8991c1b40",
+      "hypothesis_id": "H1",
+      "verdict": "accepted",
+      "reason": "Observed speedup band clears the configured minimum",
+      "speedup": 2.643247476220258,
+      "patch_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/6cad7950629b4828bbeb9839219b495d/c8846af0d72643d7b3506e4cecbc81f4/patch.diff",
+      "verification_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/aca7471ce23f47519c1b535ff511670c/aca7471ce23f47519c1b535ff511670c/result.json"
+    }
+  ],
+  "selected_patch": "diff --git a/sympy/core/symbol.py b/sympy/core/symbol.py\n--- a/sympy/core/symbol.py\n+++ b/sympy/core/symbol.py\n@@ -194,8 +194,12 @@\n     if not is_sequence(exprs):\n         exprs = [exprs]\n-    names = set().union(\n-        [i.name for e in exprs for i in e.atoms(Symbol)] +\n-        [i.func.name for e in exprs for i in e.atoms(AppliedUndef)])\n+    from .traversal import preorder_traversal\n+    names = set()\n+    for i in preorder_traversal(exprs):\n+        if isinstance(i, Symbol):\n+            names.add(i.name)\n+        if isinstance(i, AppliedUndef):\n+            names.add(i.func.name)\n     if modify is None:\n         modify = numbered_string_incr\n     while any(x == compare(s) for s in names):\n",
+  "total_seconds": 454.57261331300106,
+  "report_artifact": "<repo>/artifacts/cli/sympy__sympy-26063/6cad7950629b4828bbeb9839219b495d/6cad7950629b4828bbeb9839219b495d/result.json",
+  "llm_usage": [
+    {
+      "input": 4437,
+      "output": 145,
+      "thinking": 17
+    },
+    {
+      "input": 7593,
+      "output": 903,
+      "thinking": 568
+    },
+    {
+      "input": 11235,
+      "output": 1672,
+      "thinking": 1381
+    },
+    {
+      "input": 13069,
+      "output": 3869,
+      "thinking": 1303
+    },
+    {
+      "input": 2978,
+      "output": 6257,
+      "thinking": 6143
+    },
+    {
+      "input": 3999,
+      "output": 2072,
+      "thinking": 1989
+    },
+    {
+      "input": 5492,
+      "output": 953,
+      "thinking": 873
+    },
+    {
+      "input": 6276,
+      "output": 11449,
+      "thinking": 10601
+    }
+  ],
+  "llm_budget": {
+    "estimated_settled_usd": 1.9449108,
+    "estimated_exposure_usd": 3.2907683,
+    "unknown_charges": 7
+  },
+  "sie_budget": {
+    "settled_usd": 0.9904000000000001,
+    "settled_plus_reserved_usd": 1.120186815,
+    "http_attempts": 1281,
+    "conservative_input_tokens": 78311020,
+    "unknown_charges": 26
+  }
+}
