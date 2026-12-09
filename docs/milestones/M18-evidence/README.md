@@ -47,3 +47,14 @@ Each run directory holds `result.json`, `events.jsonl`, `terminal.txt`, the appr
 `<repo>` and `~`. The patches modify SymPy, which is BSD licensed; see
 [SYMPY-LICENSE.txt](SYMPY-LICENSE.txt). The patches are for review only; none was applied to the
 host repository, and no speedup is claimed.
+
+## E4 candidate review (M18.3)
+
+| Directory | Contents |
+| --- | --- |
+| `e4-audit/` | Differential and SymPy-runner diagnostic scripts and outputs for E4 candidate 1 (identical behavior) |
+| `e5-verification-design.md`, `e5_verify.py` | E5 design, written before measuring, and its operator script |
+| `e5-verification/` | E5 image comparison, approval, pre-run state, full result and raw timing (`baseline_invalid`, CV 5.0011%) |
+
+E5 is a fresh offline verification of an existing AI-generated candidate. It is not an autonomous
+investigation and not an independent confirmation. No verified improvement is claimed.

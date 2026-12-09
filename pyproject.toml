@@ -46,6 +46,8 @@ markers = ["integration: requires local Docker fixture image", "sympy: official 
 [tool.ruff]
 target-version = "py312"
 line-length = 100
+# Recorded evidence scripts are preserved byte for byte (their digests are in SHA256SUMS).
+extend-exclude = ["docs/milestones/*-evidence"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
