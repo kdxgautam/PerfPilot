@@ -88,7 +88,17 @@ FIXED_HYPOTHESIS = {
         "a comparison with the last kept value removes the scan."
     ),
 }
-Mode = Literal["full", "candidate"]
+# "m19_investigation": the investigation phase only, through the M19 wire schema
+# (InvestigationResultReviewed) with the M19 policy text, then host reference and review checks.
+Mode = Literal["full", "candidate", "m19_investigation"]
+
+
+def investigation_prompt(mode: str) -> str:
+    if mode != "m19_investigation":
+        return INVESTIGATION_PROMPT
+    from perfpilot.agents.investigation_policy import POLICY
+
+    return INVESTIGATION_PROMPT + "\n\n" + POLICY
 
 
 def scenario_sha256(mode: Mode = "full") -> str:
@@ -99,7 +109,7 @@ def scenario_sha256(mode: Mode = "full") -> str:
             "fixed_hypothesis": FIXED_HYPOTHESIS if mode == "candidate" else None,
             "source": SYNTHETIC_SOURCE,
             "workload": WORKLOAD,
-            "investigation": INVESTIGATION_PROMPT,
+            "investigation": investigation_prompt(mode),
             "candidate": CANDIDATE_PROMPT,
             "tools": [INVESTIGATION_TOOLS, CANDIDATE_TOOLS],
         },
@@ -381,6 +391,33 @@ async def smoke_model(
     started = time.monotonic()
     try:
         hypothesis: Any = SimpleNamespace(**FIXED_HYPOTHESIS)
+        if mode == "m19_investigation":
+            from perfpilot.agents.investigation_policy import bind_reviews
+            from perfpilot.schemas.optimization import InvestigationResultReviewed
+
+            prompt = investigation_prompt(mode).format(workload=WORKLOAD, fn=tools.fn)
+            wire = await provider.respond(
+                prompt, InvestigationResultReviewed, tools, INVESTIGATION_TOOLS, 4, 4
+            )
+            assert isinstance(wire, InvestigationResultReviewed)
+            canonical = wire.canonical()
+            problems = tools.validate(canonical)
+            empty_graph: Any = SimpleNamespace(report=SimpleNamespace(edges=[]))
+            bound, flags = bind_reviews(canonical.hypotheses, wire.reviews, empty_graph, set())
+            # Edge flags need a profile graph; the synthetic fixture has none.
+            flags = {
+                k: [f for f in v if f != "no_cited_caller_callee_edge"] for k, v in flags.items()
+            }
+            record["phases"]["investigation"] = {
+                "schema": "InvestigationResultReviewed",
+                "schema_valid": True,
+                "reference_problems": problems,
+                "reviews_bound": sorted(bound),
+                "review_flags": {k: v for k, v in flags.items() if v},
+                "categories": sorted({r.category for r in bound.values()}),
+                "result": wire.model_dump(),
+            }
+            record["status"] = "completed"
         if mode == "full":
             prompt = INVESTIGATION_PROMPT.format(workload=WORKLOAD, fn=tools.fn)
             investigation = await provider.respond(
@@ -394,37 +431,8 @@ async def smoke_model(
                 "result": investigation.model_dump(),
             }
             hypothesis = investigation.hypotheses[0] if investigation.hypotheses else None
-        candidate_started = provider.requests
-        candidate = await provider.respond(
-            CANDIDATE_PROMPT.format(
-                hypothesis_id=hypothesis.id if hypothesis else "h1",
-                mechanism=hypothesis.mechanism if hypothesis else "Quadratic membership test.",
-                workload=WORKLOAD,
-                src=tools.src,
-                path=SYNTHETIC_PATH,
-            ),
-            CandidateProposal,
-            tools,
-            CANDIDATE_TOOLS,
-            2,
-            provider.requests + 3,
-        )
-        assert isinstance(candidate, CandidateProposal)
-        patch_problems = validate_patch(candidate.patch)
-        phase_billing = provider.billing[candidate_started:]
-        record["phases"]["candidate"] = {
-            "schema_valid": True,
-            "hypothesis_matches": hypothesis is not None
-            and candidate.hypothesis_id == hypothesis.id,
-            "patch_lines": len(candidate.patch.split("\n")) - 1,
-            "patch_valid": not patch_problems,
-            "patch_problems": patch_problems,
-            "requests": len(phase_billing),
-            "latency_seconds": round(sum(b.get("latency_seconds", 0) for b in phase_billing), 3),
-            "output_tokens": sum(b.get("completion_tokens") or 0 for b in phase_billing),
-            "result": candidate.model_dump(),
-        }
-        record["status"] = "completed"
+        if mode != "m19_investigation":
+            await candidate_phase(record, provider, tools, hypothesis)
     except Exception as error:  # a compatibility finding, recorded without content
         record["status"] = "failed"
         record["error"] = {"type": type(error).__name__, "message": str(error)[:300]}
@@ -437,6 +445,41 @@ async def smoke_model(
         await provider.close()
     record["stop"] = any(m in record.get("error", {}).get("message", "") for m in STOP_MARKERS)
     return record
+
+
+async def candidate_phase(
+    record: dict[str, Any], provider: Any, tools: Any, hypothesis: Any
+) -> None:
+    candidate_started = provider.requests
+    candidate = await provider.respond(
+        CANDIDATE_PROMPT.format(
+            hypothesis_id=hypothesis.id if hypothesis else "h1",
+            mechanism=hypothesis.mechanism if hypothesis else "Quadratic membership test.",
+            workload=WORKLOAD,
+            src=tools.src,
+            path=SYNTHETIC_PATH,
+        ),
+        CandidateProposal,
+        tools,
+        CANDIDATE_TOOLS,
+        2,
+        provider.requests + 3,
+    )
+    assert isinstance(candidate, CandidateProposal)
+    patch_problems = validate_patch(candidate.patch)
+    phase_billing = provider.billing[candidate_started:]
+    record["phases"]["candidate"] = {
+        "schema_valid": True,
+        "hypothesis_matches": hypothesis is not None and candidate.hypothesis_id == hypothesis.id,
+        "patch_lines": len(candidate.patch.split("\n")) - 1,
+        "patch_valid": not patch_problems,
+        "patch_problems": patch_problems,
+        "requests": len(phase_billing),
+        "latency_seconds": round(sum(b.get("latency_seconds", 0) for b in phase_billing), 3),
+        "output_tokens": sum(b.get("completion_tokens") or 0 for b in phase_billing),
+        "result": candidate.model_dump(),
+    }
+    record["status"] = "completed"
 
 
 async def run_smoke(
@@ -454,6 +497,17 @@ async def run_smoke(
         if record["stop"]:
             break
     return records
+
+
+def investigation_valid(record: dict[str, Any]) -> bool:
+    phase = record["phases"].get("investigation")
+    if not phase or phase.get("reference_problems") or not phase["result"].get("hypotheses"):
+        return False
+    hypotheses = {h["id"] for h in phase["result"]["hypotheses"]}
+    if "reviews_bound" in phase:
+        flags = phase.get("review_flags", {})
+        return set(phase["reviews_bound"]) == hypotheses and not flags.get("_result")
+    return True
 
 
 def summarize(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -476,6 +530,8 @@ def summarize(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 ),
                 "output_tokens": sum(b.get("completion_tokens") or 0 for b in billing),
                 "patch_valid": r["phases"].get("candidate", {}).get("patch_valid", False),
+                # M19 wire-schema smoke: references resolve, every hypothesis has its review.
+                "investigation_valid": investigation_valid(r),
                 "stop": r["stop"],
             }
         )

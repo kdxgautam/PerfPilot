@@ -96,7 +96,7 @@ async def prepare(
             llm_exposure_usd=llm,
             combined_ceiling=SUPERLINKED_COMBINED_CEILING,
             basis={"llm_exposure_usd": llm, "combined_superlinked_exposure_usd": combined},
-            mode="candidate" if mode == "candidate" else "full",
+            mode=mode if mode in {"candidate", "m19_investigation"} else "full",  # type: ignore[arg-type]
         )
     except ValueError as error:
         raise Refused(str(error)) from None
@@ -191,7 +191,12 @@ async def execute(approval: Path, reporter: Reporter, rt: SmokeRuntime) -> int:
         ],
     )
     passed = all(
-        r["status"] == "completed" and (auth.mode == "full" or r["patch_valid"])
+        r["status"] == "completed"
+        and (
+            r["investigation_valid"]
+            if auth.mode == "m19_investigation"
+            else auth.mode == "full" or r["patch_valid"]
+        )
         for r in document["summary"]
     )
     code = ExitCode.OK if passed else ExitCode.INCONCLUSIVE
@@ -205,9 +210,18 @@ async def smoke(
     reporter: Reporter,
     rt: SmokeRuntime,
     candidate_only: bool = False,
+    m19_investigation: bool = False,
 ) -> int:
+    if candidate_only and m19_investigation:
+        raise Refused("Choose --candidate-only or --m19-investigation, not both")
     if approval is None:
-        return await prepare(contracts, reporter, rt, "candidate" if candidate_only else "full")
-    if contracts or candidate_only:
-        raise Refused("--model-contract and --candidate-only apply only to a new smoke preflight")
+        mode = (
+            "candidate" if candidate_only else "m19_investigation" if m19_investigation else "full"
+        )
+        return await prepare(contracts, reporter, rt, mode)
+    if contracts or candidate_only or m19_investigation:
+        raise Refused(
+            "--model-contract, --candidate-only and --m19-investigation apply only to a new "
+            "smoke preflight"
+        )
     return await execute(approval, reporter, rt)

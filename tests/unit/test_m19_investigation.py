@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from test_agent_recovery import run
 from test_opportunities import profiled, report_from, solve_unused
 from test_optimization import (
@@ -586,3 +587,94 @@ async def test_tool_history_exhaustion_is_explicit_and_bounded_under_m19_schema(
     assert EXHAUSTED_TOOLS_INSTRUCTION in client.calls[1]["messages"][-1]["content"]
     assert len(client.calls) == 2  # no further tool round after exhaustion
     await model.close()
+
+
+class WireClient:
+    """Fake Superlinked client: two tool rounds, then an M19 reviewed investigation answer."""
+
+    def __init__(self, review=True):
+        self.calls, self.review, self.closed = [], review, False
+        self.chat = SimpleNamespace(
+            completions=SimpleNamespace(with_raw_response=SimpleNamespace(create=self.create))
+        )
+
+    async def create(self, **kwargs):
+        from test_superlinked_provider import Raw, completion, tool_call
+
+        self.calls.append(kwargs)
+        text = json.dumps(kwargs["messages"])
+        headers = {"X-SIE-Credits-Debited": "20"}
+        fn = re.search(r"FN-[0-9a-f]{6}-\d{3}", text)[0]
+        if "response_format" in kwargs:
+            assert kwargs["response_format"]["json_schema"]["name"] == "investigationresultreviewed"
+            src = re.search(r"SRC-[0-9a-f]{6}-\d{3}", text)[0]
+            wire = reviewed("H1").model_dump()
+            wire["hypotheses"][0].update(function_ids=[fn], chunk_ids=[src])
+            if not self.review:
+                wire["reviews"] = []
+            return Raw(completion(content=json.dumps(wire)), headers)
+        rounds = sum(1 for m in kwargs["messages"] if m["role"] == "tool")
+        if rounds == 0:
+            call = tool_call("c1", "get_profile", json.dumps({"runtime_id": fn}))
+        elif rounds == 1:
+            src = re.search(r"SRC-[0-9a-f]{6}-\d{3}", text)[0]
+            call = tool_call("c2", "read_source", json.dumps({"source_ref": src}))
+        else:
+            return Raw(completion(content="done"), headers)
+        return Raw(completion(calls=[call], finish="tool_calls"), headers)
+
+    async def close(self):
+        self.closed = True
+
+
+@pytest.mark.parametrize("review", [True, False])
+def test_m19_investigation_smoke_uses_the_wire_schema(tmp_path, capsys, review):
+    from test_model_smoke import Smoke
+    from test_model_smoke import approve as approve_smoke
+
+    from perfpilot.agents.combined_budget import CombinedCeiling
+    from perfpilot.agents.superlinked_provider import SuperlinkedProvider
+    from perfpilot.cli.codes import ExitCode
+    from perfpilot.evaluation.smoke import SmokeAuthorization, scenario_sha256
+
+    smoke = Smoke(tmp_path)
+    clients = []
+
+    def make_provider(paths, auth):
+        def make(contract, run_usd):
+            clients.append(WireClient(review))
+            return SuperlinkedProvider(
+                "offline",
+                contract,
+                combined=CombinedCeiling(paths.retrieval / "index.sqlite", paths.ledger, 20.0),
+                ledger=paths.ledger,
+                run_limit=run_usd,
+                cumulative_limit=auth.llm_cumulative_usd,
+                client=clients[-1],
+            )
+
+        return make
+
+    smoke.rt.make_provider = make_provider
+    code, out = smoke.main(
+        capsys, "--m19-investigation", "--model-contract", str(smoke.contract_files[0])
+    )
+    assert code == ExitCode.REFUSED
+    manifest = Path(out["approval_request"]["manifest"])
+    auth = SmokeAuthorization.model_validate_json(manifest.read_text())
+    assert auth.mode == "m19_investigation" and auth.scenario_sha256 == scenario_sha256(auth.mode)
+    assert auth.scenario_sha256 != scenario_sha256("full") and auth.total_usd <= 0.25
+    code, result = smoke.main(capsys, "--approval", str(approve_smoke(manifest)))
+    record = json.loads(Path(result["evidence"]).read_text())["models"][0]
+    phase = record["phases"]["investigation"]
+    assert (
+        list(record["phases"]) == ["investigation"]
+        and phase["schema"] == "InvestigationResultReviewed"
+    )
+    assert policy.POLICY in clients[0].calls[0]["messages"][0]["content"]
+    if review:
+        assert code == ExitCode.OK and phase["reviews_bound"] == ["H1"]
+        assert phase["reference_problems"] == [] and result["summary"][0]["investigation_valid"]
+    else:
+        assert code == ExitCode.INCONCLUSIVE and not result["summary"][0]["investigation_valid"]
+        assert phase["review_flags"] == {"H1": ["missing_review"]}

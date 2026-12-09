@@ -197,6 +197,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="smoke candidate generation only, from a fixed synthetic hypothesis",
     )
+    smoke.add_argument(
+        "--m19-investigation",
+        action="store_true",
+        help="smoke the investigation phase through the M19 reviewed wire schema",
+    )
     report = repo_commands.add_parser(
         "report",
         parents=[common, with_artifacts],
@@ -290,6 +295,7 @@ def dispatch(
                 reporter,
                 live or SmokeRuntime(paths=paths),
                 args.candidate_only,
+                args.m19_investigation,
             ),
             reporter,
         )
