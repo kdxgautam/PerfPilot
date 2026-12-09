@@ -394,3 +394,5 @@ a.chip:hover { text-decoration: underline; }
 .live-run { grid-template-columns: minmax(0, 1fr); }
 .live-run > *, .story li > div, .annotation > * { min-width: 0; }
 .annotation a, .story code { overflow-wrap: anywhere; word-break: break-word; }
+.related { grid-template-columns: minmax(0, 1fr); }
+.related .pill { white-space: normal; max-width: 100%; }
