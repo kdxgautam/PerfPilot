@@ -1,7 +1,7 @@
 Workflow: Performance engineers profile Python code, locate hot paths, propose changes, and rerun tests and benchmarks by hand.<br>
 Input: An operator-approved repository snapshot, reproducible workload, covering tests, and execution and inference budgets.<br>
 Action: PerfPilot investigates runtime evidence, retrieves source with Superlinked SIE, and proposes bounded source patches for isolated verification and human review.<br>
-Proof: Three real SymPy evaluations reached candidate verification; two optimizations passed independent confirmation, while the third was inconclusive and was not accepted.
+Proof: Three real SymPy evaluations reached candidate verification; two optimizations passed independent confirmation, while the third was inconclusive and was not accepted. A later fully Superlinked-powered run (DeepSeek V4.1 Flash generation plus SIE retrieval) produced an independently verified, audited 2.106× speedup on SymPy 26063.
 
 # PerfPilot
 
@@ -17,7 +17,8 @@ PerfPilot is a bounded autonomous performance engineering agent for approved Pyt
 | Source discovery Recall@10 | **37.50% BM25 → 94.44% dense SIE**, across 12 frozen queries |
 | Separate live repeat of `sympy__sympy-26063` (M14) | **1.924×** independently verified, 6.22 s → 3.23 s; not counted as a fourth case |
 | Custom repository validation (M15–M17) | python-tabulate and sqlparse: 5 approved live investigations, **0 independently verified** (2 inconclusive, 2 without a candidate, 1 with two candidates verified and no significant improvement); separate from the three cases |
-| Product validation | **759 passing tests** after M17: 713 unit, 38 Docker integration, 8 frontend |
+| Fully Superlinked-powered run (M19 Stage 1) | **2.106×** independently verified on `sympy__sympy-26063` with DeepSeek V4.1 Flash high (6.159 s → 2.924 s); differential audit matched; **$0.06941** total recorded inference |
+| Product validation | **877 passing tests** at the M19 release: 831 unit, 38 Docker integration, 8 frontend |
 
 The retrieval comparison measures code discovery on a frozen query set. It does **not** establish that SIE alone caused the downstream benchmark speedups. The four-way ablation, including lexical wins and ranking regressions, is in the [evaluation report](docs/evaluation.md).
 
@@ -28,6 +29,10 @@ The retrieval comparison measures code discovery on a frozen query set. It does 
 3. One LangGraph workflow lets an investigation role form evidence-linked hypotheses and an optimization role propose up to three patches. The host validates tool arguments and diffs and blocks prohibited operations.
 4. Each candidate is checked in a fresh container. Acceptance requires correctness, stable measurements, a conservative observed speedup band above the 1.05× minimum, and independent confirmation of the exact patch against a refreshed baseline. Rejection feedback may return to investigation or candidate generation.
 5. The result and complete verdict remain available for human review. External application is a separate decision.
+
+Generation can use OpenAI, Gemini or a Superlinked model contract (M18). The opt-in M19 policy adds deterministic caller-chain analysis of the profile and structured call-context tools, so the agent asks why expensive work happens before optimizing the hotspot itself.
+
+**Release validation (M19):** 831 unit, 38 Docker integration and 8 frontend tests pass, with ruff, mypy and `uv build` clean. The default `m18` policy reproduces the M18 prompts and tool outputs exactly. Timing-sensitive Docker tests can fail on a loaded host; the M18 release recorded two such baseline-variation failures, and none occurred in the M19 runs.
 
 See the [architecture diagram](docs/architecture.md), [measurement and case results](docs/evaluation.md), and [reproduction guide](docs/reproduction.md).
 
@@ -40,6 +45,37 @@ See the [architecture diagram](docs/architecture.md), [measurement and case resu
 | `sympy__sympy-24884` — assumptions inference | **Dependency-corrected NumPy 1.26.4** image | 1,925 passing tests | **1.049× initial point estimate only**; observed band 0.978–1.142× crosses the threshold, so **inconclusive**. No independent confirmation. |
 
 The geometric mean is **1.605× across the two independently verified cases only**. The third case remains in the denominator for the **2/3** real-task success rate. Its original official image failed the untouched baseline; the corrected evaluation is labeled separately. A controlled live fixture also remains inconclusive. No historical reference solution was used as a PerfPilot result.
+
+## Fully Superlinked-powered result (M18–M19)
+
+PerfPilot can now use Superlinked for generation as well as retrieval. In M19 Stage 1, DeepSeek V4.1
+Flash with high reasoning, served by Superlinked SIE Serverless, ran the whole autonomous workflow
+on `sympy__sympy-26063` with SIE retrieval over the cached index, under the opt-in
+`investigation_policy="m19"`.
+
+| Measure | Result |
+| --- | --- |
+| Host verdict | **accepted**; independent confirmation against a fresh baseline at **2.106×** |
+| Fresh baseline → candidate | **6.159 s → 2.924 s** median; observed speedup band **2.007–2.219×** |
+| Protected correctness | **457** tests passed in candidate and final verification |
+| Additional audit | **307** differential cases identical to the original; **655** upstream SymPy tests and **28** doctests passed on both versions |
+| Recorded inference cost | **$0.06941**: $0.06724 generation (12 requests, settled from Superlinked billing headers) plus $0.00217 SIE retrieval |
+
+Limitations:
+- This is one stochastic run. M19 is not shown to be better than the default M18 policy: in one
+  matched pair on the same task, the M18-policy run was confirmed at **2.569×** and the M19-policy
+  run at 1.881×.
+- The 2.569× M18-arm candidate is **not semantically equivalent** to the original. In the same
+  differential diagnostic, two cases differ: non-`Basic` and string inputs no longer raise
+  `AttributeError`. The protected tests do not cover this.
+- The Stage 1 patch is labeled with its `eliminate` hypothesis, but it implements a single
+  name traversal and a scalar indexing fast path. The elimination hypothesis was not implemented.
+- An earlier GPT-6.2 Sol candidate (M18 E4) measured about 148× in one verification, but it was
+  **inconclusive** and its re-verification ended with `baseline_invalid`. It remains **unverified**,
+  and no speedup is claimed for it.
+
+Details: [M19](docs/milestones/M19.md), [M19 release summary](docs/milestones/M19-release.md),
+[Superlinked provider](docs/superlinked-provider.md) and [M18](docs/milestones/M18.md).
 
 ## Explore the historical evidence offline
 
@@ -102,6 +138,37 @@ uv run perfpilot serve                                    # read-only viewer on 
 - **Platform:** Linux with a Linux Docker Engine. Native Windows execution is unsupported and has not been validated; the measurement lock uses `fcntl`.
 - **Details:** see [M13](docs/milestones/M13.md) and, for live runs, [M14](docs/milestones/M14.md).
 
+### Live quick start: Superlinked generation and the M19 policy
+
+The `--provider` default is still `gemini`. Superlinked generation is selected explicitly through an
+operator model contract, and the M19 investigation policy is opt-in (`m18` is the default). Every
+live run is a free preflight that writes a pending single-use manifest. You review and approve it,
+then execute it; the run repeats every identity, catalog and budget check before any paid request.
+
+```sh
+# Free compatibility check of a model contract (synthetic fixture, single-use manifest)
+uv run perfpilot models smoke --model-contract examples/models/deepseek-v4.1-flash-high.json
+# Free preflight for a live run (writes artifacts/cli/authorizations/<id>.json)
+uv run perfpilot optimize --task sympy__sympy-26063 --live --provider superlinked \
+  --model-contract examples/models/deepseek-v4.1-flash-high.json --llm-run-usd 2 \
+  --investigation-policy m19
+# After reviewing the manifest and setting "authorization_status": "approved"
+uv run perfpilot optimize --task sympy__sympy-26063 --live \
+  --approval artifacts/cli/authorizations/<id>.json
+```
+
+- **Providers:** OpenAI `gpt-6.2-sol` (medium) is the reference provider; DeepSeek V4.1 Flash high
+  through Superlinked is experimental; GLM-5.4 is deferred. A model contract pins the model,
+  reasoning, timeout, price basis and catalog digest. An unpublished price must be an
+  operator-declared ceiling, and settlement uses only Superlinked's billing header.
+- **Spending:** every SIE and Superlinked generation reservation passes a combined $20 Superlinked
+  ceiling under one file lock. The LLM ceilings ($10 per run, $20 cumulative) still apply, and
+  unresolved reservations always count.
+- **M19 policy:** host-computed caller-chain leads (labeled as inferred), structured
+  `get_profile` and `get_call_context` views, an inline advisory self-review, outcome-aware
+  hypothesis selection and a caller-context discovery query. It adds no model requests. Under
+  `m18`, prompts, tool outputs and selection are unchanged.
+
 ## Custom Python repositories (M15)
 
 PerfPilot can also investigate a Python repository you choose. You describe it in a TOML file
@@ -115,7 +182,7 @@ uv run perfpilot repo check   --config examples/custom/tabulate/perfpilot.toml  
 uv run perfpilot profile      --config F [--approval A]     # baseline profile
 uv run perfpilot verify       --config F --patch P [--approval A]
 uv run perfpilot repo index   --config F [--image-approval S] [--approval M]   # SIE indexing
-uv run perfpilot optimize     --config F --live [--provider openai] [--approval M]
+uv run perfpilot optimize     --config F --live [--provider openai|superlinked --model-contract C] [--investigation-policy m19] [--approval M]
 uv run perfpilot repo report  --config F --run RUN_ID      # standalone report, no execution
 ```
 
@@ -153,7 +220,7 @@ uv run perfpilot repo report  --config F --run RUN_ID      # standalone report, 
 
 Agents receive bounded search and source tools, not an arbitrary shell or filesystem. Candidate patches can change approved existing source files only inside isolated evaluation environments. Tests, trusted workload configuration, evaluation resources, and host repository files are protected. Model findings are labeled as model generated; host workflow state supplies authoritative verdicts and termination reasons. Ten simulated adversarial probes exercised specific denials, and the 24884 run recorded a real duplicate-patch denial. These controls do not establish comprehensive malicious-code or prompt-injection resistance. The Docker runner is not a public hostile-code sandbox.
 
-Current scope is the approved SymPy benchmarks, the controlled fixture and operator-configured repositories (M15), not unattended repository onboarding or production deployment. Live optimization runs from the CLI for `sympy__sympy-26063` with a single-use operator authorization; the dashboard does not launch runs. The public viewer is read-only. New source transmission, inference spending and external patch application require separate operator decisions.
+Current scope is the approved SymPy benchmarks, the controlled fixture and operator-configured repositories (M15), not unattended repository onboarding or production deployment. Model findings and self-reviews are advisory; only host verification decides a verdict. Live optimization runs from the CLI for `sympy__sympy-26063` with a single-use operator authorization; the dashboard does not launch runs. The public viewer is read-only. New source transmission, inference spending and external patch application require separate operator decisions.
 
 ## Repository guide
 
@@ -161,8 +228,9 @@ Current scope is the approved SymPy benchmarks, the controlled fixture and opera
 - `frontend/`: React investigation workspace.
 - `demo/evidence/`: portable recorded evidence with manifest hashes and SymPy license.
 - `examples/custom/`: operator repository configs (fixture, python-tabulate and sqlparse).
+- `examples/models/`: Superlinked model contracts (DeepSeek V4.1 Flash experimental; GLM models deferred).
 - `tests/`: unit and Docker integration suites.
-- `docs/`: [architecture](docs/architecture.md), [evaluation](docs/evaluation.md), [reproduction](docs/reproduction.md), [custom repositories](docs/custom-repositories.md), [submission materials](docs/submission.md), [roadmap](docs/roadmap.md), and milestone evidence.
+- `docs/`: [architecture](docs/architecture.md), [evaluation](docs/evaluation.md), [reproduction](docs/reproduction.md), [custom repositories](docs/custom-repositories.md), [Superlinked provider](docs/superlinked-provider.md), [submission materials](docs/submission.md), [roadmap](docs/roadmap.md), and milestone evidence.
 
 PerfPilot is [MIT licensed](LICENSE). Exported SymPy excerpts and generated diffs are accompanied by the [SymPy license](demo/evidence/SYMPY-LICENSE.txt) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
