@@ -1,0 +1,16 @@
+Stage 1 was not started. Host conditions at the planned start:
+
+Wednesday 09 December 2026 01:29:22 PM UTC
+ 18:59:22 up  7:11,  1 user,  load average: 3.64, 3.77, 3.01
+     12 powersave
+%CPU COMMAND
+38.1 code
+20.3 code
+ 9.5 kwin_wayland
+ 8.8 QtWebEngineProc
+ 6.1 zapzap
+git-affinity-postgres Up 3 hours (healthy)
+96928b0b-2992-4f6a-81b0-6a11ade0c7b2
+
+AC adapter: offline (ACAD online=0); battery BAT1: Discharging; energy_performance_preference: balance_power.
+E1-E4 ran with the performance governor on AC power. No Stage 1 preflight, manifest or paid request was made.

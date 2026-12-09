@@ -1,0 +1,344 @@
+{
+  "kind": "perfpilot_model_smoke_evidence",
+  "authorization_id": "ddd087e9a6164cbbbde17d1fb528668c",
+  "mode": "m19_investigation",
+  "scenario_sha256": "48486bce2f27bca0228089569655bdca2b7bec26d8d09c90dfffb8ead5ff3418",
+  "total_cap_usd": 0.12,
+  "recorded_at": "2026-12-09T13:29:05.026618+00:00",
+  "summary": [
+    {
+      "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "status": "completed",
+      "requests": 4,
+      "billed_requests": 4,
+      "unresolved": 0,
+      "actual_usd": 0.00923,
+      "contract_price_usd": 0.0092046,
+      "max_latency_seconds": 17.387,
+      "output_tokens": 5731,
+      "patch_valid": false,
+      "investigation_valid": true,
+      "stop": false
+    }
+  ],
+  "models": [
+    {
+      "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "reasoning_effort": "high",
+      "structured_reasoning_effort": "high",
+      "price_basis": "published",
+      "contract_prices_usd_per_million": [
+        0.3,
+        1.2
+      ],
+      "max_output_tokens": 32768,
+      "run_cap_usd": 0.12,
+      "request_timeout_seconds": 90,
+      "mode": "m19_investigation",
+      "phases": {
+        "investigation": {
+          "schema": "InvestigationResultReviewed",
+          "schema_valid": true,
+          "reference_problems": [],
+          "reviews_bound": [
+            "H1-compare-to-last",
+            "H2-seen-set"
+          ],
+          "review_flags": {},
+          "categories": [
+            "algorithm"
+          ],
+          "result": {
+            "bottleneck": "FN-8e11b1-001 (dedupe_sorted, synthetic/dedupe.py:4) accounts for cumulative_share 0.97 and self_share 0.95, with the hot line `if value not in result:` (SRC-8e11b1-001 line 6). That membership test is a linear scan of the `result` list executed once per input element, even though line 5 (`for value in sorted(values)`) has already sorted the input so that duplicates are adjacent. On the stated workload [i % 500 for i in range(20_000)] this is 20,000 scans over a result that grows to 500 entries, i.e. roughly 9-10 million element comparisons, versus ~20,000 single comparisons if the sort invariant were exploited. The cost is therefore not inherent to each call; it comes from the chosen membership data structure.",
+            "observations": [
+              "FN-8e11b1-001 is called once, with cumulative_share 0.97 and self_share 0.95, so nearly all time is spent inside the function body rather than in callees.",
+              "The profile attributes the hotspot to the single line `if value not in result:` (SRC-8e11b1-001 line 6).",
+              "SRC-8e11b1-001 shows `result` is a plain list and membership is tested with `in`, which is an O(len(result)) scan, not a constant-time lookup.",
+              "Line 5 of SRC-8e11b1-001 sorts the input before iterating, so equal values are contiguous and the only possible duplicate of the current value is the last appended one.",
+              "The function's documented contract (SRC-8e11b1-001 docstring) is to return the distinct values in ascending order; the sort on line 5 is required for that contract, the repeated list scan is not.",
+              "For the workload [i % 500 for i in range(20_000)] there are 20,000 elements and 500 distinct values, each repeated 40 times, so the scan is repeated far more often than the number of distinct values.",
+              "The residual cost not attributed to FN-8e11b1-001 (about 3-5%) is consistent with the unavoidable `sorted(values)` call.",
+              "No call-context or caller-source evidence was supplied in this session, so caller requirements beyond the documented contract are not asserted."
+            ],
+            "hypotheses": [
+              {
+                "id": "H1-compare-to-last",
+                "observation": "The hot line `if value not in result:` (SRC-8e11b1-001 line 6) scans the whole `result` list for every one of the 20,000 input elements, producing roughly 9-10 million comparisons on the stated workload, while line 5 has already sorted the input so duplicates are adjacent.",
+                "mechanism": "Because `sorted(values)` on line 5 orders the input ascending, all occurrences of a value are contiguous, so `result[-1]` is the only entry that can equal the current value. Replacing the O(len(result)) list scan with a single comparison against the last appended element reduces membership work from O(n*d) to O(n): about 20,000 comparisons instead of ~9-10 million, removing essentially all of the self_share 0.95 attributed to FN-8e11b1-001 and leaving the sort as the dominant remaining cost.",
+                "risk": "The optimization depends on the sort invariant of line 5; if that sort were removed or the iteration changed to unsorted input, duplicates would leak into the result. Elements must also support `==`/`!=` consistently with the sort order, which `sorted` plus the existing `in` test already require. Unhashable-but-orderable elements keep working, unlike a set-based variant.",
+                "function_ids": [
+                  "FN-8e11b1-001"
+                ],
+                "chunk_ids": [
+                  "SRC-8e11b1-001"
+                ]
+              },
+              {
+                "id": "H2-seen-set",
+                "observation": "The same hot line (SRC-8e11b1-001 line 6) performs an O(len(result)) list scan per element, so per-element cost grows with the number of distinct values already seen, up to 500 on the stated workload.",
+                "mechanism": "Using a `set` for the seen-values check gives average O(1) membership, so total work falls from O(n*d) to O(n) and the ~9-10 million list comparisons behind the FN-8e11b1-001 self_share 0.95 become ~20,000 hash lookups. It does not rely on the adjacency invariant, but on this sorted input it does strictly more work per element than the last-value comparison because it pays hashing and an extra allocation of up to 500 entries.",
+                "risk": "Requires all elements to be hashable, a behavior change from the current list-based `in` and `sorted`, which accept unhashable-but-orderable values. Adds O(d) memory and per-element hashing overhead, and pathological hash collisions could degrade membership back toward linear time. Dominated by H1-compare-to-last for this workload.",
+                "function_ids": [
+                  "FN-8e11b1-001"
+                ],
+                "chunk_ids": [
+                  "SRC-8e11b1-001"
+                ]
+              }
+            ],
+            "uncertainty": "Only FN-8e11b1-001's measurements and the complete source of SRC-8e11b1-001 were supplied; no call-context, caller source, or per-edge measurements were retrieved, so the caller's exact requirement is taken from the function's own docstring (distinct values in ascending order) and the possibility of eliminating the de-duplication entirely for some callers is left unasserted. The ~9-10 million comparison figure is an arithmetic estimate from the stated workload (20,000 elements, 500 distinct values, result growing to 500 entries), not a measured count, and the split between the sort and the membership loop is inferred from the 0.95 self_share rather than measured per line.",
+            "termination_reason": "Hotspot explained from the supplied profile and source: the cost is a repeated linear list membership scan made redundant by the sort on line 5, so a better algorithm/data structure addresses the root",
+            "reviews": [
+              {
+                "hypothesis_id": "H1-compare-to-last",
+                "category": "algorithm",
+                "root_cause_or_symptom": "root_cause",
+                "caller_purpose": "Obtain the distinct values of the input in ascending order, as documented in the SRC-8e11b1-001 docstring; no caller source was read, so no requirement beyond that contract is assumed.",
+                "preconditions": "The input is sorted ascending before the loop, which line 5 of SRC-8e11b1-001 guarantees, so duplicate values are adjacent and `result[-1]` is the only possible match; elements compare consistently with the sort order, as `sorted` and the existing `in` test already require.",
+                "expected_impact": "Replaces the O(n*d) membership scans responsible for FN-8e11b1-001 self_share 0.95 and cumulative_share 0.97 with ~20,000 single comparisons instead of roughly 9-10 million on dedupe_sorted([i % 500 for i in range(20_000)]), leaving the unavoidable sort as the dominant remaining cost.",
+                "regression_risks": "Silently reintroduces duplicates if the line 5 sort is ever removed or the iteration becomes unsorted, so the invariant should be documented or asserted; equality semantics shift from list `__contains__` to `!=`, which is equivalent for well-behaved types."
+              },
+              {
+                "hypothesis_id": "H2-seen-set",
+                "category": "algorithm",
+                "root_cause_or_symptom": "root_cause",
+                "caller_purpose": "Same sorted de-duplication contract from the SRC-8e11b1-001 docstring; no caller source was read, so no stronger requirement is claimed.",
+                "preconditions": "All input elements are hashable and hash-consistent with the ordering produced by line 5 of SRC-8e11b1-001; adjacency of duplicates is not required for correctness.",
+                "expected_impact": "Would also remove the ~9-10 million list scans behind the FN-8e11b1-001 self_share 0.95 hot line by turning them into ~20,000 average O(1) hash lookups, but is dominated by H1-compare-to-last because it pays extra allocation and hashing for ordering robustness the sorted input does not need.",
+                "regression_risks": "Narrows accepted input types to hashable values, raising TypeError where the current list-based check succeeds; adds O(d) memory and per-element hashing overhead; hash collisions could degrade membership toward linear time."
+              }
+            ]
+          }
+        }
+      },
+      "status": "completed",
+      "elapsed_seconds": 32.695,
+      "tool_trace": [
+        {
+          "tool": "get_profile",
+          "argument": "FN-8e11b1-001",
+          "ok": true
+        },
+        {
+          "tool": "read_source",
+          "argument": "SRC-8e11b1-001",
+          "ok": true
+        }
+      ],
+      "requests": 4,
+      "billing": [
+        {
+          "phase": "tool_round",
+          "reasoning_effort": "high",
+          "input_bytes": 3940,
+          "max_output_tokens": 32768,
+          "reservation_usd": 0.0417324,
+          "latency_seconds": 4.035,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "39",
+          "x-sie-credits-debited-decimal": "39.000000",
+          "x-sie-request-id": "01a25afd-d912-7110-8851-5534c542a649",
+          "x-sie-units-input-tokens": "1030",
+          "x-sie-units-cached-input-tokens": "0",
+          "x-sie-units-output-tokens": "60",
+          "x-sie-upstream": "sie-relay",
+          "prompt_tokens": 1030,
+          "completion_tokens": 60,
+          "reasoning_tokens": 0,
+          "cached_tokens": 0,
+          "usage_reported": true,
+          "contract_price_usd": 0.000381,
+          "finish_reason": "tool_calls",
+          "tool_calls": 1,
+          "content_chars": 0,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.00039
+        },
+        {
+          "phase": "tool_round",
+          "reasoning_effort": "high",
+          "input_bytes": 4486,
+          "max_output_tokens": 32768,
+          "reservation_usd": 0.0418962,
+          "latency_seconds": 0.996,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "42",
+          "x-sie-credits-debited-decimal": "42.000000",
+          "x-sie-request-id": "01a25afd-de21-7350-b96e-07c357998307",
+          "x-sie-units-input-tokens": "1186",
+          "x-sie-units-cached-input-tokens": "1024",
+          "x-sie-units-output-tokens": "53",
+          "x-sie-upstream": "sie-relay",
+          "prompt_tokens": 1186,
+          "completion_tokens": 53,
+          "reasoning_tokens": 4,
+          "cached_tokens": 1024,
+          "usage_reported": true,
+          "contract_price_usd": 0.0004194,
+          "finish_reason": "tool_calls",
+          "tool_calls": 1,
+          "content_chars": 0,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.00042
+        },
+        {
+          "phase": "tool_round",
+          "reasoning_effort": "high",
+          "input_bytes": 5258,
+          "max_output_tokens": 32768,
+          "reservation_usd": 0.0421278,
+          "latency_seconds": 17.387,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "467",
+          "x-sie-credits-debited-decimal": "467.000000",
+          "x-sie-request-id": "01a25afd-e2aa-7ee3-8597-ba8a53f27bbb",
+          "x-sie-units-input-tokens": "1371",
+          "x-sie-units-cached-input-tokens": "0",
+          "x-sie-units-output-tokens": "3544",
+          "x-sie-upstream": "sie-relay",
+          "prompt_tokens": 1371,
+          "completion_tokens": 3544,
+          "reasoning_tokens": 1041,
+          "cached_tokens": 0,
+          "usage_reported": true,
+          "contract_price_usd": 0.0046641,
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 10036,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.00467
+        },
+        {
+          "phase": "structured",
+          "reasoning_effort": "high",
+          "input_bytes": 18749,
+          "max_output_tokens": 32768,
+          "reservation_usd": 0.0461751,
+          "latency_seconds": 10.138,
+          "http_status": 200,
+          "sie_header_names": [
+            "x-sie-credits-debited",
+            "x-sie-credits-debited-decimal",
+            "x-sie-execution-binding-sha256",
+            "x-sie-execution-identity-sha256",
+            "x-sie-key-id",
+            "x-sie-ratelimit-concurrency",
+            "x-sie-ratelimit-rps",
+            "x-sie-request-id",
+            "x-sie-served-by",
+            "x-sie-server-version",
+            "x-sie-units-cached-input-tokens",
+            "x-sie-units-input-tokens",
+            "x-sie-units-output-tokens",
+            "x-sie-upstream",
+            "x-sie-version",
+            "x-sie-worker"
+          ],
+          "x-sie-credits-debited": "375",
+          "x-sie-credits-debited-decimal": "375.000000",
+          "x-sie-request-id": "01a25afe-276c-7be0-826a-3d1c98381dd9",
+          "x-sie-units-input-tokens": "4171",
+          "x-sie-units-cached-input-tokens": "0",
+          "x-sie-units-output-tokens": "2074",
+          "x-sie-upstream": "sie-relay",
+          "prompt_tokens": 4171,
+          "completion_tokens": 2074,
+          "reasoning_tokens": 153,
+          "cached_tokens": 0,
+          "usage_reported": true,
+          "contract_price_usd": 0.0037401,
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 7553,
+          "reasoning_field": null,
+          "reasoning_chars": 0,
+          "settlement": "credits_header",
+          "charge_usd": 0.00375
+        }
+      ],
+      "usage": [
+        {
+          "input": 1030,
+          "output": 60,
+          "thinking": 0
+        },
+        {
+          "input": 1186,
+          "output": 53,
+          "thinking": 4
+        },
+        {
+          "input": 1371,
+          "output": 3544,
+          "thinking": 1041
+        },
+        {
+          "input": 4171,
+          "output": 2074,
+          "thinking": 153
+        }
+      ],
+      "stop": false
+    }
+  ]
+}

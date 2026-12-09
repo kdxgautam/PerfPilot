@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "kind": "perfpilot_model_smoke_authorization",
+  "authorization_id": "ddd087e9a6164cbbbde17d1fb528668c",
+  "authorization_status": "approved",
+  "approved_runs": 1,
+  "mode": "m19_investigation",
+  "models": [
+    {
+      "contract": {
+        "schema_version": 1,
+        "provider": "superlinked",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "reasoning_effort": "high",
+        "structured_reasoning_effort": "high",
+        "min_context_tokens": 262144,
+        "max_output_tokens": 32768,
+        "request_timeout_seconds": 90,
+        "price_basis": "published",
+        "input_usd_per_million": 0.3,
+        "output_usd_per_million": 1.2,
+        "price_source": "Superlinked Serverless list price effective December 3, 2026",
+        "catalog_digest": "1ea0962966e214dc84dd44eb43e830ac730cbc707288705e38505279e1616ead"
+      },
+      "run_usd": 0.12
+    }
+  ],
+  "total_usd": 0.12,
+  "llm_cumulative_usd": 3.284939,
+  "superlinked_combined_usd": 20.0,
+  "scenario_sha256": "48486bce2f27bca0228089569655bdca2b7bec26d8d09c90dfffb8ead5ff3418",
+  "artifact_root": "<repo>/artifacts/cli/smoke",
+  "ledger": "<repo>/artifacts/llm-ledger.sqlite",
+  "retrieval_store": "<repo>/artifacts/retrieval",
+  "prepared_at": "2026-12-09T13:28:01.994184+00:00",
+  "basis": {
+    "llm_exposure_usd": 3.1649383,
+    "combined_superlinked_exposure_usd": 1.9538553150000002
+  }
+}
