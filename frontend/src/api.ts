@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 
 export type Outcome = {
   task: string; environment_label: string; verified: boolean; speedup: number | null;
@@ -118,6 +118,10 @@ export const useRun = (runId: string) => useQuery({ queryKey: ['investigation', 
 export const useTimeline = (runId: string) => useQuery({ queryKey: ['timeline', runId], queryFn: () => allEvents(runId), enabled: !!runId })
 export const useCandidates = (runId: string) => useQuery({ queryKey: ['candidates', runId], queryFn: () => get<{ items: CandidateSummary[] }>(`/investigations/${runId}/candidates`), enabled: !!runId })
 export const useCandidate = (runId: string, id: number | null) => useQuery({ queryKey: ['candidate', runId, id], queryFn: () => get<Candidate>(`/investigations/${runId}/candidates/${id}`), enabled: id !== null })
+/** Every candidate's full record, fetched ahead of time. Callers decide when to show each one. */
+export const useCandidateDetails = (runId: string, ids: number[]) => useQueries({
+  queries: ids.map(id => ({ queryKey: ['candidate', runId, id], queryFn: () => get<Candidate>(`/investigations/${runId}/candidates/${id}`) })),
+})
 export type Edge = { caller_id: string; callee_id: string; caller_name: string; callee_name: string; total_calls: number }
 export const useProfile = (runId: string, sort: 'self' | 'cumulative' = 'self', limit = 8) => useQuery({ queryKey: ['profile', runId, sort, limit], queryFn: () => get<{ items: ProfileFunction[]; edges: Edge[]; total: number; truncated: boolean; total_profile_seconds: number }>(`/investigations/${runId}/profile?sort=${sort}&limit=${limit}`) })
 export const useRunRetrieval = (runId: string) => useQuery({ queryKey: ['retrieval', runId], queryFn: () => get<{ traces: Trace[] }>(`/investigations/${runId}/retrieval`) })

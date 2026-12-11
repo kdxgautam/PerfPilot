@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { ArrowRight, Boxes, Gauge, GitPullRequestArrow, Search, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Boxes, Gauge, GitPullRequestArrow, Play, Search, ShieldCheck } from 'lucide-react'
 import { useDemonstrations, useOverview, useRetrievalEvaluation, type Demonstration } from '../api'
 import { count, llmCharge, pct, provider, seconds, short, times, usd } from '../format'
 import { AnnotationPanel, featured } from '../demos'
@@ -37,7 +37,10 @@ export function LiveRun({ demo }: { demo: Demonstration }) {
       </dl>
     </div>
     {demo.annotation && <AnnotationPanel note={demo.annotation} />}
-    <Link className="text-link" to={`/investigations/${demo.run_id}`}>Follow this investigation <ArrowRight size={15} aria-hidden /></Link>
+    <div className="live-run-actions">
+      <Link className="button primary" to={`/investigations/${demo.run_id}/replay`}><Play size={16} aria-hidden />Watch investigation</Link>
+      <Link className="text-link" to={`/investigations/${demo.run_id}`}>Open the completed run <ArrowRight size={15} aria-hidden /></Link>
+    </div>
   </article>
 }
 
@@ -58,9 +61,11 @@ export function Overview() {
       <p className="lead">PerfPilot profiles a real workload, lets an AI agent study the source and propose a patch, then measures that patch itself. A change counts only when every test still passes and a second, independent benchmark confirms the speedup.</p>
       <p className="hero-problem">Speeding up mature code is risky. A faster patch can quietly change behavior, and one benchmark run can mislead. PerfPilot treats every model suggestion as unproven until the host has checked it.</p>
       <div className="hero-actions">
-        <Link className="button primary" to="/investigations">See the investigations <ArrowRight size={16} aria-hidden /></Link>
+        {demo && <Link className="button primary" to={`/investigations/${demo.run_id}/replay`}><Play size={16} aria-hidden />Watch investigation</Link>}
+        <Link className={demo ? 'button' : 'button primary'} to="/investigations">See the investigations <ArrowRight size={16} aria-hidden /></Link>
         <Link className="button" to="/evaluation">How it was evaluated</Link>
       </div>
+      {demo && <p className="muted small hero-note">Replay the recorded, fully Superlinked-powered run in about a minute. Every event is genuine; nothing is executed.</p>}
     </section>
 
     <section className="section" aria-labelledby="results-title">

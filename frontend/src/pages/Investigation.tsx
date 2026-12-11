@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import * as Tabs from '@radix-ui/react-tabs'
-import { ChevronRight, FileCode2, UserCheck } from 'lucide-react'
+import { ChevronRight, FileCode2, Play, UserCheck } from 'lucide-react'
 import {
   useCandidate, useCandidates, useProfile, useRun, useRunRetrieval, useSource, useTimeline,
   type CandidateSummary, type Event, type Investigation, type Verification,
@@ -401,6 +401,7 @@ export function InvestigationPage() {
         {o.model_requests != null && <span><strong>{o.model_requests}</strong> model requests</span>}
         {demo && <span title={demo.accounting.charge_types?.llm === 'provider_reported' ? 'Model and SIE costs settled from provider billing headers' : 'Includes the estimated model cost and the provider-reported SIE cost'}><strong>${demo.accounting.total_increase_usd.toFixed(3)}</strong> recorded inference cost</span>}
       </div>
+      <Link className="button primary watch" to={`/investigations/${run.run_id}/replay`}><Play size={16} aria-hidden />Watch investigation</Link>
     </header>
     <Tabs.Root value={tab} onValueChange={value => setParams({ tab: value })}>
       <Tabs.List className="tabs" aria-label="Investigation sections">

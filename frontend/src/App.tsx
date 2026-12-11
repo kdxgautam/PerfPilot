@@ -6,6 +6,7 @@ import { InvestigationPage } from './pages/Investigation'
 import { Investigations } from './pages/Investigations'
 import { Overview } from './pages/Overview'
 import { Safety } from './pages/Safety'
+import { ReplayPage } from './workspace/Replay'
 
 export const REPOSITORY_URL = 'https://github.com/kdxgautam/PerfPilot'
 
@@ -39,7 +40,8 @@ function useScrollTarget() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   useScrollTarget()
-  return <div className="app">
+  const wide = /\/replay\/?$/.test(useLocation().pathname)
+  return <div className={`app${wide ? ' wide' : ''}`}>
     <a className="skip" href="#main">Skip to content</a>
     <header className="topbar">
       <div className="topbar-inner">
@@ -64,6 +66,7 @@ export default function App() {
     <Route path="/" element={<Overview />} />
     <Route path="/investigations" element={<Investigations />} />
     <Route path="/investigations/:runId" element={<InvestigationPage />} />
+    <Route path="/investigations/:runId/replay" element={<ReplayPage />} />
     <Route path="/evaluation" element={<Evaluation />} />
     <Route path="/safety" element={<Safety />} />
     <Route path="/retrieval" element={<Navigate replace to="/evaluation#retrieval" />} />

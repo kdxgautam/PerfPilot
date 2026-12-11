@@ -37,10 +37,18 @@ def read(bundle: Any, name: str) -> dict[str, Any]:
 
 def select(bundle: Any, run_id: str | None, task: str | None) -> dict[str, str]:
     rows: list[dict[str, str]] = bundle.manifest["runs"]
+    # Live demonstrations are separate from the three-case evaluation: select them by run id
+    # only, so `--task` keeps meaning the evaluation run of that task.
+    demonstrations: list[dict[str, str]] = bundle.manifest.get("demonstrations", [])
     matches = [r for r in rows if (run_id and r["id"] == run_id) or (task and r["task"] == task)]
+    matches += [r for r in demonstrations if run_id and r["id"] == run_id]
     if len(matches) != 1:
         known = ", ".join(f"{r['id']} ({r['task']})" for r in rows)
-        raise UsageError(f"No unique recorded run matches; recorded runs: {known}")
+        extra = ", ".join(f"{r['id']} ({r['task']}, demonstration)" for r in demonstrations)
+        raise UsageError(
+            f"No unique recorded run matches; recorded runs: {known}"
+            + (f"; demonstrations (by --run-id only): {extra}" if extra else "")
+        )
     return matches[0]
 
 
