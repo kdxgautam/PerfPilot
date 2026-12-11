@@ -4,6 +4,7 @@ RUN corepack enable
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY frontend/ ./
+COPY demo/evidence-m19/ /build/demo/evidence-m19/
 RUN pnpm build
 
 FROM python:3.12-slim AS runtime
