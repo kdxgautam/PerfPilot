@@ -62,6 +62,12 @@ def create_app(
             response.headers["Cache-Control"] = "no-store"
         return response
 
+    @app.api_route("/api/v1/health", methods=["GET", "HEAD"])
+    def health() -> dict[str, Any]:
+        # The public app reports "historical_evidence". The frontend reads this field to decide
+        # whether Studio exists, so the public deployment never probes an execution route.
+        return {"schema_version": 1, "status": "ready", "mode": "local_operator"}
+
     @app.post("/api/v1/studio/session")
     def exchange(payload: choices.SessionRequest, response: Response) -> dict[str, Any]:
         session = gate.redeem(payload.token)

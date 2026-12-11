@@ -111,6 +111,8 @@ export async function allEvents(runId: string): Promise<Event[]> {
   return events
 }
 
+/** "historical_evidence" on the public site, "local_operator" only on a local Studio server. */
+export const useOperatingMode = () => useQuery({ queryKey: ['mode'], queryFn: async () => (await get<{ mode: string }>('/health')).mode, staleTime: Infinity })
 export const useOverview = () => useQuery({ queryKey: ['overview'], queryFn: () => get<{ summary: Summary; tasks: Outcome[] }>('/overview') })
 export const useRuns = () => useQuery({ queryKey: ['runs'], queryFn: () => get<{ items: RunRef[]; demonstrations?: RunRef[] }>('/investigations') })
 export const useDemonstrations = () => useQuery({ queryKey: ['demonstrations'], queryFn: () => get<{ items: Demonstration[] }>('/demonstrations') })

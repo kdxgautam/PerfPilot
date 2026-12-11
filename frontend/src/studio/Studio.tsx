@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Event } from '../api'
+import { useOperatingMode, type Event } from '../api'
 import { Pipeline, Stream } from '../workspace/Replay'
 import { stageStates, stagesOf } from '../workspace/replay'
 
@@ -35,6 +35,13 @@ function tokenFromHash(): string | null {
 }
 
 export function StudioPage() {
+  const mode = useOperatingMode()
+  if (mode.isLoading) return <div className="studio"><p role="status">Checking the operating mode…</p></div>
+  if (mode.data !== 'local_operator') return <div className="studio"><h1>PerfPilot Studio</h1><p role="status">Studio is a local operator feature and is not part of this public, read-only deployment. Start it with <code>perfpilot studio</code> on your own machine. Recorded investigations can be replayed from the Investigations page.</p></div>
+  return <LocalStudio />
+}
+
+function LocalStudio() {
   const [session, setSession] = useState<Session | null>(null)
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [job, setJob] = useState<Job | null>(null)

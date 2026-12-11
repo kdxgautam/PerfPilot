@@ -7,6 +7,7 @@ import { Investigations } from './pages/Investigations'
 import { Overview } from './pages/Overview'
 import { Safety } from './pages/Safety'
 import { ReplayPage } from './workspace/Replay'
+import { useOperatingMode } from './api'
 import { StudioPage } from './studio/Studio'
 
 export const REPOSITORY_URL = 'https://github.com/kdxgautam/PerfPilot'
@@ -43,13 +44,17 @@ function Shell({ children }: { children: React.ReactNode }) {
   useScrollTarget()
   const pathname = useLocation().pathname
   const wide = /\/replay\/?$/.test(pathname) || pathname === '/studio'
-  const [studio, setStudio] = useState(false)
+  // The operating mode comes from the health endpoint. The public deployment never asks for a session.
+  const local = useOperatingMode().data === 'local_operator'
+  const [session, setSession] = useState(false)
   useEffect(() => {
-    const check = () => { fetch('/api/v1/studio/session').then(response => setStudio(response.ok)).catch(() => setStudio(false)) }
+    if (!local) return
+    const check = () => { fetch('/api/v1/studio/session').then(response => setSession(response.ok)).catch(() => setSession(false)) }
     check()
     window.addEventListener('perfpilot-studio-session', check)
     return () => window.removeEventListener('perfpilot-studio-session', check)
-  }, [pathname])
+  }, [pathname, local])
+  const studio = local && session
   return <div className={`app${wide ? ' wide' : ''}`}>
     <a className="skip" href="#main">Skip to content</a>
     <header className="topbar">

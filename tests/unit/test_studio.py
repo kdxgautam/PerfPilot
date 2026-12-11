@@ -181,3 +181,44 @@ def test_release_context_excludes_studio():
     assert "COPY src/perfpilot/api/" in dockerfile
     assert "COPY src/perfpilot/studio/" not in dockerfile
     assert "COPY src/perfpilot/ /app/perfpilot/" not in dockerfile
+
+
+@pytest.mark.asyncio
+async def test_studio_reports_local_operator_mode_and_public_app_reports_evidence_mode(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from perfpilot.api import create_app as public
+
+    paths = resolve_paths(ROOT, ROOT / "demo/evidence-m19", tmp_path / "cli")
+    gate = SessionGate(8000, allowed_hosts=frozenset({"testserver"}))
+    app = create_app(paths, gate=gate, supervisor=RunSupervisor(ROOT, tmp_path / "studio"))
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        assert (await client.get("/api/v1/health")).json()["mode"] == "local_operator"
+    assert (
+        TestClient(public(ROOT / "demo/evidence-m19")).get("/api/v1/health").json()["mode"]
+        == "historical_evidence"
+    )
+
+
+def test_public_app_has_no_execution_routes_and_imports_no_execution_code():
+    import subprocess
+
+    from perfpilot.api import create_app as public
+
+    app = public(ROOT / "demo/evidence-m19")
+    methods = {m for route in app.routes for m in getattr(route, "methods", set())}
+    paths = [getattr(route, "path", "") for route in app.routes]
+    assert methods <= {"GET", "HEAD"}
+    assert not [p for p in paths if "studio" in p or "preflight" in p or "approve" in p]
+    probe = (
+        "import sys; from perfpilot.api import create_app; "
+        f"create_app(__import__('pathlib').Path({str(ROOT / 'demo/evidence-m19')!r})); "
+        "bad=[m for m in sys.modules if m.split('.')[0] in {'docker','openai','google'} or "
+        "m.startswith(('perfpilot.studio','perfpilot.cli','perfpilot.agents',"
+        "'perfpilot.execution'))]; "
+        "print(sorted(bad))"
+    )
+    out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "[]"
