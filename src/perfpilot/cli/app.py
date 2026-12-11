@@ -155,6 +155,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="serve the read-only evidence viewer on 127.0.0.1",
     )
     serve.add_argument("--port", type=int, default=8000)
+    studio = commands.add_parser(
+        "studio",
+        parents=[common, with_bundle, with_artifacts],
+        help="serve the authenticated local Studio on 127.0.0.1",
+    )
+    studio.add_argument("--port", type=int, default=8000)
     repo = commands.add_parser(
         "repo", help="operator-provided Python repositories from a TOML config"
     )
@@ -281,6 +287,28 @@ def dispatch(
         from perfpilot.cli.utility import serve
 
         return serve(paths.bundle, args.port)
+    if args.command == "studio":
+        if not 1024 <= args.port <= 65535:
+            raise UsageError("Port must be between 1024 and 65535")
+        import uvicorn
+
+        from perfpilot.cli.replay import open_bundle
+        from perfpilot.studio.app import create_app
+        from perfpilot.studio.security import SessionGate
+
+        open_bundle(paths.bundle)
+        static = paths.root / "frontend" / "dist"
+        if not (static / "index.html").is_file():
+            raise UsageError("Build the Studio frontend first: cd frontend && pnpm build")
+        os.environ["PERFPILOT_STATIC_ROOT"] = str(static)
+        gate = SessionGate(args.port)
+        print(
+            f"Open http://127.0.0.1:{args.port}/studio#token={gate.launch_token}",
+            file=sys.stderr,
+            flush=True,
+        )
+        uvicorn.run(create_app(paths, port=args.port, gate=gate), host="127.0.0.1", port=args.port)
+        return ExitCode.OK
     if args.command == "doctor":
         from perfpilot.cli.doctor import doctor
 

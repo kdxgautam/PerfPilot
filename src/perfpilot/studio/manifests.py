@@ -20,7 +20,6 @@ from typing import Any
 
 from perfpilot.evaluation.authorization import (
     LiveAuthorization,
-    load_authorization,
     retrieval_reservation,
 )
 
@@ -57,7 +56,7 @@ def _read(artifacts: Path, authorization_id: str) -> tuple[Path, bytes, LiveAuth
     path = manifest_path(artifacts, authorization_id)
     raw = path.read_bytes()
     try:
-        auth = load_authorization(path)
+        auth = LiveAuthorization.model_validate_json(raw)
     except ValueError as error:
         raise ManifestError(f"Authorization is not valid: {str(error)[:200]}") from None
     if auth.authorization_id != authorization_id:
@@ -137,7 +136,7 @@ def _audit(artifacts: Path, record: dict[str, Any]) -> None:
 
 
 def approve(artifacts: Path, authorization_id: str, sha256: str, confirm: str) -> dict[str, Any]:
-    """Set ``authorization_status`` to approved for the reviewed manifest bytes, and nothing else."""
+    """Approve the exact reviewed manifest, changing only its authorization status."""
     if confirm != f"approve {authorization_id[:8]}":
         raise ManifestError("Typed confirmation does not match")
     folder = authorization_dir(artifacts)

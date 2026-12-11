@@ -1,5 +1,7 @@
 # M20 PerfPilot Studio — handoff
 
+This is the December 2026 work-stoppage snapshot. The later implementation and current validation status are in [M20.md](M20.md).
+
 Branch `m20-studio` (from `f1a40c0`). Nothing is pushed, merged or deployed. No paid inference was run.
 Last updated at the point work stopped because of limited credits.
 

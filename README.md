@@ -112,6 +112,17 @@ Captures of the deployed dashboard (revision `00007-qed`): [overview](docs/asset
 
 ## Developer CLI
 
+### Local Studio (M20)
+
+Build the frontend, then start the operator-only Studio on loopback:
+
+```sh
+cd frontend && pnpm build && cd ..
+uv run perfpilot studio --bundle demo/evidence-m19
+```
+
+Open the one-time URL printed in the terminal. Studio can run the scripted Docker fixture without paid inference, or prepare a live SymPy 26063 authorization for review. Live execution remains single use: review the manifest and its maximum new spend, type its confirmation phrase, then start the run. The workspace streams host events and supports explicit cancellation. Closing the browser does not cancel a job. The public `perfpilot serve` dashboard stays read-only; the release Docker image contains only the evidence API and historical bundle. See [M20](docs/milestones/M20.md) for the local security boundary and validation.
+
 `uv sync --locked` installs a `perfpilot` command. It wraps the same engine functions as the scripts in `examples/`.
 
 Run `uv run perfpilot` with no arguments in an interactive terminal to open an arrow-key menu.

@@ -42,7 +42,10 @@ EXIT_STATES = {
     0: "succeeded", 1: "failed", 2: "failed", 3: "not_accepted", 4: "inconclusive",
     5: "refused", 6: "infrastructure", 7: "failed", 130: "cancelled",
 }  # fmt: skip
-SECRET = re.compile(r"(?i)(api[-_]?key|token|secret|password|authorization)(\W{0,3})([A-Za-z0-9._~+/=-]{12,})")
+SECRET = re.compile(
+    r"(?i)(api[-_]?key|token|secret|password|authorization)(\W{0,3})([A-Za-z0-9._~+/=-]{12,})"
+)
+SECRET_KEY = re.compile(r"(?i)(?:^authorization$|(?:^|[_-])(?:api[_-]?key|token|secret|password)$)")
 RESULT_KEYS = (
     "status", "final_verdict", "final_speedup", "run_id", "authorization_id", "attempts",
     "error", "message", "cleanup_completed", "remaining_owned_containers", "provider", "model",
@@ -79,13 +82,17 @@ class Redactor:
         if isinstance(value, list):
             return [self.value(v, depth + 1) for v in value[:100]]
         if isinstance(value, dict):
-            return {str(k)[:80]: self.value(v, depth + 1) for k, v in list(value.items())[:100]}
+            return {
+                str(k)[:80]: "[REDACTED]" if SECRET_KEY.search(str(k)) else self.value(v, depth + 1)
+                for k, v in list(value.items())[:100]
+            }
         return value
 
 
 def public_result(record: dict[str, Any], redact: Redactor) -> dict[str, Any]:
     """The terminal result, reduced to verdicts, counts, ids and accounting totals."""
-    payload = record.get("result") if isinstance(record.get("result"), dict) else {}
+    value = record.get("result")
+    payload: dict[str, Any] = value if isinstance(value, dict) else {}
     out: dict[str, Any] = {"command": record.get("command"), "exit_code": record.get("exit_code")}
     out.update({k: payload[k] for k in RESULT_KEYS if k in payload})
     accounting = payload.get("accounting")
@@ -212,7 +219,9 @@ class RunSupervisor:
             except BaseException:
                 self._release()
                 raise
-            job = Job(secrets.token_hex(16), kind, label, dict(meta or {}), time.monotonic(), proc=proc)
+            job = Job(
+                secrets.token_hex(16), kind, label, dict(meta or {}), time.monotonic(), proc=proc
+            )
             self._jobs[job.id] = job
             self._active = job
             self._evict()
@@ -233,13 +242,25 @@ class RunSupervisor:
     async def _pump(self, job: Job) -> None:
         proc = job.proc
         assert proc is not None and proc.stdout is not None and proc.stderr is not None
-        stream = os.fdopen(os.open(self._job_dir(job) / "stream.jsonl", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a")
-        err = os.fdopen(os.open(self._job_dir(job) / "stderr.txt", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "ab")
+        stream = os.fdopen(
+            os.open(
+                self._job_dir(job) / "stream.jsonl", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600
+            ),
+            "a",
+        )
+        err = os.fdopen(
+            os.open(
+                self._job_dir(job) / "stderr.txt", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600
+            ),
+            "ab",
+        )
         try:
-            await asyncio.gather(self._read_stdout(job, proc.stdout, stream), self._read_stderr(job, proc.stderr, err))
-            code = await proc.wait()
+            await asyncio.gather(
+                self._read_stdout(job, proc.stdout, stream),
+                self._read_stderr(job, proc.stderr, err),
+            )
+            await proc.wait()
         except asyncio.CancelledError:
-            code = -1
             raise
         finally:
             stream.close()
@@ -266,7 +287,7 @@ class RunSupervisor:
             job.stderr_bytes += len(chunk)  # counted, never shown
 
     async def _ingest(self, job: Job, raw: bytes, stream: Any) -> None:
-        if len(raw) > (MAX_RESULT_BYTES if b'"type": "result"' in raw[:200] else MAX_LINE_BYTES):
+        if len(raw) > MAX_RESULT_BYTES:
             job.unparsed += 1
             return
         try:
@@ -275,7 +296,14 @@ class RunSupervisor:
             job.unparsed += 1
             return
         kind = line.get("type") if isinstance(line, dict) else None
-        if not isinstance(line, dict) or line.get("schema") != SCHEMA or kind not in {"event", "notice", "result"}:
+        if len(raw) > MAX_LINE_BYTES and kind != "result":
+            job.unparsed += 1
+            return
+        if (
+            not isinstance(line, dict)
+            or line.get("schema") != SCHEMA
+            or kind not in {"event", "notice", "result"}
+        ):
             job.unparsed += 1
             return
         job.first_line.set()
@@ -299,20 +327,36 @@ class RunSupervisor:
             job.exit_code = reported if isinstance(reported, int) else code
             if job.result is None:
                 # The CLI always ends with a result line. Without one the child died abruptly.
-                job.state = "cancelled" if job.cancel_requested and code in {130, -signal.SIGINT} else "lost"
+                job.state = (
+                    "cancelled"
+                    if job.cancel_requested and code in {130, -signal.SIGINT}
+                    else "lost"
+                )
             else:
                 job.state = EXIT_STATES.get(job.exit_code, "failed")
             job.finished_at = time.monotonic()
             job.cond.notify_all()
         self._release()
-        meta = {"id": job.id, "kind": job.kind, "state": job.state, "exit_code": job.exit_code, "result": job.result, "dropped_lines": job.dropped, "unparsed_lines": job.unparsed}
+        meta = {
+            "id": job.id,
+            "kind": job.kind,
+            "state": job.state,
+            "exit_code": job.exit_code,
+            "result": job.result,
+            "dropped_lines": job.dropped,
+            "unparsed_lines": job.unparsed,
+        }
         with contextlib.suppress(OSError):
-            fd = os.open(self._job_dir(job) / "meta.json", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            fd = os.open(
+                self._job_dir(job) / "meta.json", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600
+            )
             with os.fdopen(fd, "w") as handle:
                 json.dump(meta, handle)
 
     # ---------- events ----------
-    async def events(self, job: Job, after: int = 0) -> AsyncIterator[tuple[int, dict[str, Any]] | None]:
+    async def events(
+        self, job: Job, after: int = 0
+    ) -> AsyncIterator[tuple[int, dict[str, Any]] | None]:
         """Yield (seq, line) in order, None as a keepalive, and return once the job has ended and
         every line has been delivered. Reconnects pass the last seq they received."""
         sent = max(0, after)
@@ -365,5 +409,9 @@ class RunSupervisor:
         if not job.terminal:
             pid = job.proc.pid if job.proc else None
             self._release()
-            return {"abandoned_job": job.id, "pid": pid, "advice": "run `perfpilot doctor` for leftover containers"}
+            return {
+                "abandoned_job": job.id,
+                "pid": pid,
+                "advice": "run `perfpilot doctor` for leftover containers",
+            }
         return None

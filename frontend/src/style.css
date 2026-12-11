@@ -506,3 +506,17 @@ a.chip:hover { text-decoration: underline; }
 }
 
 .hero-note { margin-top: 12px; }
+.studio { max-width: 1600px; min-width: 0; margin: 0 auto; padding-bottom: 3rem; }
+.studio-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+.studio-form section, .studio-manifest, .studio-job { min-width: 0; border: 1px solid var(--line-strong); border-radius: 12px; padding: 1.25rem; background: var(--surface); }
+.studio-form h2, .studio-manifest h2, .studio-job h2 { margin-top: 0; }
+.studio-form label, .studio-manifest label { display: flex; flex-direction: column; gap: .35rem; margin: .8rem 0; font-weight: 600; }
+.studio-form input, .studio-form select, .studio-manifest input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 2.5rem; padding: .45rem .65rem; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--raised); color: var(--text); font: inherit; }
+.studio-manifest dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1.5rem; }
+.studio-manifest dt { color: #536870; }
+.studio-manifest dd { margin: .15rem 0 0; overflow-wrap: anywhere; font-weight: 650; }
+.studio-job { margin-top: 1rem; }
+.studio-job-head { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
+.studio-job .ws-grid { margin-top: 1rem; }
+.studio-job .ws-inspector pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; }
+@media (max-width: 800px) { .studio-form, .studio-manifest dl { grid-template-columns: minmax(0, 1fr); } }

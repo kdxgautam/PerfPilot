@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
 import { Activity } from 'lucide-react'
 import { Evaluation } from './pages/Evaluation'
@@ -7,6 +7,7 @@ import { Investigations } from './pages/Investigations'
 import { Overview } from './pages/Overview'
 import { Safety } from './pages/Safety'
 import { ReplayPage } from './workspace/Replay'
+import { StudioPage } from './studio/Studio'
 
 export const REPOSITORY_URL = 'https://github.com/kdxgautam/PerfPilot'
 
@@ -40,22 +41,31 @@ function useScrollTarget() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   useScrollTarget()
-  const wide = /\/replay\/?$/.test(useLocation().pathname)
+  const pathname = useLocation().pathname
+  const wide = /\/replay\/?$/.test(pathname) || pathname === '/studio'
+  const [studio, setStudio] = useState(false)
+  useEffect(() => {
+    const check = () => { fetch('/api/v1/studio/session').then(response => setStudio(response.ok)).catch(() => setStudio(false)) }
+    check()
+    window.addEventListener('perfpilot-studio-session', check)
+    return () => window.removeEventListener('perfpilot-studio-session', check)
+  }, [pathname])
   return <div className={`app${wide ? ' wide' : ''}`}>
     <a className="skip" href="#main">Skip to content</a>
     <header className="topbar">
       <div className="topbar-inner">
         <Link to="/" className="brand" aria-label="PerfPilot home"><span className="brand-mark"><Activity size={16} aria-hidden /></span>PerfPilot</Link>
         <nav className="nav" aria-label="Primary">
+          {studio && <NavLink to="/studio" className={({ isActive }) => isActive ? 'active' : undefined}>New investigation</NavLink>}
           {NAV.map(item => <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => isActive ? 'active' : undefined}>{item.label}</NavLink>)}
         </nav>
-        <span className="mode" title="This dashboard only reads recorded evidence. It starts no model, search or Docker work.">Read-only · recorded evidence</span>
+        <span className="mode" title={studio ? 'Local operator session' : 'This dashboard only reads recorded evidence. It starts no model, search or Docker work.'}>{studio ? 'Local Studio' : 'Read-only · recorded evidence'}</span>
         <a className="repo-link" href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" aria-label="PerfPilot source code on GitHub (opens in a new tab)"><GitHubMark /><span>GitHub</span></a>
       </div>
     </header>
     <main id="main" className="content">{children}</main>
     <footer className="footer">
-      <span>Every number on this site is read from a hash-checked evidence bundle. Model findings are labeled; host verdicts are authoritative.</span>
+      <span>{studio && pathname === '/studio' ? 'Live activity comes from the local CLI journal. Host verdicts are authoritative.' : 'Every number on this site is read from a hash-checked evidence bundle. Model findings are labeled; host verdicts are authoritative.'}</span>
       <a className="text-link" href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer"><GitHubMark />Source code and documentation on GitHub</a>
     </footer>
   </div>
@@ -67,6 +77,7 @@ export default function App() {
     <Route path="/investigations" element={<Investigations />} />
     <Route path="/investigations/:runId" element={<InvestigationPage />} />
     <Route path="/investigations/:runId/replay" element={<ReplayPage />} />
+    <Route path="/studio" element={<StudioPage />} />
     <Route path="/evaluation" element={<Evaluation />} />
     <Route path="/safety" element={<Safety />} />
     <Route path="/retrieval" element={<Navigate replace to="/evaluation#retrieval" />} />

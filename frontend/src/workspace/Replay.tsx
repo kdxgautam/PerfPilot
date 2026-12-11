@@ -112,16 +112,16 @@ function Workspace({ run, events }: { run: Investigation; events: Event[] }) {
   </div>
 }
 
-function Pipeline({ states, stages, onSeek }: { states: ReturnType<typeof stageStates>; stages: StageId[]; onSeek: (id: StageId) => void }) {
+export function Pipeline({ states, stages, onSeek, terminal = false }: { states: ReturnType<typeof stageStates>; stages: StageId[]; onSeek?: (id: StageId) => void; terminal?: boolean }) {
   return <nav className="ws-pipeline" aria-label="Investigation stages">
     <h2>Pipeline</h2>
     <ol>
       {STAGES.map((s, i) => {
         const st = states[s.id]
         const reached = stages.includes(s.id)
-        const label = st.state === 'active' ? 'In progress' : st.state === 'done' ? (st.denied ? 'Done · a patch was refused' : 'Done') : reached ? 'Not reached yet' : 'Not recorded'
+        const label = st.state === 'active' ? (terminal ? 'Stopped' : 'In progress') : st.state === 'done' ? (st.denied ? 'Done · a patch was refused' : 'Done') : !onSeek ? 'Pending' : reached ? 'Not reached yet' : 'Not recorded'
         return <li key={s.id} className={`ws-stage ${st.state}${st.denied ? ' denied' : ''}`}>
-          <button disabled={!reached} onClick={() => onSeek(s.id)} aria-current={st.state === 'active' ? 'step' : undefined}>
+          <button disabled={!reached || !onSeek} onClick={() => onSeek?.(s.id)} aria-current={st.state === 'active' ? 'step' : undefined}>
             <span className="ws-stage-num">{i + 1}</span>
             <span className="ws-stage-text"><strong>{s.title}</strong><small>{label}{st.at !== null ? ` · +${clock(st.at)}` : ''}</small></span>
           </button>
@@ -131,7 +131,7 @@ function Pipeline({ states, stages, onSeek }: { states: ReturnType<typeof stageS
   </nav>
 }
 
-function Stream({ events, count, start, cap, run, r }: { events: Event[]; count: number; start?: string; cap: number; run: Investigation; r: ReturnType<typeof revealed> }) {
+export function Stream({ events, count, start, cap, run, r }: { events: Event[]; count: number; start?: string; cap: number; run?: Investigation; r?: ReturnType<typeof revealed> }) {
   const box = useRef<HTMLDivElement>(null)
   const gaps = useMemo(() => recordedGaps(events), [events])
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight }, [count])
@@ -139,7 +139,7 @@ function Stream({ events, count, start, cap, run, r }: { events: Event[]; count:
   return <section className="ws-stream" aria-label="Activity stream">
     <h2>Activity</h2>
     <div className="ws-stream-body" ref={box} role="log" aria-live="off" tabIndex={0}>
-      {shown.length === 0 && <p className="muted ws-empty">Press Play. The first recorded event appears here.</p>}
+      {shown.length === 0 && <p className="muted ws-empty">{run ? 'Press Play. The first recorded event appears here.' : 'Waiting for live events…'}</p>}
       <ol>
         {shown.map((e, i) => {
           const d = describe(e)
@@ -147,7 +147,7 @@ function Stream({ events, count, start, cap, run, r }: { events: Event[]; count:
           const compressed = gaps[i] > cap + 0.5
           return <li key={i} className={`ws-row ${who.toLowerCase()}${e.event === 'stage_started' ? ' marker' : ''}`}>
             <span className="ws-time">{offset(e.at, start) ?? ''}</span>
-            <span className={`ws-tag ${who.toLowerCase()}`}>{who === 'SIE' ? 'SUPERLINKED SIE' : who === 'MODEL' ? `MODEL · ${provider(run.provider)}` : who}</span>
+            <span className={`ws-tag ${who.toLowerCase()}`}>{who === 'SIE' ? 'SUPERLINKED SIE' : who === 'MODEL' && run ? `MODEL · ${provider(run.provider)}` : who}</span>
             <span className="ws-what">
               <strong>{e.event === 'stage_started' ? `Stage started: ${words(e.stage ?? '')}${e.attempt ? ` (attempt ${e.attempt})` : ''}` : d.title}</strong>
               {d.detail && <span className="event-detail">{d.detail}</span>}
@@ -157,7 +157,7 @@ function Stream({ events, count, start, cap, run, r }: { events: Event[]; count:
           </li>
         })}
       </ol>
-      <VerdictCard r={r} run={run} />
+      {r && run && <VerdictCard r={r} run={run} />}
     </div>
   </section>
 }

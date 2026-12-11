@@ -89,4 +89,6 @@ class SessionGate:
         return (host or "").lower() in self.allowed_hosts
 
     def origin_ok(self, origin: str | None) -> bool:
-        return bool(origin) and (origin or "").lower() in {f"http://{h}" for h in self.allowed_hosts}
+        return bool(origin) and (origin or "").lower() in {
+            f"http://{h}" for h in self.allowed_hosts
+        }

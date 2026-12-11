@@ -108,7 +108,7 @@ def catalog(root: Path, credentials: dict[str, bool]) -> dict[str, Any]:
             {
                 "id": FIXTURE_TASK,
                 "mode": "scripted",
-                "label": "SCRIPTED fixture: scripted model responses, real Docker, no paid inference",
+                "label": "SCRIPTED fixture: real Docker, scripted model, no paid inference",
             },
         ],
         "providers": [{"id": k, "label": v} for k, v in PROVIDERS.items()],
@@ -154,7 +154,9 @@ def preflight_argv(root: Path, artifacts: Path, request: PreflightRequest) -> li
 def execute_argv(root: Path, artifacts: Path, task: str, manifest: Path) -> list[str]:
     if task not in LIVE_TASKS:
         raise Refusal("Live execution is allowed only for an approved benchmark task")
-    return _common(["optimize", "--task", task, "--live", "--approval", str(manifest)], root, artifacts)
+    return _common(
+        ["optimize", "--task", task, "--live", "--approval", str(manifest)], root, artifacts
+    )
 
 
 def fixture_argv(root: Path, artifacts: Path) -> list[str]:
@@ -166,4 +168,4 @@ def doctor_argv(root: Path, artifacts: Path) -> list[str]:
 
 
 def _common(argv: Sequence[str], root: Path, artifacts: Path) -> list[str]:
-    return [*argv, "--json", "--root", str(root), "--artifacts", str(artifacts)]
+    return [*cli_prefix(), *argv, "--json", "--root", str(root), "--artifacts", str(artifacts)]
