@@ -77,3 +77,25 @@ Checks, run against both the tagged URL and production:
 - **Browser (38 checks, 0 failures, Chromium).** The overview labels 1.97× as the best verified speedup of the three-case evaluation and features the M19 run with its audit, the hypothesis-to-patch alignment limitation and the separately labeled related results (2.569× not semantically equivalent, ~148× unverified). The M19 Summary, Timeline, Patch and Proof tabs, the M14 run, Evaluation and Safety (per-run limits and accounting) all render; there is no horizontal overflow at 390 px and no console errors.
 
 Serve the same bundle locally with `uv run python examples/dashboard_demo.py serve --bundle demo/evidence-m19`.
+
+## M20 deployment — December 11, 2026
+
+With operator approval, the recorded-replay dashboard is live. Image `asia-south1-docker.pkg.dev/cineforge-515716/cineforge/perfpilot-evidence:m20-20261211-152ecf6` (digest `sha256:5470928ca2583ac17d1364bc477defa143cabc6d311c306075c87b47d126bf6b`, built from commit `152ecf6`) was deployed as revision `perfpilot-evidence-00009-fir` (tag `m20`) and validated at its tagged URL before it took traffic.
+
+- **Serving:** revision `perfpilot-evidence-00007-gqt` serves 100%. It uses the same image digest as `00009-fir` and adds `minScale=1` so one instance stays warm during the mentoring window.
+- **Rollback:** `00009-fir` (same image, scale to zero) and `00007-qed` (the M19 dashboard, without replay) remain.
+- **Public mode:** the Studio routes return 404 (`/api/v1/studio/session`). The image contains only the read-only API, the frontend and `demo/evidence-m19/`. The frontend probes that route once and logs the expected 404 in the browser console.
+- **Checks on the tagged URL and on production:** 29 replay browser checks, 0 failures, including a full demo-pace run of about a minute at 1920×1080; the M19 dashboard browser checks passed 37 of 38, and the only failure was the console message from the Studio probe described above.
+
+```sh
+# Roll back to the M19 dashboard
+gcloud run services update-traffic perfpilot-evidence --project cineforge-515716 \
+  --region asia-south1 --to-revisions perfpilot-evidence-00007-qed=100
+
+# After the mentoring round, restore the normal scale-to-zero configuration
+gcloud run services update perfpilot-evidence --project cineforge-515716 \
+  --region asia-south1 --min-instances 0
+# then send traffic to the newest revision that update creates:
+gcloud run services update-traffic perfpilot-evidence --project cineforge-515716 \
+  --region asia-south1 --to-latest
+```
