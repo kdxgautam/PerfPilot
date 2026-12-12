@@ -14,7 +14,7 @@ from perfpilot.api import create_app as public_app
 from perfpilot.cli.settings import Paths, credential_presence
 from perfpilot.cli.utility import local_runs
 from perfpilot.studio import catalog as choices
-from perfpilot.studio import manifests
+from perfpilot.studio import manifests, repositories
 from perfpilot.studio.security import COOKIE, COOKIE_PATH, CSRF_HEADER, SessionGate
 from perfpilot.studio.supervisor import Busy, RunSupervisor
 
@@ -95,7 +95,7 @@ def create_app(
 
     @app.get("/api/v1/studio/catalog")
     def catalog() -> dict[str, Any]:
-        return choices.catalog(paths.root, credential_presence(paths.settings))
+        return choices.catalog(paths.root, credential_presence(paths.settings), paths.artifacts)
 
     def job_response(job: Any) -> dict[str, Any]:
         return {"schema_version": 1, **job.public()}
@@ -109,48 +109,203 @@ def create_app(
             ) from None
         return job_response(job)
 
+    # ---------- M21 guided workflow: repositories ----------
+
+    def known(repo_id: str) -> repositories.Entry:
+        try:
+            return repositories.entry(repo_id)
+        except repositories.UnknownRepository:
+            raise HTTPException(404, "Unknown repository") from None
+
+    @app.get("/api/v1/studio/repositories")
+    def repository_list() -> dict[str, Any]:
+        return {
+            "schema_version": 1,
+            "items": repositories.summaries(paths.root, paths.artifacts),
+        }
+
+    @app.get("/api/v1/studio/repositories/{repo_id}/files")
+    def repository_files(repo_id: str) -> dict[str, Any]:
+        known(repo_id)
+        try:
+            files = repositories.preparation_files(paths.root, paths.artifacts, repo_id)
+        except (OSError, ValueError) as error:
+            raise HTTPException(422, f"Preparation files unavailable: {str(error)[:200]}") from None
+        return {"schema_version": 1, "id": repo_id, "files": files}
+
+    @app.get("/api/v1/studio/repositories/{repo_id}/readiness")
+    def repository_readiness(repo_id: str) -> dict[str, Any]:
+        known(repo_id)
+        return repositories.readiness(paths.root, paths.artifacts, repo_id)
+
+    def custom_only(repo_id: str, what: str) -> None:
+        if known(repo_id).kind != "custom":
+            raise HTTPException(422, f"{what} applies to custom repository configurations only")
+
+    @app.post("/api/v1/studio/repositories/{repo_id}/check", status_code=202)
+    async def repository_check(repo_id: str) -> dict[str, Any]:
+        custom_only(repo_id, "perfpilot repo check")
+        argv = choices.repo_check_argv(paths.root, paths.artifacts, repo_id)
+        return await start(
+            "repo_check",
+            argv,
+            f"Repository check: {repo_id}",
+            {"mode": "check", "repository": repo_id},
+        )
+
+    @app.post("/api/v1/studio/repositories/{repo_id}/index-check", status_code=202)
+    async def repository_index(repo_id: str) -> dict[str, Any]:
+        custom_only(repo_id, "perfpilot repo index")
+        argv = choices.index_check_argv(paths.root, paths.artifacts, repo_id)
+        return await start(
+            "index_check",
+            argv,
+            f"Index readiness (free): {repo_id}",
+            {"mode": "check", "repository": repo_id},
+        )
+
+    @app.post("/api/v1/studio/repositories/{repo_id}/profile", status_code=202)
+    async def repository_profile(repo_id: str) -> dict[str, Any]:
+        item = known(repo_id)
+        try:
+            if item.kind == "custom":
+                argv = choices.custom_profile_argv(paths.root, paths.artifacts, repo_id)
+            elif item.kind == "registered" and item.task:
+                argv = choices.task_profile_argv(paths.root, paths.artifacts, item.task)
+            else:
+                raise choices.Refusal("Profiling is not offered for this repository")
+        except choices.Refusal as error:
+            raise HTTPException(422, str(error)) from None
+        return await start(
+            "profile",
+            argv,
+            f"Baseline profile: {repo_id}",
+            {"mode": "profile", "repository": repo_id, "task": item.task},
+        )
+
+    @app.post("/api/v1/studio/repositories/draft")
+    def repository_draft(payload: choices.DraftRequest) -> dict[str, Any]:
+        return {
+            "schema_version": 1,
+            **repositories.validate_draft(paths.root, payload.config, payload.workload),
+        }
+
+    # ---------- preflight, review and approval ----------
+
+    def scope(repo_id: str | None) -> tuple[str, Any, Any]:
+        """Authorization directory and schema for one catalogue id (default SymPy 26063)."""
+        rid = repo_id or "sympy-26063"
+        item = known(rid)
+        if not repositories.capabilities(item)["live"]:
+            raise HTTPException(422, "This repository has no live authorization flow")
+        root = repositories.authorization_root(paths.root, paths.artifacts, rid)
+        return rid, root, repositories.authorization_schema(rid)
+
+    def stale(rid: str, auth: Any) -> list[str]:
+        """Identity differences between a custom manifest and the current configuration."""
+        if known(rid).kind != "custom":
+            return []
+        target = repositories.load_target(paths.root, paths.artifacts, rid)
+        checks = {
+            "task": (auth.task, target.id),
+            "config sha256": (auth.config_sha256, target.config_sha256),
+            "spec sha256": (auth.spec_sha256, target.spec_sha256),
+            "workload sha256": (auth.workload_sha256, target.workload_sha256),
+            "image id": (auth.original_image_id, target.image_id),
+            "image reference": (auth.image_reference, target.image_reference),
+        }
+        return [f"{name} changed since preflight" for name, (a, b) in checks.items() if a != b]
+
     @app.post("/api/v1/studio/preflight", status_code=202)
     async def preflight(payload: choices.PreflightRequest) -> dict[str, Any]:
         try:
             argv = choices.preflight_argv(paths.root, paths.artifacts, payload)
         except choices.Refusal as error:
             raise HTTPException(422, str(error)) from None
+        repository = payload.config_id or ("sympy-26063" if payload.task else None)
         return await start(
-            "preflight", argv, "Free live preflight", {"task": payload.task, "mode": "preflight"}
+            "preflight",
+            argv,
+            "Free live preflight",
+            {"task": payload.task, "repository": repository, "mode": "preflight"},
         )
 
     @app.get("/api/v1/studio/authorizations/{authorization_id}")
-    def authorization(authorization_id: str) -> dict[str, Any]:
+    def authorization(authorization_id: str, repository: str | None = None) -> dict[str, Any]:
+        rid, root, schema = scope(repository)
         try:
-            return manifests.describe(paths.artifacts, authorization_id)
+            view = manifests.describe(root, authorization_id, schema)
+            _, _, auth = manifests._read(root, authorization_id, schema)
         except manifests.ManifestError as error:
             raise HTTPException(error.status, str(error)) from None
+        return {**view, "repository_id": rid, "stale": stale(rid, auth)}
 
     @app.post("/api/v1/studio/authorizations/{authorization_id}/approve")
     def approve(authorization_id: str, payload: choices.ApproveRequest) -> dict[str, Any]:
+        rid, root, schema = scope(payload.repository)
         try:
+            _, _, auth = manifests._read(root, authorization_id, schema)
+            problems = stale(rid, auth)
+            if problems:
+                raise HTTPException(409, "Stale authorization: " + "; ".join(problems))
             return manifests.approve(
-                paths.artifacts, authorization_id, payload.sha256, payload.confirm
+                root,
+                authorization_id,
+                payload.sha256,
+                payload.confirm,
+                schema,
+                paths.artifacts.parent / "studio",
             )
         except manifests.ManifestError as error:
             raise HTTPException(error.status, str(error)) from None
 
     @app.post("/api/v1/studio/runs", status_code=202)
     async def run(payload: choices.StartRequest) -> dict[str, Any]:
-        if payload.scripted_fixture == bool(payload.authorization_id):
-            raise HTTPException(422, "Choose either the scripted fixture or one authorization")
+        chosen = sum(
+            [payload.scripted_fixture, payload.authorization_id is not None,
+             payload.config_id is not None]
+        )  # fmt: skip
+        if chosen != 1:
+            raise HTTPException(
+                422, "Choose exactly one: scripted fixture, authorization, or custom profile"
+            )
         if payload.scripted_fixture:
             argv = choices.fixture_argv(paths.root, paths.artifacts)
             return await start(
                 "run",
                 argv,
                 "SCRIPTED fixture",
-                {"mode": "scripted", "task": "algorithmic-fixture-v2"},
+                {
+                    "mode": "scripted",
+                    "task": "algorithmic-fixture-v2",
+                    "repository": "scripted-fixture",
+                },
+            )
+        if payload.config_id is not None:  # M20.1 compatibility: custom baseline profile
+            try:
+                argv = choices.custom_profile_argv(paths.root, paths.artifacts, payload.config_id)
+            except choices.Refusal as error:
+                raise HTTPException(422, str(error)) from None
+            return await start(
+                "profile",
+                argv,
+                f"Baseline profile: {payload.config_id}",
+                {"mode": "profile", "repository": payload.config_id},
             )
         assert payload.authorization_id is not None
+        rid, root, schema = scope(payload.repository)
+        item = known(rid)
         try:
-            manifest, auth = manifests.require_approved(paths.artifacts, payload.authorization_id)
-            argv = choices.execute_argv(paths.root, paths.artifacts, auth.task, manifest)
+            manifest, auth = manifests.require_approved(root, payload.authorization_id, schema)
+            problems = stale(rid, auth)
+            if problems:
+                raise HTTPException(409, "Stale authorization: " + "; ".join(problems))
+            if item.kind == "custom":
+                argv = choices.execute_argv(paths.root, paths.artifacts, rid, manifest, True)
+            else:
+                if auth.task != item.task:
+                    raise HTTPException(409, "Authorization is for a different task")
+                argv = choices.execute_argv(paths.root, paths.artifacts, auth.task, manifest, False)
         except manifests.ManifestError as error:
             raise HTTPException(error.status, str(error)) from None
         except choices.Refusal as error:
@@ -158,8 +313,13 @@ def create_app(
         return await start(
             "run",
             argv,
-            "Live autonomous run",
-            {"mode": "live", "task": auth.task, "authorization_id": payload.authorization_id},
+            f"Live autonomous run: {auth.task}",
+            {
+                "mode": "live",
+                "task": auth.task,
+                "repository": rid,
+                "authorization_id": payload.authorization_id,
+            },  # fmt: skip
         )
 
     @app.post("/api/v1/studio/doctor", status_code=202)

@@ -112,16 +112,38 @@ Captures of the deployed dashboard (revision `00007-qed`): [overview](docs/asset
 
 ## Developer CLI
 
-### Local Studio (M20)
+### Local Studio (M20–M21)
 
 Build the frontend, then start the operator-only Studio on loopback:
 
 ```sh
 cd frontend && pnpm build && cd ..
-uv run perfpilot studio --bundle demo/evidence-m19
+uv run perfpilot studio --port 8765 --bundle demo/evidence-m19
 ```
 
-Open the one-time URL printed in the terminal. Studio can run the scripted Docker fixture without paid inference, or prepare a live SymPy 26063 authorization for review. Live execution remains single use: review the manifest and its maximum new spend, type its confirmation phrase, then start the run. The workspace streams host events and supports explicit cancellation. Closing the browser does not cancel a job. The public `perfpilot serve` dashboard stays read-only; the release Docker image contains only the evidence API and historical bundle. See [M20](docs/milestones/M20.md) for the local security boundary and validation.
+Open the one-time `http://127.0.0.1:8765/studio#token=…` URL printed in the terminal. Studio is a six-step guided workflow. Continue stays disabled until each step's real prerequisite holds:
+
+1. **Repository.** Choose a registered repository, or validate a draft configuration.
+2. **Environment.** Read-only previews of the Dockerfile or environment specification, the trusted workload, the configuration and the correctness test selection.
+3. **Docker image.** The local image ID, pinned ID and revision. Confirm reuse of the prepared image; custom repositories must also pass `perfpilot repo check`. A missing image shows the build command and never triggers a build.
+4. **Retrieval index.** A free `perfpilot repo index` readiness check that reports cached and missing Superlinked embeddings. It never transmits source.
+5. **Investigation.** Baseline profile, autonomous optimization or scripted run. Provider, model contract (Superlinked DeepSeek V4.1 Flash high preselected), M18 or M19 policy, and the LLM ceiling.
+6. **Review and start.** Free preflight, then manifest review. A preflight that wrote a manifest is shown as *Awaiting operator approval*. Type the confirmation phrase to approve, then start the single-use run. Events stream live and the job can be cancelled; closing the browser does not cancel it.
+
+| Repository | Workflow in Studio |
+| --- | --- |
+| SymPy `sympy__sympy-26063` | Profile and autonomous optimization (index checked by the preflight) |
+| python-tabulate `tabulate-format` | Repository check, index check, profile and autonomous optimization |
+| sqlparse `sqlparse-format` | Repository check, index check, profile and autonomous optimization |
+| SymPy 26710 and 24884 | Preparation files only; recorded evaluation results are on the public pages |
+| Scripted fixture | Real Docker verification with scripted model responses, no paid inference |
+
+Current limitations:
+- The repository list is a fixed server-side allowlist (`src/perfpilot/studio/repositories.py`). *Validate a draft configuration* only checks a pasted `perfpilot.toml` and workload in a temporary directory. It does not register, save, build or run anything.
+- Studio never builds or pulls images and never starts paid indexing. Those stay CLI operator steps.
+- Approval and live start reuse the CLI's single-use authorization. Studio additionally refuses custom manifests whose config, spec, workload or image identity changed after preflight.
+
+The public `perfpilot serve` dashboard stays read-only; the release Docker image contains only the evidence API and historical bundle. See [M20](docs/milestones/M20.md), [M20.1–M20.2](docs/milestones/M20.1-M20.2.md) and [M21](docs/milestones/M21.md) for the security boundary and validation.
 
 `uv sync --locked` installs a `perfpilot` command. It wraps the same engine functions as the scripts in `examples/`.
 

@@ -52,11 +52,18 @@ def manifest_path(artifacts: Path, authorization_id: str) -> Path:
     return resolved
 
 
-def _read(artifacts: Path, authorization_id: str) -> tuple[Path, bytes, LiveAuthorization]:
+Schema = type[LiveAuthorization]
+
+
+def _read(
+    artifacts: Path, authorization_id: str, schema: Schema = LiveAuthorization
+) -> tuple[Path, bytes, Any]:
+    """Parse with exactly the schema the selected repository uses; a registered-task manifest
+    is never accepted for a custom repository and vice versa."""
     path = manifest_path(artifacts, authorization_id)
     raw = path.read_bytes()
     try:
-        auth = LiveAuthorization.model_validate_json(raw)
+        auth = schema.model_validate_json(raw)
     except ValueError as error:
         raise ManifestError(f"Authorization is not valid: {str(error)[:200]}") from None
     if auth.authorization_id != authorization_id:
@@ -64,9 +71,11 @@ def _read(artifacts: Path, authorization_id: str) -> tuple[Path, bytes, LiveAuth
     return path, raw, auth
 
 
-def describe(artifacts: Path, authorization_id: str) -> dict[str, Any]:
+def describe(
+    artifacts: Path, authorization_id: str, schema: Schema = LiveAuthorization
+) -> dict[str, Any]:
     """The reviewable projection of a manifest: identities, limits and the maximum new spend."""
-    path, raw, auth = _read(artifacts, authorization_id)
+    path, raw, auth = _read(artifacts, authorization_id, schema)
     _, retrieval_usd = retrieval_reservation(auth.max_searches)
     contract = auth.model_contract
     basis = auth.basis or {}
@@ -123,19 +132,36 @@ def describe(artifacts: Path, authorization_id: str) -> dict[str, Any]:
             "llm_usd": basis.get("llm_exposure_usd"),
             "sie_usd": (basis.get("sie_budget") or {}).get("settled_plus_reserved_usd"),
         },
+        "identity": {
+            "kind": auth.kind,
+            "workload_sha256": auth.workload_sha256,
+            "original_image_id": auth.original_image_id,
+            "prepared_images": dict(auth.prepared_images),
+            "snapshot_id": auth.snapshot_id,
+            "config_sha256": getattr(auth, "config_sha256", None),
+            "spec_sha256": getattr(auth, "spec_sha256", None),
+            "image_reference": getattr(auth, "image_reference", None),
+        },
         "file": path.name,
     }
 
 
-def _audit(artifacts: Path, record: dict[str, Any]) -> None:
-    studio = artifacts.parent / "studio"
+def _audit(artifacts: Path, record: dict[str, Any], audit_dir: Path | None = None) -> None:
+    studio = audit_dir or artifacts.parent / "studio"
     studio.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd = os.open(studio / "approvals.jsonl", os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     with os.fdopen(fd, "a") as stream:
         stream.write(json.dumps(record) + "\n")
 
 
-def approve(artifacts: Path, authorization_id: str, sha256: str, confirm: str) -> dict[str, Any]:
+def approve(
+    artifacts: Path,
+    authorization_id: str,
+    sha256: str,
+    confirm: str,
+    schema: Schema = LiveAuthorization,
+    audit_dir: Path | None = None,
+) -> dict[str, Any]:
     """Approve the exact reviewed manifest, changing only its authorization status."""
     if confirm != f"approve {authorization_id[:8]}":
         raise ManifestError("Typed confirmation does not match")
@@ -145,7 +171,7 @@ def approve(artifacts: Path, authorization_id: str, sha256: str, confirm: str) -
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
         # Recheck everything immediately before mutating, under the lock.
-        path, raw, auth = _read(artifacts, authorization_id)
+        path, raw, auth = _read(artifacts, authorization_id, schema)
         if hashlib.sha256(raw).hexdigest() != sha256:
             raise ManifestError("The manifest changed after you reviewed it; review it again", 409)
         if auth.consumption_path(artifacts).exists():
@@ -156,7 +182,7 @@ def approve(artifacts: Path, authorization_id: str, sha256: str, confirm: str) -
         after = {**before, "authorization_status": "approved"}
         if {k for k in after if after[k] != before.get(k)} != {"authorization_status"}:
             raise ManifestError("Refusing to change anything but the approval status", 409)
-        LiveAuthorization.model_validate(after)
+        schema.model_validate(after)
         text = json.dumps(after, indent=2) + "\n"
         temporary = folder / f".{authorization_id}.{secrets.token_hex(4)}.tmp"
         fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -174,7 +200,9 @@ def approve(artifacts: Path, authorization_id: str, sha256: str, confirm: str) -
                 "sha256_before": sha256,
                 "sha256_after": digest,
                 "changed": ["authorization_status"],
+                "task": auth.task,
             },
+            audit_dir,
         )
         return {"authorization_id": authorization_id, "status": "approved", "sha256": digest}
     finally:
@@ -182,8 +210,10 @@ def approve(artifacts: Path, authorization_id: str, sha256: str, confirm: str) -
         os.close(lock)
 
 
-def require_approved(artifacts: Path, authorization_id: str) -> tuple[Path, LiveAuthorization]:
-    path, _, auth = _read(artifacts, authorization_id)
+def require_approved(
+    artifacts: Path, authorization_id: str, schema: Schema = LiveAuthorization
+) -> tuple[Path, Any]:
+    path, _, auth = _read(artifacts, authorization_id, schema)
     if auth.authorization_status != "approved":
         raise ManifestError("This authorization is not approved", 409)
     if auth.consumption_path(artifacts).exists():

@@ -51,6 +51,12 @@ RESULT_KEYS = (
     "error", "message", "cleanup_completed", "remaining_owned_containers", "provider", "model",
     "model_responses", "task", "environment", "total_seconds",
 )  # fmt: skip
+MANIFEST_PATH = re.compile(r"[^\s\"']*authorizations/([0-9a-f]{32})\.json")
+READINESS_KEYS = (
+    "problems", "spec_sha256", "config_sha256", "image_id", "index_id", "chunks",
+    "cache_hits", "cache_misses", "profile_id",
+)  # fmt: skip
+HOTSPOT_KEYS = ("name", "path", "line", "self_seconds", "cumulative_seconds")
 ACCOUNTING_KEYS = (
     "llm_exposure_before_usd", "llm_exposure_after_usd", "llm_run_increase_usd",
     "sie_exposure_before_usd", "sie_exposure_after_usd", "sie_unresolved_after",
@@ -89,18 +95,41 @@ class Redactor:
         return value
 
 
+def _manifest_ids(text: str) -> str:
+    """Replace authorization manifest paths with their identifiers before redaction, so the
+    browser sees `manifest <id>` instead of a host path or a partially masked one."""
+    return MANIFEST_PATH.sub(lambda m: f"manifest {m.group(1)}", text)
+
+
 def public_result(record: dict[str, Any], redact: Redactor) -> dict[str, Any]:
     """The terminal result, reduced to verdicts, counts, ids and accounting totals."""
     value = record.get("result")
     payload: dict[str, Any] = value if isinstance(value, dict) else {}
     out: dict[str, Any] = {"command": record.get("command"), "exit_code": record.get("exit_code")}
     out.update({k: payload[k] for k in RESULT_KEYS if k in payload})
+    for key in ("error", "message"):
+        if isinstance(out.get(key), str):
+            out[key] = _manifest_ids(out[key])
     accounting = payload.get("accounting")
     if isinstance(accounting, dict):
         out["accounting"] = {k: accounting[k] for k in ACCOUNTING_KEYS if k in accounting}
     request = payload.get("approval_request")
     if isinstance(request, dict) and isinstance(request.get("authorization_id"), str):
         out["approval_request"] = {"authorization_id": request["authorization_id"]}
+    # M21 readiness steps: `repo check` reports problems on refusal inside the request payload.
+    source = request if isinstance(request, dict) and "problems" in request else payload
+    out.update({k: source[k] for k in READINESS_KEYS if k in source})
+    preparation = source.get("preparation")
+    if isinstance(preparation, dict):
+        out["preparation"] = {
+            str(k): bool(v.get("prepared_present")) for k, v in preparation.items()
+            if isinstance(v, dict)
+        }  # fmt: skip
+    hotspots = payload.get("hotspots")
+    if isinstance(hotspots, list):
+        out["hotspots"] = [
+            {k: h[k] for k in HOTSPOT_KEYS if k in h} for h in hotspots[:10] if isinstance(h, dict)
+        ]
     return redact.value(out)  # type: ignore[no-any-return]
 
 
@@ -139,6 +168,7 @@ class Job:
             "mode": self.meta.get("mode"),
             "authorization_id": self.meta.get("authorization_id"),
             "task": self.meta.get("task"),
+            "repository": self.meta.get("repository"),
             "elapsed_seconds": round(end - self.started_at, 1),
             "exit_code": self.exit_code,
             "last_seq": len(self.lines),

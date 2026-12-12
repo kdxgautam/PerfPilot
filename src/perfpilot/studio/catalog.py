@@ -20,6 +20,7 @@ from perfpilot.evaluation.authorization import (
 )
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+CONFIG_SLUG = re.compile(r"^[a-z0-9][a-z0-9._-]{2,63}$")
 PROVIDERS = {
     "gemini": "Google Gemini (reference default)",
     "openai": "OpenAI",
@@ -38,7 +39,8 @@ class _Strict(BaseModel):
 
 
 class PreflightRequest(_Strict):
-    task: str = Field(max_length=64)
+    task: str | None = Field(default=None, max_length=64)
+    config_id: str | None = Field(default=None, max_length=64)
     provider: str = Field(max_length=32)
     contract_id: str | None = Field(default=None, max_length=64)
     policy: str = Field(default="m18", max_length=8)
@@ -48,6 +50,9 @@ class PreflightRequest(_Strict):
 class StartRequest(_Strict):
     authorization_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     scripted_fixture: bool = False
+    config_id: str | None = Field(default=None, max_length=64)
+    # Catalogue id whose authorization directory and schema apply (M21); default SymPy 26063.
+    repository: str | None = Field(default=None, max_length=64)
 
 
 class SessionRequest(_Strict):
@@ -57,6 +62,14 @@ class SessionRequest(_Strict):
 class ApproveRequest(_Strict):
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     confirm: str = Field(max_length=64)
+    repository: str | None = Field(default=None, max_length=64)
+
+
+class DraftRequest(_Strict):
+    """Operator-supplied onboarding files. Validated in a temporary directory only."""
+
+    config: str = Field(min_length=1, max_length=64 * 1024)
+    workload: str = Field(min_length=1, max_length=64 * 1024)
 
 
 def cli_prefix() -> list[str]:
@@ -82,8 +95,18 @@ def contract_files(root: Path) -> dict[str, Path]:
     return found
 
 
-def catalog(root: Path, credentials: dict[str, bool]) -> dict[str, Any]:
+def custom_config_files(root: Path) -> dict[str, Path]:
+    """Allowlisted operator configurations, keyed by catalogue id (see repositories.REGISTRY)."""
+    from perfpilot.studio.repositories import custom_configs
+
+    return custom_configs(root)
+
+
+def catalog(
+    root: Path, credentials: dict[str, bool], artifacts: Path | None = None
+) -> dict[str, Any]:
     from perfpilot.agents.model_contract import load_contract
+    from perfpilot.studio import repositories
 
     contracts = []
     for stem, path in contract_files(root).items():
@@ -95,6 +118,29 @@ def catalog(root: Path, credentials: dict[str, bool]) -> dict[str, Any]:
                 "model": c.model,
                 "reasoning": c.reasoning_label,
                 "price_basis": c.price_basis,
+            }
+        )
+    artifacts = artifacts or root / "artifacts" / "cli"
+    summaries = {s["id"]: s for s in repositories.summaries(root, artifacts)}
+    custom_repos = []
+    for config_id in custom_config_files(root):
+        try:
+            summary = summaries[config_id]
+            ready = repositories.readiness(root, artifacts, config_id)
+        except Exception:
+            continue
+        usable = ready["image_ready"]
+        custom_repos.append(
+            {
+                "config_id": config_id,
+                "task_id": summary.get("task"),
+                "repository": summary.get("repository"),
+                "description": summary.get("description"),
+                "image_reference": summary.get("image_reference"),
+                "image_available": ready["local_image_id"] is not None,
+                "image_id_matches": ready["local_image_id"] == ready["pinned_image_id"],
+                # Index coverage is checked by the free preflight, not assumed here.
+                "supported_modes": ["profile", "live"] if usable else [],
             }
         )
     _, retrieval_usd = retrieval_reservation()
@@ -111,6 +157,7 @@ def catalog(root: Path, credentials: dict[str, bool]) -> dict[str, Any]:
                 "label": "SCRIPTED fixture: real Docker, scripted model, no paid inference",
             },
         ],
+        "custom_repositories": custom_repos,
         "providers": [{"id": k, "label": v} for k, v in PROVIDERS.items()],
         "contracts": contracts,
         "policies": [{"id": k, "label": v} for k, v in POLICIES.items()],
@@ -128,15 +175,28 @@ def catalog(root: Path, credentials: dict[str, bool]) -> dict[str, Any]:
     }
 
 
+def _config(root: Path, config_id: str) -> Path:
+    path = custom_config_files(root).get(config_id)
+    if path is None:
+        raise Refusal(f"Unknown custom repository config: {config_id}")
+    return path
+
+
 def preflight_argv(root: Path, artifacts: Path, request: PreflightRequest) -> list[str]:
-    if request.task not in LIVE_TASKS:
-        raise Refusal("Live execution is allowed only for an approved benchmark task")
+    if (request.task is None) == (request.config_id is None):
+        raise Refusal("Pass exactly one of task or config_id")
     if request.provider not in PROVIDERS:
         raise Refusal("Unknown provider")
     if request.policy not in POLICIES:
         raise Refusal("Unknown investigation policy")
+    if request.task is not None:
+        if request.task not in LIVE_TASKS:
+            raise Refusal("Live execution is allowed only for an approved benchmark task")
+        target = ["--task", request.task]
+    else:
+        target = ["--config", str(_config(root, str(request.config_id)))]
     argv = [
-        "optimize", "--task", request.task, "--live", "--provider", request.provider,
+        "optimize", *target, "--live", "--provider", request.provider,
         "--investigation-policy", request.policy,
     ]  # fmt: skip
     if request.provider == "superlinked":
@@ -151,16 +211,44 @@ def preflight_argv(root: Path, artifacts: Path, request: PreflightRequest) -> li
     return _common(argv, root, artifacts)
 
 
-def execute_argv(root: Path, artifacts: Path, task: str, manifest: Path) -> list[str]:
-    if task not in LIVE_TASKS:
-        raise Refusal("Live execution is allowed only for an approved benchmark task")
-    return _common(
-        ["optimize", "--task", task, "--live", "--approval", str(manifest)], root, artifacts
-    )
+def execute_argv(
+    root: Path, artifacts: Path, task_or_config: str, manifest: Path, is_config: bool
+) -> list[str]:
+    if is_config:
+        target = ["--config", str(_config(root, task_or_config))]
+    else:
+        if task_or_config not in LIVE_TASKS:
+            raise Refusal("Live execution is allowed only for an approved benchmark task")
+        target = ["--task", task_or_config]
+    return _common(["optimize", *target, "--live", "--approval", str(manifest)], root, artifacts)
 
 
 def fixture_argv(root: Path, artifacts: Path) -> list[str]:
     return _common(["optimize", "--task", FIXTURE_TASK], root, artifacts)
+
+
+def custom_profile_argv(root: Path, artifacts: Path, config_id: str) -> list[str]:
+    """Baseline profiling for a custom repository (diagnostic, no verdict)."""
+    return _common(["profile", "--config", str(_config(root, config_id))], root, artifacts)
+
+
+def task_profile_argv(root: Path, artifacts: Path, task: str) -> list[str]:
+    """Baseline profiling of a live-enabled registered task. Without --approval the CLI
+    refuses (exit 5) instead of preparing a missing image."""
+    if task not in LIVE_TASKS:
+        raise Refusal("Profiling here is limited to live-enabled registered tasks")
+    return _common(["profile", "--task", task], root, artifacts)
+
+
+def repo_check_argv(root: Path, artifacts: Path, config_id: str) -> list[str]:
+    """`perfpilot repo check`: read-only config and image validation."""
+    return _common(["repo", "check", "--config", str(_config(root, config_id))], root, artifacts)
+
+
+def index_check_argv(root: Path, artifacts: Path, config_id: str) -> list[str]:
+    """`perfpilot repo index` without --approval: a free preflight. It links a fully cached
+    index, or writes a pending transmission request; it never transmits source."""
+    return _common(["repo", "index", "--config", str(_config(root, config_id))], root, artifacts)
 
 
 def doctor_argv(root: Path, artifacts: Path) -> list[str]:
