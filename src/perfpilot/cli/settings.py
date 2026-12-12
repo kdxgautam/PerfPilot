@@ -9,11 +9,15 @@ no other directory is searched.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 ARTIFACT_ROOT = Path("artifacts/cli")
 DEFAULT_BUNDLE = Path("demo/evidence")
+# Studio serves the newest valid bundle by default; the original bundle is the fallback.
+STUDIO_BUNDLES = (Path("demo/evidence-m19"), DEFAULT_BUNDLE)
+STUDIO_PORT = 8765
 LOCAL_SETTINGS = Path(".env.local")
 LLM_LEDGER = Path("artifacts/llm-ledger.sqlite")
 RETRIEVAL_STORE = Path("artifacts/retrieval")
@@ -56,6 +60,30 @@ def resolve_paths(
         ledger=base / LLM_LEDGER,
         retrieval=base / RETRIEVAL_STORE,
     )
+
+
+def _valid_bundle(path: Path) -> bool:
+    from perfpilot.cli.replay import open_bundle
+
+    try:
+        open_bundle(path)
+    except Exception:
+        return False
+    return True
+
+
+def studio_bundle(
+    root: Path, explicit: Path | None = None, valid: Callable[[Path], bool] = _valid_bundle
+) -> Path:
+    """The bundle `perfpilot studio` serves: an explicit --bundle unchanged, else the first
+    valid candidate in STUDIO_BUNDLES, else the last candidate (which then fails loudly)."""
+    if explicit is not None:
+        return resolve_paths(root, explicit).bundle
+    for candidate in STUDIO_BUNDLES:
+        path = root / candidate
+        if path.is_dir() and valid(path):
+            return path
+    return root / STUDIO_BUNDLES[-1]
 
 
 def configured_names(path: Path = LOCAL_SETTINGS) -> set[str]:

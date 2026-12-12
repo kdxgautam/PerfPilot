@@ -118,8 +118,10 @@ Build the frontend, then start the operator-only Studio on loopback:
 
 ```sh
 cd frontend && pnpm build && cd ..
-uv run perfpilot studio --port 8765 --bundle demo/evidence-m19
+uv run perfpilot studio
 ```
+
+With no arguments, Studio listens on `127.0.0.1:8765`. It serves `demo/evidence-m19` when that bundle is present and valid, and falls back to `demo/evidence` otherwise. It discovers `repositories/` and `repository_configs/` under the working directory (or `--root`). The startup line names the bundle and the number of repositories found. `--port`, `--bundle`, `--root` and `--artifacts` override the defaults, for example `uv run perfpilot studio --port 9000 --bundle demo/evidence`.
 
 Open the one-time `http://127.0.0.1:8765/studio#token=…` URL printed in the terminal. Studio is a six-step guided workflow. Continue stays disabled until each step's real prerequisite holds:
 

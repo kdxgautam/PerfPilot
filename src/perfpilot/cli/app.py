@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import os
 import sys
@@ -13,7 +14,7 @@ from typing import Any
 from perfpilot.cli.codes import ExitCode, Refused, UsageError
 from perfpilot.cli.interrupts import Interrupted
 from perfpilot.cli.output import Reporter, choose_mode
-from perfpilot.cli.settings import resolve_paths
+from perfpilot.cli.settings import STUDIO_PORT, resolve_paths
 
 INFRASTRUCTURE_ERRORS = {
     "DockerUnavailable",
@@ -157,10 +158,21 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--port", type=int, default=8000)
     studio = commands.add_parser(
         "studio",
-        parents=[common, with_bundle, with_artifacts],
-        help="serve the authenticated local Studio on 127.0.0.1",
+        parents=[common, with_artifacts],
+        help="serve the authenticated local Studio on 127.0.0.1 (default port 8765)",
+        description="Serve the local operator Studio: guided workflow, local repository "
+        "onboarding from ROOT/repositories and ROOT/repository_configs, and recorded replay. "
+        "Binds 127.0.0.1 only and prints a one-time launch URL.",
     )
-    studio.add_argument("--port", type=int, default=8000)
+    studio.add_argument(
+        "--bundle",
+        type=Path,
+        help="evidence bundle (default: ROOT/demo/evidence-m19 when present and valid, "
+        "else ROOT/demo/evidence)",
+    )
+    studio.add_argument(
+        "--port", type=int, default=STUDIO_PORT, help=f"loopback port (default {STUDIO_PORT})"
+    )
     repo = commands.add_parser(
         "repo", help="operator-provided Python repositories from a TOML config"
     )
@@ -306,15 +318,26 @@ def dispatch(
         import uvicorn
 
         from perfpilot.cli.replay import open_bundle
+        from perfpilot.cli.settings import studio_bundle
+        from perfpilot.studio import local
         from perfpilot.studio.app import create_app
         from perfpilot.studio.security import SessionGate
 
+        paths = dataclasses.replace(paths, bundle=studio_bundle(paths.root, args.bundle))
         open_bundle(paths.bundle)
         static = paths.root / "frontend" / "dist"
         if not (static / "index.html").is_file():
             raise UsageError("Build the Studio frontend first: cd frontend && pnpm build")
         os.environ["PERFPILOT_STATIC_ROOT"] = str(static)
         gate = SessionGate(args.port)
+        found = len(local.candidates(paths.root))
+        print(
+            f"PerfPilot Studio · bundle {paths.bundle} · local repositories "
+            f"{paths.root / local.REPOSITORIES} ({found} found) · configurations "
+            f"{paths.root / local.CONFIGS}",
+            file=sys.stderr,
+            flush=True,
+        )
         print(
             f"Open http://127.0.0.1:{args.port}/studio#token={gate.launch_token}",
             file=sys.stderr,
