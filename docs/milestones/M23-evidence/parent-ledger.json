@@ -1,0 +1,27 @@
+{
+ "ceilings": {
+  "indexing_usd": 0.05,
+  "inference_usd": 0.75,
+  "combined_usd": 0.8
+ },
+ "reserved": {
+  "indexing_usd": 0,
+  "inference_usd": 0.749929,
+  "combined_usd": 0.749929
+ },
+ "remaining": {
+  "indexing_usd": 0.05,
+  "inference_usd": 7.1e-05,
+  "combined_usd": 0.050071
+ },
+ "state": "succeeded",
+ "reservations": [
+  {
+   "child": "857430b811be4c3194773869be32f012",
+   "kind": "inference",
+   "amount": 0.749929,
+   "state": "consumed",
+   "note": "held at maximum until reconciled"
+  }
+ ]
+}

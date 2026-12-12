@@ -127,7 +127,7 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
   const contracts = (catalog?.contracts ?? []).filter(c => !c.provider || c.provider === 'superlinked')
   const dirty = status?.git && !status.git.clean
   const blocked = !rid || !status || !files || busy || working || !!dirty || (status.editable && files.workload.includes('PERFPILOT-TEMPLATE')) || (provider === 'superlinked' && !contractId)
-  const elapsed = started.current ? Math.round((now - started.current) / 1000) : 0
+  const elapsed = started.current ? Math.max(0, Math.round((now - started.current) / 1000)) : 0
   return <div className="oneclick">
     <ModeBar onAdvanced={onAdvanced} screen="Environment preparation" />
     {error && <p className="studio-warn" role="alert">{error}</p>}

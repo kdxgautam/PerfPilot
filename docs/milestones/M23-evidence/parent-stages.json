@@ -1,0 +1,129 @@
+[
+ {
+  "event": "parent_stage",
+  "stage": "inputs",
+  "status": "started",
+  "at": "2026-12-12T14:23:29.966259+00:00"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "inputs",
+  "status": "completed",
+  "at": "2026-12-12T14:23:29.966462+00:00"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "image",
+  "status": "started",
+  "at": "2026-12-12T14:23:29.966679+00:00"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "image",
+  "status": "skipped",
+  "at": "2026-12-12T14:23:29.981394+00:00",
+  "reason": "operator-built image pinned by immutable ID"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "register",
+  "status": "started",
+  "at": "2026-12-12T14:23:29.981733+00:00"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "register",
+  "status": "skipped",
+  "at": "2026-12-12T14:23:29.981849+00:00",
+  "reason": "built-in configuration"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "derived",
+  "status": "started",
+  "at": "2026-12-12T14:23:30.002127+00:00"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "derived",
+  "status": "skipped",
+  "at": "2026-12-12T14:23:30.038784+00:00",
+  "reason": "all present"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "environment",
+  "status": "started",
+  "at": "2026-12-12T14:23:30.038970+00:00"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "environment",
+  "status": "completed",
+  "at": "2026-12-12T14:23:30.355383+00:00"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "index",
+  "status": "started",
+  "at": "2026-12-12T14:23:30.355737+00:00"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "index",
+  "status": "skipped",
+  "at": "2026-12-12T14:23:33.976384+00:00",
+  "index_id": "9df8ef8d2b46860fcb9942a1fe1a1d9aa5774014ff62a6f01771c42986439857",
+  "reason": "all embeddings cached"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "preflight",
+  "status": "started",
+  "at": "2026-12-12T14:23:33.976775+00:00"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "preflight",
+  "status": "child_created",
+  "at": "2026-12-12T14:23:39.647997+00:00",
+  "child": "857430b811be4c3194773869be32f012",
+  "kind": "inference"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "preflight",
+  "status": "authorized",
+  "at": "2026-12-12T14:23:39.656740+00:00",
+  "child": "857430b811be4c3194773869be32f012",
+  "reserved_usd": 0.749929
+ },
+ {
+  "event": "parent_stage",
+  "stage": "optimization",
+  "status": "started",
+  "at": "2026-12-12T14:23:39.657661+00:00"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "optimization",
+  "status": "completed",
+  "at": "2026-12-12T14:28:03.546755+00:00",
+  "run_id": "6139b629150b4d6e9b1cc51c66708101",
+  "final_verdict": "accepted"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "report",
+  "status": "started",
+  "at": "2026-12-12T14:28:03.548749+00:00"
+ },
+ {
+  "event": "parent_stage",
+  "stage": "report",
+  "status": "completed",
+  "at": "2026-12-12T14:28:03.576920+00:00",
+  "run_id": "6139b629150b4d6e9b1cc51c66708101",
+  "verified": true
+ }
+]

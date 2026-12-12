@@ -1,0 +1,15 @@
+diff --git a/tabulate/__init__.py b/tabulate/__init__.py
+--- a/tabulate/__init__.py
++++ b/tabulate/__init__.py
+@@ -2489,8 +2489,10 @@
+                     aligns_headers[hidx] = aligns[hidx]
+                 elif align != "global":
+                     aligns_headers[hidx] = align
++        # _align_column has already padded every cell of a column to the
++        # same width, so measuring a single non-empty cell is enough
+         minwidths = [
+-            max(minw, max(width_fn(cl) for cl in c))
++            max(minw, next((width_fn(cl) for cl in c if cl), 0))
+             for minw, c in zip(minwidths, t_cols)
+         ]
+         headers = [
