@@ -1,0 +1,86 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { OneClick } from './OneClick'
+import genuine from './fixtures/jmespath-report.json'
+
+const PID = 'p'.repeat(32).replace(/p/g, 'a')
+const RUN = '92563f0d99044ce48fcf3c013cf3a5f4'
+const sources: { onmessage: ((m: { data: string; lastEventId: string }) => void) | null }[] = []
+beforeEach(() => {
+  sources.length = 0
+  vi.stubGlobal('EventSource', class { onmessage = null; constructor() { sources.push(this) } close() {} })
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+function server(final: object) {
+  const calls: { path: string; body?: Record<string, unknown> }[] = []
+  let polls = 0
+  const reply = (v: object) => ({ ok: true, json: async () => v })
+  vi.stubGlobal('fetch', vi.fn(async (raw: string, init?: RequestInit) => {
+    const path = String(raw).replace('/api/v1/studio/', '')
+    calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined })
+    if (path === 'oneclick/repositories') return reply({ items: [{ id: 'local-widget-abc123', source: 'local', name: 'widget', configured: true }, { id: 'tabulate', source: 'builtin', name: 'python-tabulate', configured: true }], defaults: { indexing_usd: 0.5, inference_usd: 2, combined_usd: 2.5, deadline_minutes: 120 } })
+    if (path === 'catalog') return reply({ providers: [{ id: 'superlinked', label: 'Superlinked' }], contracts: [{ id: 'deepseek-v4.1-flash-high', provider: 'superlinked', model: 'deepseek-ai/DeepSeek-V4.1-Flash-1017', reasoning: 'high' }], policies: [{ id: 'm19', label: 'M19' }] })
+    if (path === 'jobs') return reply({ items: [] })
+    if (path === 'oneclick/local-widget-abc123') return reply({ id: 'local-widget-abc123', source: 'local', editable: true, repository: 'acme/widget', revision: '8'.repeat(40), git: { clean: true, problems: [] }, files: { dockerfile: 'FROM python:3.12-slim\n', workload: 'def workload():\n    pass\n', config: '[task]\n' }, artifacts: { config: 'saved', image: { reusable: true, image_id: 'sha256:' + 'a'.repeat(64), reason: 'provenance matches' }, registered: true, derived: { verify: true, profile: true, snapshot: false }, index: 'checked automatically at the start of the run (free)' } })
+    if (path === 'oneclick/local-widget-abc123/plan') return reply({ parent_id: PID, plan_sha256: 'b'.repeat(64), confirmation_phrase: 'optimize aaaaaaaa', repository_id: 'local-widget-abc123', source: 'local', task: 'local-widget-abc123', repository: 'acme/widget', revision: '8'.repeat(40), deadline_at: '2026-12-12T20:00:00+00:00', deadline_minutes: 120, policy: 'm19', budget: { indexing_usd: 0.5, inference_usd: 2, combined_usd: 2.5, deadline_minutes: 120 }, model: { provider: 'superlinked', model: 'deepseek-ai/DeepSeek-V4.1-Flash-1017', reasoning: 'high' }, files: { dockerfile_sha256: 'c'.repeat(64), workload_sha256: 'd'.repeat(64), config_sha256: 'e'.repeat(64) }, scopes: { writable: ['widget'], protected: ['tests'], retrieval_roots: ['widget'], tests: ['tests'] }, derived: { purposes: ['verify', 'profile', 'snapshot'] }, image: { reference: 'perfpilot-local/x', pinned_id: 'sha256:' + 'a'.repeat(64) }, build_network: 'default', build: { plan_sha256: 'f'.repeat(64), context_files: 6, context_bytes: 30720, tag: 'perfpilot-local/x', base_images: [{ reference: 'python:3.12-slim', present_locally: true }], network: 'Docker default build network', isolation: 'Classic build API', limits: { timeout_seconds: 1800, memory_bytes: 4 * 1024 ** 3 }, reuse: { reusable: true, reason: 'provenance matches' } } })
+    if (path === `oneclick/parents/${PID}/start`) return reply({ id: 'job1', kind: 'oneclick', state: 'running', exit_code: null, repository: 'local-widget-abc123', result: null, last_seq: 0 })
+    if (path === 'jobs/job1') { polls += 1; return reply(polls < 2 ? { id: 'job1', kind: 'oneclick', state: 'running', exit_code: null, repository: 'local-widget-abc123', result: null, last_seq: 0 } : final) }
+    if (path.endsWith(`/runs/${RUN}/report`)) return reply(genuine)
+    throw new Error(`Unexpected ${path}`)
+  }))
+  return calls
+}
+
+async function startRun() {
+  render(<OneClick csrf="c" onAdvanced={() => {}} />)
+  await screen.findByRole('option', { name: /widget \(repositories\/\)/ })
+  fireEvent.change(screen.getByLabelText('Repository'), { target: { value: 'local-widget-abc123' } })
+  await screen.findByText(/reuse/)
+  expect(screen.getByText(/verify present · profile present · snapshot to prepare/)).toBeTruthy()
+  expect((screen.getByLabelText('Combined ceiling (USD)') as HTMLInputElement).value).toBe('2.50')
+  fireEvent.click(screen.getByRole('button', { name: 'Review and start optimization' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Review optimization plan' })
+  expect(dialog.textContent).toContain('combined $2.50')
+  expect(dialog.textContent).toContain('120 minutes')
+  const approve = screen.getByRole('button', { name: 'Approve and start' })
+  expect(approve.hasAttribute('disabled')).toBe(true)
+  fireEvent.change(screen.getByLabelText('Confirmation phrase'), { target: { value: 'optimize aaaaaaaa' } })
+  fireEvent.click(approve)
+  await screen.findByRole('region', { name: 'Optimization progress' })
+}
+
+test('one approval starts the run, progress is shown, and the report opens automatically', async () => {
+  const calls = server({ id: 'job1', kind: 'oneclick', state: 'succeeded', exit_code: 0, repository: 'local-widget-abc123', last_seq: 2, result: { run_id: RUN, repository_id: 'local-jmespath-py-6dda38', status: 'completed' } })
+  await startRun()
+  const plan = calls.find(c => c.path.endsWith('/plan'))!
+  expect(plan.body).toMatchObject({ provider: 'superlinked', contract_id: 'deepseek-v4.1-flash-high', policy: 'm19', indexing_usd: 0.5, inference_usd: 2, combined_usd: 2.5, deadline_minutes: 120, workload: 'def workload():\n    pass\n' })
+  expect(calls.find(c => c.path.endsWith('/start'))!.body).toEqual({ plan_sha256: 'b'.repeat(64), confirm: 'optimize aaaaaaaa' })
+  act(() => {
+    sources[0].onmessage?.({ lastEventId: '1', data: JSON.stringify({ type: 'event', event: { event: 'parent_stage', stage: 'image', status: 'skipped', reason: 'reused sha256:aaaa' } }) })
+    sources[0].onmessage?.({ lastEventId: '2', data: JSON.stringify({ type: 'event', event: { event: 'parent_budget', reserved: { combined_usd: 1.99, indexing_usd: 0, inference_usd: 1.99 }, ceilings: { combined_usd: 2.5 } } }) })
+  })
+  expect(screen.getByText(/skipped · reused sha256:aaaa/)).toBeTruthy()
+  expect(screen.getByText(/reserved \$1\.9900 of \$2\.5000/)).toBeTruthy()
+  expect(calls.filter(c => c.path.includes('approve')).length).toBe(0) // no separate child approvals
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Optimization report' })).toBeTruthy(), { timeout: 4000 })
+  await screen.findByText('Accepted and independently confirmed: 1.129× faster')
+})
+
+test('a blocked run shows the real blocker and the recovery action', async () => {
+  server({ id: 'job1', kind: 'oneclick', state: 'refused', exit_code: 5, repository: 'local-widget-abc123', last_seq: 0, result: { status: 'failed', kind: 'identity_mismatch', stage: 'index', error: 'indexing child differs from the approved plan in: config_sha256.', recovery: 'Identity or provenance does not match the approved plan; nothing was approved.' } })
+  await startRun()
+  await screen.findByText(/Blocked at index:/, {}, { timeout: 4000 })
+  expect(screen.getByText(/differs from the approved plan in: config_sha256/)).toBeTruthy()
+  expect(screen.getByText(/nothing was approved/)).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'Optimization report' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Back to environment preparation' })).toBeTruthy()
+})
+
+test('Advanced mode stays one click away', async () => {
+  server({})
+  const onAdvanced = vi.fn()
+  render(<OneClick csrf="c" onAdvanced={onAdvanced} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Advanced mode' }))
+  expect(onAdvanced).toHaveBeenCalled()
+})

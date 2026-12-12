@@ -164,6 +164,8 @@ Open the one-time `http://127.0.0.1:8765/studio#token=…` URL printed in the te
 | Scripted fixture | Real Docker verification with scripted model responses, no paid inference |
 | Your repositories in `repositories/<name>` | Once registered: repository check, index check and paid indexing approval, profile, autonomous optimization and the optimization report |
 
+**One-click optimization (M23, development branch `m23-one-click`).** Studio opens on *Environment preparation*: pick a repository, edit the three files, choose model, policy, ceilings and deadline, then review the parent plan and approve it once. Preparation, indexing within the ceiling, the preflight and the live run then proceed automatically, and the report opens when the run ends. Any identity mismatch or over-budget step stops the run without approving anything. *Advanced mode* is the workflow below. See [M23](docs/milestones/M23.md).
+
 **Self-service onboarding of your own repository (M22).** No code or registry change is needed:
 
 1. Clone or copy a Python project into `repositories/<name>` and commit or stash local changes. Preparation needs a clean, pinned revision.

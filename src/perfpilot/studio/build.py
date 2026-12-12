@@ -12,6 +12,7 @@ Exit codes follow the CLI: 0 built, 5 refused, 6 build or Docker failure, 130 ca
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import sys
@@ -110,7 +111,20 @@ def run(root: Path, repo_id: str, plan_sha256: str, client_factory: Any = None) 
     except Exception as error:  # Docker unavailable, context rejected, and similar
         stage("failed", reason=type(error).__name__)
         return result(6, error=f"{type(error).__name__}: {str(error)[:400]}", log_tail=tail[-2000:])
+    before = local.saved_files(root, repo_id)["config"] or ""
     local.set_image_id(root, repo_id, image_id)
+    after = local.saved_files(root, repo_id)["config"] or ""
+    local.write_provenance(root, repo_id, {
+        "image_id": image_id,
+        "plan_sha256": plan["plan_sha256"],
+        "context_sha256": plan["context_sha256"],
+        "dockerfile_sha256": plan["dockerfile_sha256"],
+        "revision": plan["revision"],
+        "tag": plan["tag"],
+        "config_sha256_before": hashlib.sha256(before.encode()).hexdigest(),
+        "config_sha256_after": hashlib.sha256(after.encode()).hexdigest(),
+        "built_at": datetime.now(UTC).isoformat(),
+    })  # fmt: skip
     stage("completed", reason=image_id[:19])
     return result(0, status="built", image_id=image_id, tag=plan["tag"], log_tail=tail[-2000:])
 

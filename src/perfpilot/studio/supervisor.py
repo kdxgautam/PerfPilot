@@ -49,7 +49,8 @@ SECRET_KEY = re.compile(r"(?i)(?:^authorization$|(?:^|[_-])(?:api[_-]?key|token|
 RESULT_KEYS = (
     "status", "final_verdict", "final_speedup", "run_id", "authorization_id", "attempts",
     "error", "message", "cleanup_completed", "remaining_owned_containers", "provider", "model",
-    "model_responses", "task", "environment", "total_seconds",
+    "model_responses", "task", "environment", "total_seconds", "parent_id", "repository_id",
+    "stage", "kind", "recovery", "independently_verified",
 )  # fmt: skip
 MANIFEST_PATH = re.compile(r"[^\s\"']*authorizations/([0-9a-f]{32})\.json")
 READINESS_KEYS = (

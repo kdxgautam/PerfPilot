@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 from collections.abc import AsyncIterator
@@ -16,7 +17,7 @@ from perfpilot.api import create_app as public_app
 from perfpilot.cli.settings import Paths, credential_presence
 from perfpilot.cli.utility import local_runs
 from perfpilot.studio import catalog as choices
-from perfpilot.studio import local, manifests, reports, repositories
+from perfpilot.studio import local, manifests, oneclick, parent, reports, repositories
 from perfpilot.studio.security import COOKIE, COOKIE_PATH, CSRF_HEADER, SessionGate
 from perfpilot.studio.supervisor import Busy, RunSupervisor
 
@@ -34,6 +35,9 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Close parents whose orchestrator died; unused child authorizations are invalidated.
+        with contextlib.suppress(Exception):
+            parent.recover(paths.artifacts)
         try:
             yield
         finally:
@@ -191,6 +195,67 @@ def create_app(
             "schema_version": 1,
             **repositories.validate_draft(paths.root, payload.config, payload.workload),
         }
+
+    # ---------- M23 one-click optimization ----------
+
+    def guarded(fn: Any, *args: Any) -> Any:
+        try:
+            return fn(*args)
+        except parent.ParentError as error:
+            raise HTTPException(
+                error.status,
+                {"message": str(error), "kind": error.kind, "recovery": error.recovery},
+            ) from None
+        except local.OnboardingError as error:
+            raise HTTPException(error.status, str(error)) from None
+        except repositories.UnknownRepository:
+            raise HTTPException(404, "Unknown repository") from None
+
+    def one_click_id(repo_id: str) -> str:
+        if repo_id in oneclick.BUILTIN or repo_id in local.candidates(paths.root):
+            return repo_id
+        raise HTTPException(404, "Unknown repository")
+
+    @app.get("/api/v1/studio/oneclick/repositories")
+    def one_click_repositories() -> dict[str, Any]:
+        with contextlib.suppress(Exception):
+            parent.recover(paths.artifacts)
+        return {"schema_version": 1, "items": oneclick.choices(paths.root),
+                "defaults": parent.DEFAULTS, "hard_caps": parent.HARD_CAPS}  # fmt: skip
+
+    @app.get("/api/v1/studio/oneclick/{repo_id}")
+    def one_click_status(repo_id: str) -> dict[str, Any]:
+        return guarded(oneclick.status, paths.root, paths.artifacts, one_click_id(repo_id))  # type: ignore[no-any-return]
+
+    @app.post("/api/v1/studio/oneclick/{repo_id}/plan")
+    def one_click_plan(repo_id: str, payload: choices.OneClickPlan) -> dict[str, Any]:
+        if supervisor.active is not None:
+            raise HTTPException(409, "Wait for the running job before preparing a new plan")
+        rid = one_click_id(repo_id)
+        return guarded(oneclick.create, paths.root, paths.artifacts, rid, payload)  # type: ignore[no-any-return]
+
+    @app.get("/api/v1/studio/oneclick/parents/{parent_id}")
+    def one_click_parent(parent_id: str) -> dict[str, Any]:
+        return guarded(oneclick.view, paths.artifacts, parent_id)  # type: ignore[no-any-return]
+
+    @app.post("/api/v1/studio/oneclick/parents/{parent_id}/start", status_code=202)
+    async def one_click_start(parent_id: str, payload: choices.PlanApproval) -> dict[str, Any]:
+        if supervisor.active is not None:
+            raise HTTPException(409, "Another job is running")
+        plan = guarded(parent.read_plan, paths.artifacts, parent_id)
+        guarded(parent.approve, paths.artifacts, parent_id, payload.plan_sha256, payload.confirm)
+        argv = [
+            *choices.cli_prefix()[:1], "-m", "perfpilot.studio.orchestrate", "--root",
+            str(paths.root), "--artifacts", str(paths.artifacts), "--parent", parent_id,
+        ]  # fmt: skip
+        try:
+            return await start(
+                "oneclick", argv, f"Optimization: {plan['repository_id']}",
+                {"mode": "oneclick", "repository": plan["repository_id"], "parent": parent_id},
+            )  # fmt: skip
+        except HTTPException:
+            parent.finish(paths.artifacts, parent_id, "failed")  # never leave it approved
+            raise
 
     # ---------- M22.1 completed investigations ----------
 
@@ -406,6 +471,7 @@ def create_app(
     def index_approve(
         repo_id: str, authorization_id: str, payload: choices.ApproveRequest
     ) -> dict[str, Any]:
+        not_parent_owned(authorization_id)
         root, schema = index_scope(repo_id)
         try:
             return manifests.approve(
@@ -484,8 +550,15 @@ def create_app(
             raise HTTPException(error.status, str(error)) from None
         return {**view, "repository_id": rid, "stale": stale(rid, auth)}
 
+    def not_parent_owned(authorization_id: str) -> None:
+        owner = parent.Ledger(paths.artifacts).owner(authorization_id)
+        if owner is not None:
+            raise HTTPException(409, f"This authorization belongs to one-click parent {owner[:8]}; "
+                                "it can only be approved by that parent's checks")  # fmt: skip
+
     @app.post("/api/v1/studio/authorizations/{authorization_id}/approve")
     def approve(authorization_id: str, payload: choices.ApproveRequest) -> dict[str, Any]:
+        not_parent_owned(authorization_id)
         rid, root, schema = scope(payload.repository)
         try:
             _, _, auth = manifests._read(root, authorization_id, schema)

@@ -6,6 +6,7 @@ import { Code, type Language } from './highlight'
 import { call } from './http'
 import { LocalRepositories } from './Local'
 import { InvestigationHistory, OptimizationReport } from './Report'
+import { OneClick } from './OneClick'
 
 type Session = { csrf: string }
 type Capabilities = { profile: boolean; live: boolean; repo_check: boolean; index_check: boolean; scripted: boolean }
@@ -108,6 +109,8 @@ function LocalStudio() {
   const [preflightKey, setPreflightKey] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [report, setReport] = useState<{ repo: string; run: string } | null>(null)
+  const [mode, setMode] = useState<'simple' | 'advanced'>(() => (window.sessionStorage.getItem('perfpilot-studio-mode') === 'advanced' ? 'advanced' : 'simple'))
+  const switchMode = (next: 'simple' | 'advanced') => { window.sessionStorage.setItem('perfpilot-studio-mode', next); setMode(next) }
 
   const repo = repos.find(r => r.id === repoId) ?? null
   const configKey = JSON.stringify({ repoId, provider, contractId: provider === 'superlinked' ? contractId : null, policy, limit })
@@ -233,11 +236,15 @@ function LocalStudio() {
   }
 
   if (!session) return <div className="studio"><h1>PerfPilot Studio</h1><p role="status">{error || 'Opening local operator session…'}</p><p>Launch Studio with <code>perfpilot studio</code> and open the printed URL in this browser.</p></div>
+  if (mode === 'simple') return <div className="studio">
+    <div className="ws-banner"><span className="ws-live-dot" aria-hidden /><strong>LOCAL STUDIO</strong><span>One approval runs preparation, indexing and optimization within your reviewed limits.</span></div>
+    <OneClick csrf={session.csrf} onAdvanced={() => switchMode('advanced')} />
+  </div>
   const manifestStale = !!manifest && (manifest.stale.length > 0 || preflightKey !== configKey || manifest.repository_id !== repoId)
 
   return <div className="studio">
     <div className="ws-banner"><span className="ws-live-dot" aria-hidden /><strong>LOCAL STUDIO</strong><span>Operator controlled execution on this machine. Live runs use a reviewed, single-use authorization.</span></div>
-    <header className="ws-head"><div><h1>New investigation</h1><p className="muted">Prepare a repository, confirm its environment and index, then review and start.</p></div></header>
+    <header className="ws-head"><div><h1>New investigation</h1><p className="muted">Advanced mode: prepare a repository, confirm its environment and index, then review and start each step.</p></div><button className="ws-btn" onClick={() => switchMode('simple')}>One-click mode</button></header>
     <ol className="stepper" aria-label="Investigation steps">{STEPS.map((name, i) =>
       <li key={name} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
         <button type="button" disabled={i > step} onClick={() => setStep(i)}><span>{i + 1}</span>{name}</button></li>)}</ol>

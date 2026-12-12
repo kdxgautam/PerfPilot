@@ -71,6 +71,10 @@ class OnboardingError(ValueError):
 # Paths and identifiers
 
 
+def sha(text: str | None) -> str:
+    return hashlib.sha256((text or "").encode()).hexdigest()
+
+
 def repositories_dir(root: Path) -> Path:
     return root / REPOSITORIES
 
@@ -645,6 +649,17 @@ def set_image_id(root: Path, repo_id: str, image_id: str) -> None:
     record = identity(root, repo_id) or {}
     record.update(image_id=image_id, image_built_at=datetime.now(UTC).isoformat())
     _atomic_write(folder / "identity.json", (json.dumps(record, indent=2) + "\n").encode())
+
+
+def write_provenance(root: Path, repo_id: str, record: dict[str, Any]) -> None:
+    """Written only by the Studio build child after a successful build (M23)."""
+    text = json.dumps({"schema_version": 1, **record}, indent=2) + "\n"
+    _atomic_write(config_dir(root, repo_id) / "provenance.json", text.encode())
+
+
+def read_provenance(root: Path, repo_id: str) -> dict[str, Any] | None:
+    text = _read_config_file(config_dir(root, repo_id) / "provenance.json")
+    return json.loads(text) if text else None
 
 
 # Status and registration

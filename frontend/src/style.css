@@ -612,3 +612,26 @@ a.chip:hover { text-decoration: underline; }
 .samples { font-family: var(--mono); font-size: 13px; }
 .history table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .history td, .history th { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--line); }
+
+/* M23 one-click optimization */
+.oneclick-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 1rem 0; }
+.oneclick-bar h1 { margin: 0; }
+.oneclick-row { display: flex; gap: .75rem; align-items: flex-end; flex-wrap: wrap; margin-bottom: 1rem; }
+.oneclick-row label { display: flex; flex-direction: column; gap: .35rem; font-weight: 600; min-width: 320px; }
+.oneclick-row select { min-height: 2.5rem; padding: .45rem .65rem; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--raised); color: var(--text); font: inherit; }
+.oneclick-editor { box-sizing: border-box; width: 100%; padding: .6rem; border: 1px solid var(--line-strong); border-radius: 8px; background: #0d0d10; color: var(--text); font: 13px/1.5 var(--mono); }
+.orchestration { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .35rem; }
+.orchestration li { display: flex; gap: 1rem; padding: .45rem .7rem; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); font-size: 14px; }
+.orchestration li strong { min-width: 220px; }
+.orchestration li span { color: var(--faint); overflow-wrap: anywhere; }
+.orchestration li.started { border-color: var(--accent); }
+.orchestration li.started span { color: var(--accent); }
+.orchestration li.completed span, .orchestration li.skipped span, .orchestration li.authorized span { color: var(--good); }
+.orchestration li.failed { border-color: rgba(248,113,113,.5); }
+.orchestration li.failed span { color: var(--bad); }
+.modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 2rem; background: rgba(0,0,0,.65); }
+.modal { width: min(980px, 100%); max-height: 90vh; overflow: auto; padding: 1.5rem; border-radius: 14px; border: 1px solid var(--line-strong); background: var(--surface); }
+.modal h2 { margin-top: 0; }
+.modal label { display: flex; flex-direction: column; gap: .35rem; margin: 1rem 0 .5rem; font-weight: 600; }
+.modal input { min-height: 2.5rem; padding: .45rem .65rem; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--raised); color: var(--text); font: inherit; }
+.oneclick-stream .ws-stream { min-height: 260px; max-height: 520px; }

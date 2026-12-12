@@ -76,6 +76,21 @@ class LocalFiles(_Strict):
         return {"dockerfile": self.dockerfile, "workload": self.workload, "config": self.config}
 
 
+class OneClickPlan(_Strict):
+    """Environment preparation choices for one parent plan (M23)."""
+
+    provider: str = Field(max_length=32)
+    contract_id: str | None = Field(default=None, max_length=64)
+    policy: str = Field(default="m19", max_length=8)
+    indexing_usd: float = Field(default=0.50, gt=0, le=5.0)
+    inference_usd: float = Field(default=2.00, gt=0, le=10.0)
+    combined_usd: float = Field(default=2.50, gt=0, le=12.0)
+    deadline_minutes: int = Field(default=120, ge=10, le=480)
+    dockerfile: str | None = Field(default=None, max_length=64 * 1024)
+    workload: str | None = Field(default=None, max_length=64 * 1024)
+    config: str | None = Field(default=None, max_length=64 * 1024)
+
+
 class PlanApproval(_Strict):
     plan_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     confirm: str = Field(max_length=64)

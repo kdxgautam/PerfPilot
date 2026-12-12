@@ -1,10 +1,12 @@
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StudioPage, jobStatus } from './Studio'
 import { tokenize } from './highlight'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+// These tests cover the M21-M22.1 workflow, which M23 keeps as Advanced mode.
+beforeEach(() => { window.sessionStorage.setItem('perfpilot-studio-mode', 'advanced') })
 
 const caps = (live: boolean, custom: boolean) => ({ profile: live, live, repo_check: custom, index_check: custom, scripted: false })
 const REPOS = [
