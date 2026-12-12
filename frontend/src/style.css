@@ -569,3 +569,21 @@ a.chip:hover { text-decoration: underline; }
 .hotspots caption { text-align: left; color: var(--faint); padding-bottom: .3rem; }
 .hotspots th, .hotspots td { text-align: left; padding: .25rem .35rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 @media (max-width: 800px) { .studio-summary { grid-template-columns: minmax(0, 1fr); } }
+
+/* M22 local repository onboarding */
+.local-repos { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line-strong); }
+.local-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.local-head h2 { margin: 0 0 .25rem; }
+.local-table { width: 100%; border-collapse: collapse; margin-top: .75rem; font-size: 14px; }
+.local-table th, .local-table td { text-align: left; vertical-align: top; padding: .55rem .5rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.local-table th { color: var(--faint); font-weight: 500; font-size: 13px; }
+.chips { display: inline-flex; flex-wrap: wrap; gap: .3rem; }
+.chip { padding: .1rem .5rem; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--faint); font-size: 12px; }
+.chip.on { color: var(--good); border-color: rgba(74,222,128,.35); background: var(--good-soft); }
+.chip.warn { color: var(--warn); border-color: rgba(251,191,36,.35); }
+.ok-text { color: var(--good); }
+.warn-text { color: var(--warn); }
+.onboard { margin-top: 1rem; padding: 1rem 1.25rem; border: 1px solid var(--accent); border-radius: 10px; background: var(--raised); }
+.onboard h3 { margin-top: 0; }
+.onboard h4 { margin: 1.25rem 0 .4rem; }
+.onboard details { margin: .75rem 0; }

@@ -138,8 +138,10 @@ Open the one-time `http://127.0.0.1:8765/studio#token=…` URL printed in the te
 | SymPy 26710 and 24884 | Preparation files only; recorded evaluation results are on the public pages |
 | Scripted fixture | Real Docker verification with scripted model responses, no paid inference |
 
+**Your own repositories (M22).** Clone or copy a Python project into `repositories/`. In step 1, click **Refresh repositories**, then **Prepare**. Studio inspects files and Git metadata without running repository code. **Analyze repository** proposes a Dockerfile, workload template and `perfpilot.toml`; edit them and save them to `repository_configs/<id>/`. Next, review the build plan and type its phrase to **Prepare Docker image**, then approve the derived images. The repository then joins the guided workflow automatically. Step 4 can review and approve paid SIE indexing for it. Both directories are git-ignored. AI-assisted file generation is not implemented. See [M22](docs/milestones/M22.md).
+
 Current limitations:
-- The repository list is a fixed server-side allowlist (`src/perfpilot/studio/repositories.py`). *Validate a draft configuration* only checks a pasted `perfpilot.toml` and workload in a temporary directory. It does not register, save, build or run anything.
+- The built-in repository list is a fixed server-side allowlist (`src/perfpilot/studio/repositories.py`). *Validate a draft configuration* only checks a pasted `perfpilot.toml` and workload in a temporary directory. It does not register, save, build or run anything.
 - Studio never builds or pulls images and never starts paid indexing. Those stay CLI operator steps.
 - Approval and live start reuse the CLI's single-use authorization. Studio additionally refuses custom manifests whose config, spec, workload or image identity changed after preflight.
 

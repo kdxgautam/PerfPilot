@@ -75,4 +75,6 @@ exclude = [
     "/.ruff_cache",
     "/frontend/node_modules",
     "/frontend/dist",
+    "/repositories",
+    "/repository_configs",
 ]

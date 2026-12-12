@@ -65,6 +65,22 @@ class ApproveRequest(_Strict):
     repository: str | None = Field(default=None, max_length=64)
 
 
+class LocalFiles(_Strict):
+    """Operator-reviewed preparation files for one local repository (M22)."""
+
+    dockerfile: str = Field(min_length=1, max_length=64 * 1024)
+    workload: str = Field(min_length=1, max_length=64 * 1024)
+    config: str = Field(min_length=1, max_length=64 * 1024)
+
+    def files(self) -> dict[str, str]:
+        return {"dockerfile": self.dockerfile, "workload": self.workload, "config": self.config}
+
+
+class PlanApproval(_Strict):
+    plan_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    confirm: str = Field(max_length=64)
+
+
 class DraftRequest(_Strict):
     """Operator-supplied onboarding files. Validated in a temporary directory only."""
 

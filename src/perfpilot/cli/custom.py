@@ -66,6 +66,93 @@ def image_findings(target: Any, by_reference: dict[str, Any] | None) -> list[str
     return problems
 
 
+PURPOSES = ("verify", "profile", "snapshot")
+
+
+def preparation_environment(target: Any, purpose: str) -> Any:
+    """The same environment each engine prepares, so the prepared-image key matches."""
+    if purpose == "verify":
+        from perfpilot.benchmarking.engine import VerificationEngine
+
+        return VerificationEngine()._environment(target.spec)
+    if purpose == "profile":
+        from perfpilot.profiling.engine import environment, normalized
+
+        return environment(*normalized(target.spec, None))
+    from perfpilot.retrieval.snapshot import export_environment
+
+    return export_environment(target.spec, target.retrieval)
+
+
+async def prepare(
+    config: Path, approvals: list[Path], paths: Paths, reporter: Reporter, runtime: Any
+) -> int:
+    """`perfpilot repo prepare`: build the derived verify, profile and snapshot images from the
+    pinned operator image. Each absent image needs its own approval file (the existing
+    image-preparation format). Runs no workload, tests or repository code beyond the image's
+    own preparation helper, which every engine already uses."""
+    from perfpilot.benchmarking.storage import MeasurementLease
+    from perfpilot.cli.approvals import authorize_preparation, preparation_request, read_approval
+
+    target = load_target(config, runtime.root, paths.retrieval)
+    task = custom_task(target)
+    inspect = runtime.extra.get("inspect_image", inspect_image)
+    problems = image_findings(target, inspect(target.image_reference))
+    if problems:
+        raise Refused("Repository prepare refused: " + " ".join(problems))
+    by_purpose: dict[str, Path] = {}
+    for path in approvals:
+        purpose = read_approval(path).get("purpose")
+        if isinstance(purpose, str):
+            by_purpose[purpose] = path
+    make_env = runtime.extra.get("preparation_environment", preparation_environment)
+    environments = {p: make_env(target, p) for p in PURPOSES}
+    states = {p: await env.preparation_status() for p, env in environments.items()}
+    pending = [
+        preparation_request(task, p, s, runtime.root)
+        for p, s in states.items()
+        if not s.get("prepared_present") and p not in by_purpose
+    ]
+    if pending:
+        raise Refused(
+            f"{len(pending)} derived image(s) need operator approval before preparation: "
+            + ", ".join(r["purpose"] for r in pending),
+            {"kind": "perfpilot_image_preparation_requests", "requests": pending},
+        )
+    prepared: dict[str, Any] = {}
+    with reporter:
+        for purpose, env in environments.items():
+            basis = authorize_preparation(
+                task, purpose, states[purpose], by_purpose.get(purpose), runtime.root
+            )
+            if basis == "prepared_image_present":
+                prepared[purpose] = {
+                    "basis": basis,
+                    "prepared_key": states[purpose]["prepared_key"],
+                }
+                continue
+            reporter.note(f"Preparing the {purpose} image for {target.id} ({basis})")
+            async with MeasurementLease():
+                image = await env._call(env._prepare)
+            prepared[purpose] = {
+                "basis": basis,
+                "prepared_key": states[purpose]["prepared_key"],
+                "image": str(image),
+            }
+    payload = {
+        "task": target.id,
+        "config_sha256": target.config_sha256,
+        "preparation": {p: {"prepared_present": True, **v} for p, v in prepared.items()},
+        "problems": [],
+    }
+    reporter.section(
+        "DERIVED IMAGES",
+        [f"{p}: {v['basis']} · key {v['prepared_key'][:16]}…" for p, v in prepared.items()],
+    )
+    reporter.result("repo prepare", ExitCode.OK, payload)
+    return ExitCode.OK
+
+
 async def check(config: Path, paths: Paths, reporter: Reporter, runtime: Any) -> int:
     target = load_target(config, runtime.root, paths.retrieval)
     task = custom_task(target)

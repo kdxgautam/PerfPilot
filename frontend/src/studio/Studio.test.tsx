@@ -14,6 +14,7 @@ const REPOS = [
   { id: 'sympy-26710', kind: 'registered', title: 'SymPy: recorded evaluation task', task: 'sympy__sympy-26710', repository: 'sympy/sympy', revision: '1'.repeat(40), capabilities: caps(false, false), limitations: ['Recorded evaluation only.'], config_error: null },
 ]
 const ID = 'a'.repeat(32)
+const LOCAL: object[] = []
 
 function server(calls: { path: string; body?: unknown }[], state = { approved: false }) {
   const reply = (value: object) => ({ ok: true, json: async () => value })
@@ -32,6 +33,7 @@ function server(calls: { path: string; body?: unknown }[], state = { approved: f
       budgets: { llm_run_usd: { default: 2, max: 10 } }, credentials_present: { superlinked: true, gemini: true },
     })
     if (path.endsWith('/repositories')) return reply({ items: REPOS })
+    if (path.endsWith('/studio/local')) return reply({ schema_version: 1, directory: 'repositories/', items: LOCAL })
     if (path.endsWith('/jobs')) return reply({ items: [] })
     if (path.endsWith('/files')) return reply({ files: [
       { role: 'environment', title: 'Dockerfile', language: 'dockerfile', source: `examples/custom/${rid}/Dockerfile`, note: '', available: true, content: `FROM python:3.12-slim\n# ${rid} image\n`, sha256: 'e'.repeat(64) },

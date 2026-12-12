@@ -58,8 +58,27 @@ REGISTRY: tuple[Entry, ...] = (
 BY_ID = {entry.id: entry for entry in REGISTRY}
 
 
-def entry(repo_id: str) -> Entry:
+def local_entries(root: Path) -> tuple[Entry, ...]:
+    """Local repositories (M22) whose saved configuration is complete: validated config, real
+    image ID and edited workload. They need no code change to appear here."""
+    from perfpilot.studio import local
+
+    out = []
+    for repo_id in local.registered(root):
+        record = local.identity(root, repo_id) or {}
+        out.append(Entry(repo_id, "custom", f"Local: {record.get('name', repo_id)}",
+                         config=f"{local.CONFIGS}/{repo_id}/perfpilot.toml"))  # fmt: skip
+    return tuple(out)
+
+
+def entries(root: Path | None = None) -> tuple[Entry, ...]:
+    return REGISTRY if root is None else (*REGISTRY, *local_entries(root))
+
+
+def entry(repo_id: str, root: Path | None = None) -> Entry:
     found = BY_ID.get(repo_id)
+    if found is None and root is not None and repo_id.startswith("local-"):
+        found = next((e for e in local_entries(root) if e.id == repo_id), None)
     if found is None:
         raise UnknownRepository(repo_id)
     return found
@@ -68,7 +87,7 @@ def entry(repo_id: str) -> Entry:
 def custom_configs(root: Path) -> dict[str, Path]:
     """Catalogue id to configuration path, for allowlisted configurations that exist."""
     out = {}
-    for item in REGISTRY:
+    for item in entries(root):
         if item.config is not None:
             path = root / item.config
             if path.is_file() and not path.is_symlink():
@@ -80,7 +99,7 @@ def load_target(root: Path, artifacts: Path, repo_id: str) -> Any:
     """The validated custom target, scoped to the same artifact root the CLI child uses."""
     from perfpilot.adapters.custom import load_custom
 
-    item = entry(repo_id)
+    item = entry(repo_id, root)
     if item.config is None:
         raise UnknownRepository(repo_id)
     return load_custom(root / item.config, artifact_root=artifacts)
@@ -95,16 +114,16 @@ def registered_spec(root: Path, artifacts: Path, item: Entry) -> Any:
 
 def authorization_root(root: Path, artifacts: Path, repo_id: str) -> Path:
     """Where the CLI writes this repository's live authorizations."""
-    item = entry(repo_id)
+    item = entry(repo_id, root)
     if item.kind == "custom":
         return Path(load_target(root, artifacts, repo_id).spec.environment.artifact_dir)
     return artifacts
 
 
-def authorization_schema(repo_id: str) -> Any:
+def authorization_schema(repo_id: str, root: Path | None = None) -> Any:
     from perfpilot.evaluation.authorization import CustomLiveAuthorization, LiveAuthorization
 
-    return CustomLiveAuthorization if entry(repo_id).kind == "custom" else LiveAuthorization
+    return CustomLiveAuthorization if entry(repo_id, root).kind == "custom" else LiveAuthorization
 
 
 # Capabilities
@@ -188,7 +207,7 @@ def _summary(root: Path, artifacts: Path, item: Entry) -> dict[str, Any]:
 
 
 def summaries(root: Path, artifacts: Path) -> list[dict[str, Any]]:
-    return [_summary(root, artifacts, item) for item in REGISTRY]
+    return [_summary(root, artifacts, item) for item in entries(root)]
 
 
 def _read_file(path: Path) -> str:
@@ -224,7 +243,7 @@ def _tests_text(selections: list[list[str]]) -> str:
 
 def preparation_files(root: Path, artifacts: Path, repo_id: str) -> list[dict[str, Any]]:
     """The four preparation views for one repository, from fixed server-side locations."""
-    item = entry(repo_id)
+    item = entry(repo_id, root)
     if item.kind == "custom":
         assert item.config is not None
         folder = (root / item.config).parent
@@ -367,7 +386,7 @@ def inspect_image(reference: str) -> dict[str, Any] | None:
 
 def readiness(root: Path, artifacts: Path, repo_id: str, inspect: Any = None) -> dict[str, Any]:
     inspect = inspect or inspect_image  # resolved at call time so tests can substitute it
-    item = entry(repo_id)
+    item = entry(repo_id, root)
     summary = _summary(root, artifacts, item)
     reference = summary.get("image_reference")
     found = inspect(reference) if reference else None
@@ -382,7 +401,9 @@ def readiness(root: Path, artifacts: Path, repo_id: str, inspect: Any = None) ->
         problems.append("Docker is not reachable from Studio; start Docker and check again.")
     elif local_id is None:
         problems.append(f"Image {reference} is not present locally.")
-        if item.kind == "custom":
+        if item.kind == "custom" and (item.config or "").startswith("repository_configs/"):
+            commands.append("# Use Prepare Docker image under Local repositories in Studio")
+        elif item.kind == "custom":
             folder = (root / (item.config or "")).parent.relative_to(root).as_posix()
             commands += [
                 f"docker build -t {reference} {folder}",

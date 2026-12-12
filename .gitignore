@@ -15,3 +15,8 @@ frontend/tsconfig.tsbuildinfo
 
 # Personal local recording skill; never published.
 .agents/skills/demo-recording/
+
+# M22: operator-cloned repositories and their local configurations stay untracked.
+/repositories/*
+!/repositories/README.md
+/repository_configs/

@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useOperatingMode, type Event } from '../api'
 import { Pipeline, Stream } from '../workspace/Replay'
 import { stageStates, stagesOf } from '../workspace/replay'
 import { Code, type Language } from './highlight'
+import { call } from './http'
+import { LocalRepositories } from './Local'
 
 type Session = { csrf: string }
 type Capabilities = { profile: boolean; live: boolean; repo_check: boolean; index_check: boolean; scripted: boolean }
@@ -42,19 +44,6 @@ type DraftResult = { valid: boolean; problems: string[]; task?: string; reposito
 export const STEPS = ['Repository', 'Environment', 'Docker image', 'Retrieval index', 'Investigation', 'Review and start'] as const
 const NEW = '__new__'
 const DEFAULT_CONTRACT = 'deepseek-v4.1-flash-high'
-
-async function call<T>(path: string, csrf?: string, body?: object): Promise<T> {
-  const response = await fetch(`/api/v1/studio/${path}`, {
-    method: body ? 'POST' : 'GET', credentials: 'same-origin',
-    headers: body ? { 'Content-Type': 'application/json', 'X-PerfPilot-CSRF': csrf ?? '' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  if (!response.ok) {
-    const detail = await response.json().catch(() => ({})) as { detail?: string | { message?: string } }
-    throw new Error(typeof detail.detail === 'string' ? detail.detail : detail.detail?.message ?? `Request failed (${response.status})`)
-  }
-  return response.json() as Promise<T>
-}
 
 function tokenFromHash(): string | null {
   return new URLSearchParams(window.location.hash.slice(1)).get('token')
@@ -109,6 +98,7 @@ function LocalStudio() {
   const repo = repos.find(r => r.id === repoId) ?? null
   const configKey = JSON.stringify({ repoId, provider, contractId: provider === 'superlinked' ? contractId : null, policy, limit })
   const jobId = job?.id
+  const reloadRepos = useCallback(() => call<{ items: Repo[] }>('repositories').then(data => { setRepos(data.items); return data.items }).catch(e => { setError(String(e)); return [] as Repo[] }), [])
   const authorizationId = resultOf(job)?.approval_request?.authorization_id
 
   useEffect(() => {
@@ -123,12 +113,12 @@ function LocalStudio() {
   useEffect(() => {
     if (!session) return
     call<Catalog>('catalog').then(setCatalog).catch(e => setError(String(e)))
-    call<{ items: Repo[] }>('repositories').then(data => setRepos(data.items)).catch(e => setError(String(e)))
+    reloadRepos()
     call<{ items: Job[] }>('jobs').then(data => {
       const running = data.items.find(j => j.state === 'running' || j.state === 'cancelling')
       if (running) setJob(running)
     }).catch(e => setError(String(e)))
-  }, [session])
+  }, [session, reloadRepos])
 
   // Live job stream (unchanged M20 behavior: SSE with sequence ids plus status polling).
   useEffect(() => {
@@ -165,10 +155,10 @@ function LocalStudio() {
   }, [job?.kind, job?.repository, authorizationId, manifest?.authorization_id])
 
   // Selecting a repository resets everything that depended on the previous one.
-  function selectRepo(id: string) {
+  function selectRepo(id: string, list: Repo[] = repos) {
     if (id === repoId) return
     setRepoId(id); setFiles(null); setReadiness(null); setReuse(null); setManifest(null); setConfirmation(''); setDraftResult(null)
-    const next = repos.find(r => r.id === id)
+    const next = list.find(r => r.id === id)
     setAction(next?.capabilities.live ? 'live' : next?.capabilities.scripted ? 'scripted' : next?.capabilities.profile ? 'profile' : null)
   }
 
@@ -240,7 +230,9 @@ function LocalStudio() {
     {error && <p className="state" role="alert">{error}</p>}
 
     <section className="studio-step" aria-label={STEPS[step]}>
-      {step === 0 && <StepRepository repos={repos} selected={repoId} onSelect={selectRepo} />}
+      {step === 0 && <><StepRepository repos={repos} selected={repoId} onSelect={id => selectRepo(id)} />
+        <LocalRepositories csrf={session.csrf} busy={busy} job={job} run={fn => act(fn as () => Promise<Job>)} onRegistered={reloadRepos}
+          onUse={id => { reloadRepos().then(list => selectRepo(id, list)) }} /></>}
       {step === 1 && (repoId === NEW
         ? <StepDraft draft={draft} setDraft={setDraft} result={draftResult} busy={busy}
           onValidate={() => act(async () => { setDraftResult(await call<DraftResult>('repositories/draft', session.csrf, { config: draft.config, workload: draft.workload })) })} />
@@ -248,8 +240,8 @@ function LocalStudio() {
       {step === 2 && repo && <StepDocker repo={repo} readiness={readiness} reuse={reuse} busy={busy || working} check={repoCheck} passed={repoCheckPassed}
         onRecheck={() => { setReadiness(null); setReuse(null) }} onReuse={() => setReuse(readiness?.local_image_id ?? null)}
         onCheck={() => act(() => call<Job>(`repositories/${repo.id}/check`, session.csrf, {}))} />}
-      {step === 3 && repo && <StepRetrieval repo={repo} check={indexCheck} ready={indexReady} busy={busy || working}
-        onCheck={() => act(() => call<Job>(`repositories/${repo.id}/index-check`, session.csrf, {}))} />}
+      {step === 3 && repo && <StepRetrieval repo={repo} check={indexCheck} ready={indexReady} busy={busy || working} csrf={session.csrf}
+        run={fn => act(fn)} onCheck={() => act(() => call<Job>(`repositories/${repo.id}/index-check`, session.csrf, {}))} />}
       {step === 4 && repo && <div>
         <h2>Investigation</h2>
         <fieldset className="studio-choice"><legend>What to run</legend>
@@ -395,7 +387,7 @@ function StepDocker({ repo, readiness, reuse, busy, check, passed, onRecheck, on
   </div>
 }
 
-function StepRetrieval({ repo, check, ready, busy, onCheck }: { repo: Repo; check?: Job; ready: boolean; busy: boolean; onCheck: () => void }) {
+function StepRetrieval({ repo, check, ready, busy, csrf, run, onCheck }: { repo: Repo; check?: Job; ready: boolean; busy: boolean; csrf: string; run: (fn: () => Promise<Job>) => void; onCheck: () => void }) {
   const pending = resultOf(check)?.approval_request?.authorization_id
   return <div>
     <h2>Retrieval index</h2>
@@ -404,8 +396,7 @@ function StepRetrieval({ repo, check, ready, busy, onCheck }: { repo: Repo; chec
       <button className="ws-btn" disabled={busy} onClick={onCheck}>Run free index readiness check</button>
       {check && <CheckResult job={check} />}
       {ready && <p className="studio-ok">All embeddings are cached. Live runs are cache-only and need no new indexing.</p>}
-      {pending && <div className="studio-warn"><p>Missing embeddings need paid SIE indexing, which Studio does not start. Review and approve the request from the CLI:</p>
-        <Code text={`perfpilot repo index --config ${repo.config} --approval artifacts/cli/custom/${repo.task}/authorizations/${pending}.json`} language="text" label="Index approval command" /></div>}
+      {pending && <IndexAuthorization repoId={repo.id} authorizationId={pending} csrf={csrf} busy={busy} run={run} />}
       {!ready && <p className="muted">Baseline profiling does not use the index. Autonomous optimization requires a fully cached index.</p>}
     </> : repo.capabilities.live ? <p>Registered task: the free preflight checks the source index and cache coverage and shows the chunk count and expected new embeddings on the manifest.</p>
       : <p>Not used by this repository's workflow.</p>}
@@ -444,5 +435,37 @@ function JobPanel({ job, events, stages, states, working, busy, onCancel }: {
         {result?.hotspots && <table className="hotspots"><caption>Baseline hotspots (diagnostic)</caption><thead><tr><th>Function</th><th>Self s</th><th>Cumulative s</th></tr></thead><tbody>{result.hotspots.map((h, i) => <tr key={i}><td title={`${h.path}:${h.line}`}>{h.name}</td><td>{h.self_seconds?.toFixed(3)}</td><td>{h.cumulative_seconds?.toFixed(3)}</td></tr>)}</tbody></table>}
         {result ? <pre>{JSON.stringify({ ...result, hotspots: undefined }, null, 2)}</pre> : <p>Waiting for a host result. No verdict is assumed from model output.</p>}
       </aside></div>
+  </section>
+}
+
+type IndexAuth = {
+  authorization_id: string; status: string; consumed: boolean; sha256: string; confirmation_phrase: string; revision: string
+  source_scope: { roots: string[]; files: number; bytes: number }; chunks: number; cached_embeddings: number; missing_embeddings: number
+  embedding_model: string; max_new_usd: number; max_new_tokens: number; max_new_requests: number; stale: string[]
+}
+
+function IndexAuthorization({ repoId, authorizationId, csrf, busy, run }: { repoId: string; authorizationId: string; csrf: string; busy: boolean; run: (fn: () => Promise<Job>) => void }) {
+  const [auth, setAuth] = useState<IndexAuth | null>(null)
+  const [typed, setTyped] = useState('')
+  const [error, setError] = useState('')
+  const path = `repositories/${repoId}/index-authorizations/${authorizationId}`
+  useEffect(() => { call<IndexAuth>(path).then(setAuth).catch(e => setError(String(e))) }, [path])
+  if (error) return <p className="studio-warn" role="alert">{error}</p>
+  if (!auth) return <p role="status">Loading the index authorization…</p>
+  return <section className="studio-manifest" aria-label="Index authorization review"><h2>Paid SIE indexing request</h2>
+    <p>Missing embeddings need paid Superlinked indexing. Nothing is sent until you approve and start this single-use request.</p>
+    <dl>
+      <div><dt>Embeddings</dt><dd>{auth.cached_embeddings} cached · {auth.missing_embeddings} missing · {auth.chunks} chunks</dd></div>
+      <div><dt>Source scope</dt><dd>{auth.source_scope.roots.join(', ')} · {auth.source_scope.files} files · {auth.source_scope.bytes.toLocaleString()} bytes</dd></div>
+      <div><dt>Maximum new spend</dt><dd>${auth.max_new_usd.toFixed(6)} · {auth.max_new_tokens.toLocaleString()} tokens · {auth.max_new_requests} requests</dd></div>
+      <div><dt>Embedding model</dt><dd>{auth.embedding_model}</dd></div>
+      <div><dt>Manifest</dt><dd><code>{auth.authorization_id}</code> · sha256 <code>{auth.sha256.slice(0, 16)}…</code></dd></div>
+    </dl>
+    {auth.stale.length > 0 && <p className="studio-warn" role="alert">{auth.stale.join('; ')}. Run the readiness check again.</p>}
+    {auth.stale.length === 0 && auth.status === 'pending_operator_approval' && !auth.consumed && <><label>Type <code>{auth.confirmation_phrase}</code> to approve paid indexing <input value={typed} onChange={e => setTyped(e.target.value)} /></label>
+      <button className="ws-btn" disabled={busy || typed !== auth.confirmation_phrase} onClick={() => { call(`${path}/approve`, csrf, { sha256: auth.sha256, confirm: typed }).then(() => call<IndexAuth>(path)).then(setAuth).catch(e => setError(String(e))) }}>Approve indexing request</button></>}
+    {auth.stale.length === 0 && auth.status === 'approved' && !auth.consumed && <><p className="studio-warn">Starting sends only the listed missing representations to Superlinked, within the maximum above.</p>
+      <button className="ws-btn primary" disabled={busy} onClick={() => run(() => call<Job>(`repositories/${repoId}/index-run`, csrf, { authorization_id: auth.authorization_id }))}>Start paid indexing</button></>}
+    {auth.consumed && <p className="muted">This indexing authorization was already used. Run the readiness check again.</p>}
   </section>
 }

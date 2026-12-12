@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -14,7 +16,7 @@ from perfpilot.api import create_app as public_app
 from perfpilot.cli.settings import Paths, credential_presence
 from perfpilot.cli.utility import local_runs
 from perfpilot.studio import catalog as choices
-from perfpilot.studio import manifests, repositories
+from perfpilot.studio import local, manifests, repositories
 from perfpilot.studio.security import COOKIE, COOKIE_PATH, CSRF_HEADER, SessionGate
 from perfpilot.studio.supervisor import Busy, RunSupervisor
 
@@ -113,7 +115,7 @@ def create_app(
 
     def known(repo_id: str) -> repositories.Entry:
         try:
-            return repositories.entry(repo_id)
+            return repositories.entry(repo_id, paths.root)
         except repositories.UnknownRepository:
             raise HTTPException(404, "Unknown repository") from None
 
@@ -190,6 +192,202 @@ def create_app(
             **repositories.validate_draft(paths.root, payload.config, payload.workload),
         }
 
+    # ---------- M22 local repository onboarding ----------
+
+    def onboarding(fn: Any, *args: Any) -> Any:
+        try:
+            return fn(*args)
+        except local.OnboardingError as error:
+            raise HTTPException(error.status, str(error)) from None
+
+    @app.get("/api/v1/studio/local")
+    def local_list() -> dict[str, Any]:
+        return local.discover(paths.root)
+
+    @app.get("/api/v1/studio/local/{repo_id}/analysis")
+    def local_analysis(repo_id: str) -> dict[str, Any]:
+        return onboarding(local.analyze, paths.root, repo_id)  # type: ignore[no-any-return]
+
+    @app.get("/api/v1/studio/local/{repo_id}/config")
+    def local_config(repo_id: str) -> dict[str, Any]:
+        repo = onboarding(local.source_for, paths.root, repo_id)
+        return {
+            "schema_version": 1,
+            "id": repo_id,
+            "files": local.saved_files(paths.root, repo_id),
+            "status": local.status(paths.root, repo_id, repo),
+        }
+
+    @app.post("/api/v1/studio/local/{repo_id}/validate")
+    def local_validate(repo_id: str, payload: choices.LocalFiles) -> dict[str, Any]:
+        repo = onboarding(local.source_for, paths.root, repo_id)
+        git = local.git_state(repo)
+        if not git.get("revision"):
+            raise HTTPException(422, "Git state unavailable: " + "; ".join(git["problems"]))
+        return local.validate_files(paths.root, repo_id, payload.files(), git["revision"])
+
+    @app.post("/api/v1/studio/local/{repo_id}/config")
+    def local_save(repo_id: str, payload: choices.LocalFiles) -> dict[str, Any]:
+        if supervisor.active is not None:
+            raise HTTPException(409, "Wait for the running job before changing configuration")
+        return onboarding(local.save, paths.root, repo_id, payload.files())  # type: ignore[no-any-return]
+
+    @app.get("/api/v1/studio/local/{repo_id}/build-plan")
+    def local_build_plan(repo_id: str) -> dict[str, Any]:
+        plan = onboarding(local.build_plan, paths.root, repo_id, repositories.inspect_image)
+        return {**plan, "confirmation_phrase": local.confirmation(repo_id, "build")}
+
+    @app.post("/api/v1/studio/local/{repo_id}/build", status_code=202)
+    async def local_build(repo_id: str, payload: choices.PlanApproval) -> dict[str, Any]:
+        plan = onboarding(local.build_plan, paths.root, repo_id, repositories.inspect_image)
+        if payload.confirm != local.confirmation(repo_id, "build"):
+            raise HTTPException(422, "Typed confirmation does not match")
+        if payload.plan_sha256 != plan["plan_sha256"]:
+            raise HTTPException(
+                409, "The build plan changed after you reviewed it; review it again"
+            )
+        argv = [
+            *choices.cli_prefix()[:1], "-m", "perfpilot.studio.build", "--root", str(paths.root),
+            "--id", repo_id, "--plan-sha256", plan["plan_sha256"],
+        ]  # fmt: skip
+        return await start(
+            "image_build", argv, f"Prepare Docker image: {repo_id}",
+            {"mode": "build", "repository": repo_id},
+        )  # fmt: skip
+
+    def local_target(repo_id: str) -> Any:
+        known(repo_id)  # registered local repositories only
+        return repositories.load_target(paths.root, paths.artifacts, repo_id)
+
+    async def derived_requests(repo_id: str) -> tuple[Any, list[dict[str, Any]]]:
+        from perfpilot.cli.approvals import preparation_request
+        from perfpilot.cli.custom import PURPOSES, preparation_environment
+        from perfpilot.cli.tasks import custom_task
+
+        target = local_target(repo_id)
+        task = custom_task(target)
+        out = []
+        for purpose in PURPOSES:
+            state = await preparation_environment(target, purpose).preparation_status()
+            if not state.get("prepared_present"):
+                out.append(preparation_request(task, purpose, state, paths.artifacts))
+        return target, out
+
+    @app.get("/api/v1/studio/local/{repo_id}/derived")
+    async def local_derived(repo_id: str) -> dict[str, Any]:
+        _, requests = await derived_requests(repo_id)
+        digest = hashlib.sha256(json.dumps(requests, sort_keys=True).encode()).hexdigest()
+        return {
+            "schema_version": 1,
+            "requests": requests,
+            "requests_sha256": digest,
+            "confirmation_phrase": local.confirmation(repo_id, "prepare"),
+            "note": "Builds perfpilot-prepared images FROM the pinned image with network disabled. "
+            "No workload, tests or model requests run.",
+        }
+
+    @app.post("/api/v1/studio/local/{repo_id}/derived", status_code=202)
+    async def local_derived_prepare(repo_id: str, payload: choices.PlanApproval) -> dict[str, Any]:
+        target, requests = await derived_requests(repo_id)
+        digest = hashlib.sha256(json.dumps(requests, sort_keys=True).encode()).hexdigest()
+        if payload.confirm != local.confirmation(repo_id, "prepare"):
+            raise HTTPException(422, "Typed confirmation does not match")
+        if payload.plan_sha256 != digest:
+            raise HTTPException(409, "The preparation requests changed; review them again")
+        folder = Path(target.spec.environment.artifact_dir) / "preparation-approvals"
+        approvals = []
+        for request in requests:
+            path = folder / f"{request['purpose']}-{request['prepared_key'][:16]}.json"
+            local._atomic_write(path, json.dumps({**request, "status": "approved"}).encode())
+            approvals += ["--approval", str(path)]
+        argv = choices._common(
+            ["repo", "prepare", "--config", str(target.config_path), *approvals],
+            paths.root, paths.artifacts,
+        )  # fmt: skip
+        return await start(
+            "derived_prepare", argv, f"Prepare derived images: {repo_id}",
+            {"mode": "build", "repository": repo_id},
+        )  # fmt: skip
+
+    def index_scope(repo_id: str) -> tuple[Path, Any]:
+        from perfpilot.evaluation.authorization import IndexAuthorization
+
+        if known(repo_id).kind != "custom":
+            raise HTTPException(422, "Index authorization applies to custom repositories")
+        return repositories.authorization_root(
+            paths.root, paths.artifacts, repo_id
+        ), IndexAuthorization
+
+    @app.get("/api/v1/studio/repositories/{repo_id}/index-authorizations/{authorization_id}")
+    def index_authorization(repo_id: str, authorization_id: str) -> dict[str, Any]:
+        root, schema = index_scope(repo_id)
+        try:
+            path, raw, auth = manifests._read(root, authorization_id, schema)
+        except manifests.ManifestError as error:
+            raise HTTPException(error.status, str(error)) from None
+        target = local_target(repo_id)
+        current = (target.config_sha256, target.spec_sha256)
+        changed = (auth.config_sha256, auth.spec_sha256) != current
+        stale = ["configuration changed since preflight"] if changed else []
+        return {
+            "schema_version": 1,
+            "authorization_id": auth.authorization_id,
+            "repository_id": repo_id,
+            "status": auth.authorization_status,
+            "consumed": auth.consumption_path(root).exists(),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "confirmation_phrase": f"approve {auth.authorization_id[:8]}",
+            "task": auth.task,
+            "revision": auth.revision,
+            "source_scope": {
+                "roots": list(target.retrieval.source_roots),
+                "files": auth.snapshot_files,
+                "bytes": auth.source_bytes,
+            },  # fmt: skip
+            "chunks": auth.chunks,
+            "missing_embeddings": auth.missing_embeddings,
+            "cached_embeddings": auth.chunks - auth.missing_embeddings,
+            "embedding_model": auth.embedding_model,
+            "max_new_usd": auth.max_new_usd,
+            "max_new_tokens": auth.max_new_tokens,
+            "max_new_requests": auth.max_new_requests,
+            "stale": stale,
+        }
+
+    @app.post(
+        "/api/v1/studio/repositories/{repo_id}/index-authorizations/{authorization_id}/approve"
+    )
+    def index_approve(
+        repo_id: str, authorization_id: str, payload: choices.ApproveRequest
+    ) -> dict[str, Any]:
+        root, schema = index_scope(repo_id)
+        try:
+            return manifests.approve(
+                root, authorization_id, payload.sha256, payload.confirm, schema,
+                paths.artifacts.parent / "studio",
+            )  # fmt: skip
+        except manifests.ManifestError as error:
+            raise HTTPException(error.status, str(error)) from None
+
+    @app.post("/api/v1/studio/repositories/{repo_id}/index-run", status_code=202)
+    async def index_run(repo_id: str, payload: choices.StartRequest) -> dict[str, Any]:
+        root, schema = index_scope(repo_id)
+        if payload.authorization_id is None:
+            raise HTTPException(422, "An approved index authorization is required")
+        try:
+            path, auth = manifests.require_approved(root, payload.authorization_id, schema)
+        except manifests.ManifestError as error:
+            raise HTTPException(error.status, str(error)) from None
+        argv = choices._common(
+            ["repo", "index", "--config", str(choices._config(paths.root, repo_id)),
+             "--approval", str(path)],
+            paths.root, paths.artifacts,
+        )  # fmt: skip
+        return await start(
+            "index_run", argv, f"Paid SIE indexing: {repo_id}",
+            {"mode": "index", "repository": repo_id, "authorization_id": auth.authorization_id},
+        )  # fmt: skip
+
     # ---------- preflight, review and approval ----------
 
     def scope(repo_id: str | None) -> tuple[str, Any, Any]:
@@ -199,7 +397,7 @@ def create_app(
         if not repositories.capabilities(item)["live"]:
             raise HTTPException(422, "This repository has no live authorization flow")
         root = repositories.authorization_root(paths.root, paths.artifacts, rid)
-        return rid, root, repositories.authorization_schema(rid)
+        return rid, root, repositories.authorization_schema(rid, paths.root)
 
     def stale(rid: str, auth: Any) -> list[str]:
         """Identity differences between a custom manifest and the current configuration."""

@@ -181,6 +181,19 @@ def build_parser() -> argparse.ArgumentParser:
     index.add_argument(
         "--image-approval", type=Path, help="operator snapshot image-preparation approval"
     )
+    prepare = repo_commands.add_parser(
+        "prepare",
+        parents=[common, with_artifacts],
+        help="prepare the derived verify, profile and snapshot images; each needs an approval",
+    )
+    prepare.add_argument("--config", required=True, type=Path)
+    prepare.add_argument(
+        "--approval",
+        type=Path,
+        action="append",
+        default=[],
+        help="approved image-preparation request (repeatable, one per purpose)",
+    )
     models = commands.add_parser("models", help="operator checks of Superlinked model contracts")
     model_commands = models.add_subparsers(
         dest="models_command", required=True, parser_class=Parser
@@ -419,6 +432,12 @@ def dispatch(
             execute.profile(args.task, args.approval, reporter, runtime, config=args.config),
             reporter,
         )
+    if args.command == "repo" and args.repo_command == "prepare":
+        from perfpilot.cli import custom
+
+        return run_docker(
+            custom.prepare(args.config, args.approval, paths, reporter, runtime), reporter
+        )
     if args.command == "repo":
         from perfpilot.cli import custom
 
@@ -512,7 +531,14 @@ def main(argv: Sequence[str] | None = None, *, runtime: Any = None, live: Any = 
         command = f"repo {args.repo_command}"
     if command == "models":
         command = f"models {args.models_command}"
-    docker_command = command in {"optimize", "verify", "profile", "repo check", "repo index"}
+    docker_command = command in {
+        "optimize",
+        "verify",
+        "profile",
+        "repo check",
+        "repo index",
+        "repo prepare",
+    }
     try:
         return int(dispatch(args, reporter, runtime, live))
     except Interrupted as error:
