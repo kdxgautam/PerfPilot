@@ -131,7 +131,7 @@ export function Pipeline({ states, stages, onSeek, terminal = false }: { states:
   </nav>
 }
 
-export function Stream({ events, count, start, cap, run, r }: { events: Event[]; count: number; start?: string; cap: number; run?: Investigation; r?: ReturnType<typeof revealed> }) {
+export function Stream({ events, count, start, cap, run, r, done }: { events: Event[]; count: number; start?: string; cap: number; run?: Investigation; r?: ReturnType<typeof revealed>; done?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const gaps = useMemo(() => recordedGaps(events), [events])
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight }, [count])
@@ -139,7 +139,7 @@ export function Stream({ events, count, start, cap, run, r }: { events: Event[];
   return <section className="ws-stream" aria-label="Activity stream">
     <h2>Activity</h2>
     <div className="ws-stream-body" ref={box} role="log" aria-live="off" tabIndex={0}>
-      {shown.length === 0 && <p className="muted ws-empty">{run ? 'Press Play. The first recorded event appears here.' : 'Waiting for live events…'}</p>}
+      {shown.length === 0 && <p className="muted ws-empty">{run ? 'Press Play. The first recorded event appears here.' : done ? 'This job finished without workflow events. See the host result.' : 'Waiting for live events…'}</p>}
       <ol>
         {shown.map((e, i) => {
           const d = describe(e)

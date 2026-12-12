@@ -1,0 +1,39 @@
+diff --git a/jmespath/parser.py b/jmespath/parser.py
+--- a/jmespath/parser.py
++++ b/jmespath/parser.py
+@@ -129,18 +129,29 @@
+     def _expression(self, binding_power=0):
++        cls = self.__class__
++        dispatch = cls.__dict__.get('_nud_led_dispatch')
++        if dispatch is None:
++            nud_handlers = {}
++            led_handlers = {}
++            for name in dir(cls):
++                if name.startswith('_token_nud_'):
++                    nud_handlers[name[11:]] = getattr(cls, name)
++                elif name.startswith('_token_led_'):
++                    led_handlers[name[11:]] = getattr(cls, name)
++            dispatch = (nud_handlers, led_handlers, cls._error_nud_token)
++            setattr(cls, '_nud_led_dispatch', dispatch)
++        nud_handlers, led_handlers, error_nud_token = dispatch
+         left_token = self._lookahead_token(0)
+         self._advance()
+-        nud_function = getattr(
+-            self, '_token_nud_%s' % left_token['type'],
+-            self._error_nud_token)
+-        left = nud_function(left_token)
++        nud_function = nud_handlers.get(left_token['type'], error_nud_token)
++        left = nud_function(self, left_token)
+         current_token = self._current_token()
+         while binding_power < self.BINDING_POWER[current_token]:
+-            led = getattr(self, '_token_led_%s' % current_token, None)
++            led = led_handlers.get(current_token)
+             if led is None:
+                 error_token = self._lookahead_token(0)
+                 self._error_led_token(error_token)
+             else:
+                 self._advance()
+-                left = led(left)
++                left = led(self, left)
+                 current_token = self._current_token()
+         return left

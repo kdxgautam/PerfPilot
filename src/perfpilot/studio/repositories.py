@@ -259,7 +259,8 @@ def preparation_files(root: Path, artifacts: Path, repo_id: str) -> list[dict[st
                 "dockerfile",
                 docker_text,
                 f"{relative}/Dockerfile",
-                "Operator-built image. PerfPilot never builds or pulls it."
+                "Image built by the operator (CLI) or, for local repositories, by Studio's "
+                "reviewed Prepare Docker image action. Nothing is built without that approval."
                 if docker_text
                 else "No Dockerfile is stored with this configuration.",
             ),  # fmt: skip
@@ -323,7 +324,7 @@ def preparation_files(root: Path, artifacts: Path, repo_id: str) -> list[dict[st
                          json.dumps(environment, indent=2) + "\n",
                          "src/perfpilot/adapters/swefficiency.py",
                          "No Dockerfile: this is the prebuilt SWE-fficiency image. PerfPilot "
-                         "never builds or pulls it.")  # fmt: skip
+                         "does not build or pull it.")  # fmt: skip
         source = (
             "src/perfpilot/adapters/data/"
             + (item.task or "").replace("sympy__", "").replace("-", "_")

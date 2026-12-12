@@ -32,7 +32,7 @@ The retrieval comparison measures code discovery on a frozen query set. It does 
 
 Generation can use OpenAI, Gemini or a Superlinked model contract (M18). The opt-in M19 policy adds deterministic caller-chain analysis of the profile and structured call-context tools, so the agent asks why expensive work happens before optimizing the hotspot itself.
 
-**Release validation (M19 dashboard):** 834 unit, 38 Docker integration and 10 frontend tests pass, with ruff, mypy and `uv build` clean. The default `m18` policy reproduces the M18 prompts and tool outputs exactly. Timing-sensitive Docker tests can fail on a loaded host; the M18 release recorded two such baseline-variation failures, and none occurred in the M19 runs.
+**Release validation (M22.1, final):** in the operator checkout, 886 unit and 31 frontend tests pass, plus 112 real-browser Studio checks (M21 73, M22 21, M22.1 18), with ruff, mypy and `uv build` clean. In a clean clone, 9 tests that need the local JMESPath run artifacts are skipped. Two CLI menu tests also fail there because they need the local LLM ledger (unchanged since M21). The M19 dashboard release recorded 834 unit, 38 Docker integration and 10 frontend tests. The default `m18` policy reproduces the M18 prompts and tool outputs exactly. Timing-sensitive Docker tests can fail on a loaded host; the M18 release recorded two such baseline-variation failures, and none occurred in the M19 runs.
 
 See the [architecture diagram](docs/architecture.md), [measurement and case results](docs/evaluation.md), and [reproduction guide](docs/reproduction.md).
 
@@ -77,6 +77,29 @@ Limitations:
 Details: [M19](docs/milestones/M19.md), [M19 release summary](docs/milestones/M19-release.md),
 [Superlinked provider](docs/superlinked-provider.md) and [M18](docs/milestones/M18.md).
 
+## Self-service evaluation: JMESPath (M22.1)
+
+This is a separate, later evaluation, **not part of the three-case SymPy evaluation above**. It
+does not change the 2/3 success rate or the 1.605× geometric mean. The operator onboarded an
+unfamiliar repository, `jmespath/jmespath.py` at `2812594e69d4`, entirely through Studio: they
+wrote the workload and configuration, built the image, prepared derived images and indexed the
+source. They then started one live run with Superlinked DeepSeek V4.1 Flash and the M19 policy.
+
+| Measure | Result |
+| --- | --- |
+| Host verdict | **accepted**; independent confirmation against a fresh baseline at **1.129×** (initial verification 1.140×) |
+| Fresh baseline → candidate | **0.2757 s → 0.2442 s** median; observed band **1.072–1.180×**; 11.43% runtime reduction |
+| Correctness | **991** tests passed, 0 failed, 1 skipped |
+| Candidates | 1 rejected before execution (malformed patch); 1 accepted, changing `Parser._expression` in `jmespath/parser.py` |
+| Additional audit | **6,908** expressions (908 upstream compliance cases plus 6,000 generated) give identical parse trees, results and errors on the original and patched code |
+| Recorded cost | **$0.05091** LLM (12 requests, adapter estimate) plus **$0.00061** SIE retrieval; 141.82 s |
+
+The patch replaces a per-token `getattr` handler lookup with a dispatch table cached per class.
+Limitations: this is one run on one repository. The cached table ignores handlers attached to
+individual parser instances and misses handlers added to a class after its first parse. The
+protected tests do not cover either case. Evidence (accepted patch, report and differential
+probe): [M22.1 evidence](docs/milestones/M22.1-evidence/README.md).
+
 ## Explore the historical evidence offline
 
 The read-only dashboard is also available at [the public historical viewer](https://perfpilot-evidence-620483789265.asia-south1.run.app/). It serves the versioned bundle [`demo/evidence-m19/`](demo/evidence-m19/) (Cloud Run revision `00007-qed`) and does not start benchmarks, providers or the optimization workflow. That bundle is the original [`demo/evidence/`](demo/evidence/) plus the M19 Stage 1 run as a second labeled demonstration; the three-case records and statistics are byte-identical. See [deployment](docs/deployment.md#m19-dashboard-deployment--versioned-evidence-bundle).
@@ -112,7 +135,7 @@ Captures of the deployed dashboard (revision `00007-qed`): [overview](docs/asset
 
 ## Developer CLI
 
-### Local Studio (M20–M21)
+### Local Studio (M20–M22.1)
 
 Build the frontend, then start the operator-only Studio on loopback:
 
@@ -127,7 +150,7 @@ Open the one-time `http://127.0.0.1:8765/studio#token=…` URL printed in the te
 
 1. **Repository.** Choose a registered repository, or validate a draft configuration.
 2. **Environment.** Read-only previews of the Dockerfile or environment specification, the trusted workload, the configuration and the correctness test selection.
-3. **Docker image.** The local image ID, pinned ID and revision. Confirm reuse of the prepared image; custom repositories must also pass `perfpilot repo check`. A missing image shows the build command and never triggers a build.
+3. **Docker image.** The local image ID, pinned ID and revision. Confirm reuse of the prepared image; custom repositories must also pass `perfpilot repo check`. This step never builds or pulls; a missing image shows the preparation command, and local repositories are built from step 1.
 4. **Retrieval index.** A free `perfpilot repo index` readiness check that reports cached and missing Superlinked embeddings. It never transmits source.
 5. **Investigation.** Baseline profile, autonomous optimization or scripted run. Provider, model contract (Superlinked DeepSeek V4.1 Flash high preselected), M18 or M19 policy, and the LLM ceiling.
 6. **Review and start.** Free preflight, then manifest review. A preflight that wrote a manifest is shown as *Awaiting operator approval*. Type the confirmation phrase to approve, then start the single-use run. Events stream live and the job can be cancelled; closing the browser does not cancel it.
@@ -139,15 +162,33 @@ Open the one-time `http://127.0.0.1:8765/studio#token=…` URL printed in the te
 | sqlparse `sqlparse-format` | Repository check, index check, profile and autonomous optimization |
 | SymPy 26710 and 24884 | Preparation files only; recorded evaluation results are on the public pages |
 | Scripted fixture | Real Docker verification with scripted model responses, no paid inference |
+| Your repositories in `repositories/<name>` | Once registered: repository check, index check and paid indexing approval, profile, autonomous optimization and the optimization report |
 
-**Your own repositories (M22).** Clone or copy a Python project into `repositories/`. In step 1, click **Refresh repositories**, then **Prepare**. Studio inspects files and Git metadata without running repository code. **Analyze repository** proposes a Dockerfile, workload template and `perfpilot.toml`; edit them and save them to `repository_configs/<id>/`. Next, review the build plan and type its phrase to **Prepare Docker image**, then approve the derived images. The repository then joins the guided workflow automatically. Step 4 can review and approve paid SIE indexing for it. Both directories are git-ignored. AI-assisted file generation is not implemented. See [M22](docs/milestones/M22.md).
+**Self-service onboarding of your own repository (M22).** No code or registry change is needed:
+
+1. Clone or copy a Python project into `repositories/<name>` and commit or stash local changes. Preparation needs a clean, pinned revision.
+2. In step 1, click **Refresh repositories**. Studio shows the revision, working-tree status, packages, dependency manifests, tests, benchmarks and Dockerfiles. Discovery reads files and Git metadata with repository-controlled Git configuration refused. It never runs repository code.
+3. Click **Prepare**, then **Analyze repository**. Studio proposes a Dockerfile, a workload template and `perfpilot.toml` from deterministic templates. Tests, benchmarks and docs are never proposed as editable. Write a real `workload()`, narrow the test selection, and **Save configuration** to `repository_configs/<id>/`. Your repository's files are never modified.
+4. Review the build plan: Dockerfile, pinned `git archive` snapshot, build context, base images, network use and limits. Type its phrase to **Prepare Docker image**. The image ID is pinned in the configuration, and the repository is registered.
+5. **Check derived images** and approve the verify, profile and snapshot image preparation.
+6. Click **Continue in the guided workflow**. Step 4 checks the Superlinked index. Missing embeddings produce a paid indexing request that you approve separately, with its maximum spend shown. Steps 5–6 run the free preflight, the typed approval and the live run.
+
+`repositories/` (except its README) and `repository_configs/` are git-ignored. AI-assisted file generation is not implemented. See [M22](docs/milestones/M22.md).
+
+**Optimization reports (M22.1).** When a live custom-repository run finishes, click **View optimization report**. Earlier runs are listed under **Completed local investigations**, rebuilt from the run artifacts after any restart. The report shows:
+- the repository revision and the host verdict
+- the independently confirmed speedup, timing samples, CV and observed band, and test results
+- hotspots, the Superlinked retrieval trace, and labelled model hypotheses
+- each candidate's digest, verdict and highlighted diff, plus accounting
+
+A patch downloads as *confirmed* only when it is the exact candidate that passed independent confirmation. The engineering report (`report.md`) can be downloaded too. Patches are never applied to your repository. See [M22.1](docs/milestones/M22.1.md) for the first self-service result: JMESPath, 1.129× confirmed, 991 tests.
 
 Current limitations:
 - The built-in repository list is a fixed server-side allowlist (`src/perfpilot/studio/repositories.py`). *Validate a draft configuration* only checks a pasted `perfpilot.toml` and workload in a temporary directory. It does not register, save, build or run anything.
-- Studio never builds or pulls images and never starts paid indexing. Those stay CLI operator steps.
+- Studio builds an image only through the reviewed, typed-approval *Prepare Docker image* action for local repositories, and starts paid indexing only after a separate typed approval. It never pulls images itself (a missing base image is pulled by Docker during an approved build), and registered tasks' images are always prepared outside Studio.
 - Approval and live start reuse the CLI's single-use authorization. Studio additionally refuses custom manifests whose config, spec, workload or image identity changed after preflight.
 
-The public `perfpilot serve` dashboard stays read-only; the release Docker image contains only the evidence API and historical bundle. See [M20](docs/milestones/M20.md), [M20.1–M20.2](docs/milestones/M20.1-M20.2.md) and [M21](docs/milestones/M21.md) for the security boundary and validation.
+The public `perfpilot serve` dashboard stays read-only; the release Docker image contains only the evidence API and historical bundle. See [M20](docs/milestones/M20.md), [M20.1–M20.2](docs/milestones/M20.1-M20.2.md), [M21](docs/milestones/M21.md), [M22](docs/milestones/M22.md) and [M22.1](docs/milestones/M22.1.md) for the security boundary and validation.
 
 `uv sync --locked` installs a `perfpilot` command. It wraps the same engine functions as the scripts in `examples/`.
 

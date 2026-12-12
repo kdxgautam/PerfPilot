@@ -1,8 +1,8 @@
 // A small line-based highlighter for the preparation-file previews. Output is React text
 // nodes only (never HTML), so file content cannot inject markup.
 
-export type Language = 'python' | 'toml' | 'dockerfile' | 'json' | 'text'
-type Token = { kind: 'comment' | 'string' | 'keyword' | 'number' | 'key' | 'plain'; text: string }
+export type Language = 'python' | 'toml' | 'dockerfile' | 'json' | 'text' | 'diff'
+type Token = { kind: 'comment' | 'string' | 'keyword' | 'number' | 'key' | 'plain' | 'add' | 'del' | 'hunk'; text: string }
 
 const KEYWORDS: Record<Language, Set<string>> = {
   python: new Set(['def', 'return', 'import', 'from', 'for', 'in', 'if', 'else', 'elif', 'while', 'class', 'with', 'as', 'not', 'and', 'or', 'None', 'True', 'False', 'global', 'lambda', 'yield', 'try', 'except', 'raise', 'pass']),
@@ -10,11 +10,19 @@ const KEYWORDS: Record<Language, Set<string>> = {
   dockerfile: new Set(['FROM', 'RUN', 'ARG', 'ENV', 'WORKDIR', 'COPY', 'ADD', 'CMD', 'ENTRYPOINT', 'USER', 'LABEL', 'EXPOSE', 'VOLUME', 'ONBUILD']),
   json: new Set(['true', 'false', 'null']),
   text: new Set(),
+  diff: new Set(),
 }
 const PATTERN = /("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][A-Za-z0-9_]*)|(\s+)|(.)/g
 
 export function tokenize(line: string, language: Language): Token[] {
   if (language === 'text') return [{ kind: line.startsWith('#') ? 'comment' : 'plain', text: line }]
+  if (language === 'diff') {
+    if (/^(diff --git|index |--- |\+\+\+ )/.test(line)) return [{ kind: 'key', text: line }]
+    if (line.startsWith('@@')) return [{ kind: 'hunk', text: line }]
+    if (line.startsWith('+')) return [{ kind: 'add', text: line }]
+    if (line.startsWith('-')) return [{ kind: 'del', text: line }]
+    return [{ kind: 'plain', text: line }]
+  }
   const tokens: Token[] = []
   const hash = commentStart(line, language)
   const code = hash < 0 ? line : line.slice(0, hash)

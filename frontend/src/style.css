@@ -587,3 +587,28 @@ a.chip:hover { text-decoration: underline; }
 .onboard h3 { margin-top: 0; }
 .onboard h4 { margin: 1.25rem 0 .4rem; }
 .onboard details { margin: .75rem 0; }
+
+/* M22.1 optimization report */
+.tok-add { color: var(--good); background: rgba(74,222,128,.08); display: inline-block; min-width: 100%; }
+.tok-del { color: var(--bad); background: rgba(248,113,113,.08); display: inline-block; min-width: 100%; }
+.tok-hunk { color: var(--accent); }
+.report { margin: 1rem 0; padding: 1.25rem; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); }
+.report h2 { margin: 1.5rem 0 .5rem; }
+.report h3 { margin: 1rem 0 .4rem; }
+.report-head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; flex-wrap: wrap; }
+.report-head h1 { margin: 0; font-size: 1.5rem; }
+.report-verdict { display: inline-block; margin-top: .5rem; padding: .35rem .7rem; border-radius: 8px; font-weight: 650; }
+.report-verdict.good { color: var(--good); background: var(--good-soft); border: 1px solid rgba(74,222,128,.35); }
+.report-verdict.warn { color: var(--warn); background: var(--warn-soft); border: 1px solid rgba(251,191,36,.35); }
+.report-verdict.bad { color: var(--bad); background: var(--bad-soft); border: 1px solid rgba(248,113,113,.35); }
+.report-label { display: inline-block; margin-left: .5rem; padding: .05rem .45rem; border-radius: 999px; font-size: 12px; border: 1px solid var(--line-strong); color: var(--faint); }
+.report-label.model { color: var(--warn); border-color: rgba(251,191,36,.35); }
+.candidate { margin: .75rem 0; padding: 1rem; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--raised); }
+.candidate.accepted { border-color: rgba(74,222,128,.5); }
+.candidate.rejected { border-color: rgba(248,113,113,.35); }
+.report table { width: 100%; border-collapse: collapse; font-size: 14px; margin: .5rem 0; }
+.report th, .report td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.report th { color: var(--faint); font-weight: 500; }
+.samples { font-family: var(--mono); font-size: 13px; }
+.history table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.history td, .history th { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--line); }

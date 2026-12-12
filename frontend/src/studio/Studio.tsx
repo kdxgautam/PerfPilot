@@ -5,6 +5,7 @@ import { stageStates, stagesOf } from '../workspace/replay'
 import { Code, type Language } from './highlight'
 import { call } from './http'
 import { LocalRepositories } from './Local'
+import { InvestigationHistory, OptimizationReport } from './Report'
 
 type Session = { csrf: string }
 type Capabilities = { profile: boolean; live: boolean; repo_check: boolean; index_check: boolean; scripted: boolean }
@@ -53,10 +54,22 @@ const resultOf = (job: Job | null | undefined): Result | null => job?.result?.re
 // Exit 5 means "refused before execution". When it carries a pending manifest id, the command
 // succeeded at its job (a free preflight wrote a request), so it is shown as awaiting approval.
 // Exit 5 without a manifest id is a genuine refusal and keeps its label.
+const OPERATION: Record<string, Record<string, string>> = {
+  image_build: { running: 'Building Docker image', succeeded: 'Docker image built', infrastructure: 'Docker build failed', cancelled: 'Docker build cancelled', refused: 'Docker build refused' },
+  derived_prepare: { running: 'Preparing derived images', succeeded: 'Derived images prepared', infrastructure: 'Derived image preparation failed', cancelled: 'Derived image preparation cancelled', refused: 'Derived image preparation refused' },
+  index_run: { running: 'Indexing source (paid SIE)', succeeded: 'Index ready', infrastructure: 'Indexing failed', cancelled: 'Indexing cancelled', refused: 'Indexing refused' },
+  index_check: { running: 'Checking index readiness', succeeded: 'Index fully cached', refused: 'Index check refused' },
+  repo_check: { running: 'Checking repository', succeeded: 'Repository check passed', refused: 'Repository check failed' },
+  profile: { running: 'Profiling baseline', succeeded: 'Baseline profile complete' },
+  run: { running: 'Investigation running', succeeded: 'Investigation complete: accepted', not_accepted: 'Investigation complete: not accepted', inconclusive: 'Investigation complete: inconclusive', cancelled: 'Investigation cancelled' },
+}
+
 export function jobStatus(job: Job): { label: string; exit: string } {
   const pending = job.state === 'refused' && !!resultOf(job)?.approval_request?.authorization_id
   const exit = job.exit_code === null ? '' : pending ? `CLI exit ${job.exit_code}: approval required` : `exit ${job.exit_code}`
-  return { label: pending ? 'Awaiting operator approval' : job.state, exit }
+  if (pending) return { label: job.kind === 'index_check' ? 'Embeddings missing: indexing request awaiting approval' : 'Awaiting operator approval', exit }
+  if (job.state === 'cancelling') return { label: 'Cancelling…', exit }
+  return { label: OPERATION[job.kind]?.[job.state] ?? job.state, exit }
 }
 
 const short = (value?: string | null, n = 19) => value ? (value.length > n ? `${value.slice(0, n)}…` : value) : '—'
@@ -94,6 +107,7 @@ function LocalStudio() {
   const [manifest, setManifest] = useState<Manifest | null>(null)
   const [preflightKey, setPreflightKey] = useState('')
   const [confirmation, setConfirmation] = useState('')
+  const [report, setReport] = useState<{ repo: string; run: string } | null>(null)
 
   const repo = repos.find(r => r.id === repoId) ?? null
   const configKey = JSON.stringify({ repoId, provider, contractId: provider === 'superlinked' ? contractId : null, policy, limit })
@@ -228,6 +242,8 @@ function LocalStudio() {
       <li key={name} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
         <button type="button" disabled={i > step} onClick={() => setStep(i)}><span>{i + 1}</span>{name}</button></li>)}</ol>
     {error && <p className="state" role="alert">{error}</p>}
+    <InvestigationHistory refreshKey={`${job?.id ?? ''}:${job?.state ?? ''}`} onOpen={(repo, run) => setReport({ repo, run })} />
+    {report && <OptimizationReport key={`${report.repo}/${report.run}`} repositoryId={report.repo} runId={report.run} onClose={() => setReport(null)} />}
 
     <section className="studio-step" aria-label={STEPS[step]}>
       {step === 0 && <><StepRepository repos={repos} selected={repoId} onSelect={id => selectRepo(id)} />
@@ -283,7 +299,8 @@ function LocalStudio() {
     </nav>
 
     {job && <JobPanel job={job} events={events} stages={stages} states={states} working={working} busy={busy}
-      onCancel={() => act(() => call<Job>(`jobs/${job.id}/cancel`, session.csrf, {}))} />}
+      onCancel={() => act(() => call<Job>(`jobs/${job.id}/cancel`, session.csrf, {}))}
+      onReport={(repo, run) => { setReport({ repo, run }); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />}
   </div>
 }
 
@@ -383,7 +400,7 @@ function StepDocker({ repo, readiness, reuse, busy, check, passed, onRecheck, on
     </div>
     {repo.capabilities.repo_check && check && <CheckResult job={check} />}
     {repo.capabilities.repo_check && check?.state === 'succeeded' && !passed && <p className="studio-warn">The check ran against a different configuration; run it again.</p>}
-    <p className="muted">PerfPilot never builds or pulls images from the browser.</p>
+    <p className="muted">This step only inspects images; it never builds or pulls them. Local repositories are built from step 1 with the reviewed <strong>Prepare Docker image</strong> action, which needs a typed approval.</p>
   </div>
 }
 
@@ -425,15 +442,18 @@ function ManifestReview({ manifest, stale, busy, confirmation, setConfirmation, 
   </section>
 }
 
-function JobPanel({ job, events, stages, states, working, busy, onCancel }: {
+function JobPanel({ job, events, stages, states, working, busy, onCancel, onReport }: {
   job: Job; events: Event[]; stages: ReturnType<typeof stagesOf>; states: ReturnType<typeof stageStates>; working: boolean; busy: boolean; onCancel: () => void
+  onReport: (repo: string, run: string) => void
 }) {
   const result = resultOf(job)
-  return <section className="studio-job" aria-label="Current job"><div className="studio-job-head"><div><h2>{job.label}</h2><p>Status: <strong>{jobStatus(job).label}</strong>{jobStatus(job).exit ? ` · ${jobStatus(job).exit}` : ''}{resultOf(job)?.approval_request ? ` · manifest ${resultOf(job)!.approval_request!.authorization_id}` : ''}{job.repository ? ` · ${job.repository}` : ''}</p></div>{working && <button className="ws-btn" disabled={busy || job.state === 'cancelling'} onClick={onCancel}>Cancel job</button>}</div>
-    <div className="ws-grid"><Pipeline states={states} stages={stages} terminal={!working} /><Stream events={events} count={events.length} start={events.find(e => e.at)?.at} cap={Infinity} />
+  const runId = (result as { run_id?: string } | null)?.run_id
+  const reportable = !working && job.kind === 'run' && job.mode === 'live' && !!job.repository && !!runId && /^[0-9a-f]{32}$/.test(runId)
+  return <section className="studio-job" aria-label="Current job"><div className="studio-job-head"><div><h2>{job.label}</h2><p>Status: <strong>{jobStatus(job).label}</strong>{jobStatus(job).exit ? ` · ${jobStatus(job).exit}` : ''}{resultOf(job)?.approval_request ? ` · manifest ${resultOf(job)!.approval_request!.authorization_id}` : ''}{job.repository ? ` · ${job.repository}` : ''}</p></div>{working && <button className="ws-btn" disabled={busy || job.state === 'cancelling'} onClick={onCancel}>Cancel job</button>}{reportable && <button className="ws-btn primary" onClick={() => onReport(job.repository!, runId!)}>View optimization report</button>}</div>
+    <div className="ws-grid"><Pipeline states={states} stages={stages} terminal={!working} /><Stream events={events} count={events.length} start={events.find(e => e.at)?.at} cap={Infinity} done={!working} />
       <aside className="ws-inspector"><h2>Host result</h2>
         {result?.hotspots && <table className="hotspots"><caption>Baseline hotspots (diagnostic)</caption><thead><tr><th>Function</th><th>Self s</th><th>Cumulative s</th></tr></thead><tbody>{result.hotspots.map((h, i) => <tr key={i}><td title={`${h.path}:${h.line}`}>{h.name}</td><td>{h.self_seconds?.toFixed(3)}</td><td>{h.cumulative_seconds?.toFixed(3)}</td></tr>)}</tbody></table>}
-        {result ? <pre>{JSON.stringify({ ...result, hotspots: undefined }, null, 2)}</pre> : <p>Waiting for a host result. No verdict is assumed from model output.</p>}
+        {result ? <pre>{JSON.stringify({ ...result, hotspots: undefined }, null, 2)}</pre> : <p>{working ? 'Waiting for a host result. No verdict is assumed from model output.' : 'No host result was recorded for this job.'}</p>}
       </aside></div>
   </section>
 }

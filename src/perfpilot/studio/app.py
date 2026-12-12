@@ -16,7 +16,7 @@ from perfpilot.api import create_app as public_app
 from perfpilot.cli.settings import Paths, credential_presence
 from perfpilot.cli.utility import local_runs
 from perfpilot.studio import catalog as choices
-from perfpilot.studio import local, manifests, repositories
+from perfpilot.studio import local, manifests, reports, repositories
 from perfpilot.studio.security import COOKIE, COOKIE_PATH, CSRF_HEADER, SessionGate
 from perfpilot.studio.supervisor import Busy, RunSupervisor
 
@@ -191,6 +191,52 @@ def create_app(
             "schema_version": 1,
             **repositories.validate_draft(paths.root, payload.config, payload.workload),
         }
+
+    # ---------- M22.1 completed investigations ----------
+
+    def reported(fn: Any, *args: Any) -> Any:
+        try:
+            return fn(*args)
+        except reports.ReportError as error:
+            raise HTTPException(error.status, str(error)) from None
+
+    @app.get("/api/v1/studio/investigations")
+    def investigations() -> dict[str, Any]:
+        return {"schema_version": 1, "items": reports.runs(paths.root, paths.artifacts)}
+
+    @app.get("/api/v1/studio/repositories/{repo_id}/runs/{run_id}/report")
+    def investigation_report(repo_id: str, run_id: str) -> dict[str, Any]:
+        return reported(reports.build, paths.root, paths.artifacts, repo_id, run_id)  # type: ignore[no-any-return]
+
+    @app.get("/api/v1/studio/repositories/{repo_id}/runs/{run_id}/patches/{digest}.patch")
+    def investigation_patch(repo_id: str, run_id: str, digest: str) -> Response:
+        data, verified = reported(
+            reports.patch_bytes, paths.root, paths.artifacts, repo_id, run_id, digest
+        )
+        label = "confirmed" if verified else "not-confirmed"
+        name = f"{repo_id}-{run_id[:8]}-{digest[:12]}-{label}.patch"
+        return Response(
+            data,
+            media_type="text/x-diff; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{name}"',
+                "X-PerfPilot-Patch-Digest": digest,
+                "X-PerfPilot-Independently-Confirmed": "true" if verified else "false",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    @app.get("/api/v1/studio/repositories/{repo_id}/runs/{run_id}/report.md")
+    def investigation_markdown(repo_id: str, run_id: str) -> Response:
+        text = reported(reports.markdown, paths.root, paths.artifacts, repo_id, run_id)
+        return Response(
+            text,
+            media_type="text/markdown; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{repo_id}-{run_id[:8]}-report.md"',
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     # ---------- M22 local repository onboarding ----------
 

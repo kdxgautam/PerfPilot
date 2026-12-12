@@ -1,0 +1,70 @@
+{
+ "cases": 6908,
+ "by_source": {
+  "compliance": 908,
+  "fuzz": 6000
+ },
+ "outcomes": {
+  "compliance:parsed": 803,
+  "compliance:parse_error": 105,
+  "fuzz:parse_error": 5466,
+  "fuzz:parsed": 534
+ },
+ "search": {
+  "search_ok": 1258,
+  "search_error": 5650
+ },
+ "differences": 0,
+ "subclass": {
+  "original": {
+   "base_after_custom": {
+    "ok": {
+     "children": [],
+     "type": "literal",
+     "value": 434343
+    }
+   },
+   "custom": {
+    "ok": {
+     "children": [],
+     "type": "literal",
+     "value": "OVERRIDDEN"
+    }
+   },
+   "custom_again": {
+    "ok": {
+     "children": [],
+     "type": "literal",
+     "value": "OVERRIDDEN"
+    }
+   }
+  },
+  "candidate": {
+   "base_after_custom": {
+    "ok": {
+     "children": [],
+     "type": "literal",
+     "value": 434343
+    }
+   },
+   "custom": {
+    "ok": {
+     "children": [],
+     "type": "literal",
+     "value": "OVERRIDDEN"
+    }
+   },
+   "custom_again": {
+    "ok": {
+     "children": [],
+     "type": "literal",
+     "value": "OVERRIDDEN"
+    }
+   }
+  }
+ },
+ "threads": {
+  "distinct_results": 1,
+  "errors": []
+ }
+}

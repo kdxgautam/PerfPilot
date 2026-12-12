@@ -140,7 +140,10 @@ def test_registry_is_an_explicit_allowlist():
     ids = [e.id for e in repositories.REGISTRY]
     assert ids == ["sympy-26063", "tabulate", "sqlparse", "sympy-26710", "sympy-24884",
                    "scripted-fixture"]  # fmt: skip
-    assert set(repositories.custom_configs(ROOT)) == {"tabulate", "sqlparse"}
+    configs = set(repositories.custom_configs(ROOT))
+    # Built-in custom configs, plus any operator-registered local repositories (M22).
+    assert {"tabulate", "sqlparse"} <= configs
+    assert all(c.startswith("local-") for c in configs - {"tabulate", "sqlparse"})
     caps = {e.id: repositories.capabilities(e) for e in repositories.REGISTRY}
     assert caps["tabulate"]["live"] and caps["tabulate"]["index_check"]
     assert caps["sympy-26063"]["live"] and not caps["sympy-26063"]["repo_check"]

@@ -1,0 +1,620 @@
+{
+ "schema_version": 1,
+ "repository_id": "local-jmespath-py-6dda38",
+ "run_id": "92563f0d99044ce48fcf3c013cf3a5f4",
+ "summary": {
+  "repository": "jmespath/jmespath.py",
+  "revision": "2812594e69d43098ef60f81f4efc404c071b0418",
+  "task": "local-jmespath-py-6dda38",
+  "status": "accepted",
+  "host_verdict": "accepted",
+  "stage": "independent_confirmation",
+  "independently_verified": true,
+  "confirmed_speedup": 1.1290021920445135,
+  "runtime_reduction_percent": 11.42621271716957,
+  "tests": {
+   "passed": 991,
+   "failed": 0,
+   "errors": 0,
+   "skipped": 1,
+   "complete": true
+  },
+  "total_seconds": 141.82475076599803,
+  "provider": "superlinked",
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "minimum_speedup": 1.05
+ },
+ "investigation": {
+  "authority": "model_generated_not_authoritative",
+  "findings": {
+   "bottleneck": "Parsing dominates this run: parse (FN-92563f-006) has 0.702s cumulative out of a 0.813s workload, and the cost is spread over per-token/per-character work rather than one deep function. _expression (FN-92563f-001) is the top self-time entry (0.1473s, 18.1% of profile) over 87000 calls, followed by the lexer generator tokenize (FN-92563f-011, 0.1436s, 17.7%), _next (FN-92563f-008, 0.0429s), _current_token (FN-92563f-012, 0.0351s over 446000 calls) and builtin getattr (FN-92563f-015, 0.0287s over 164200 calls). The parse cache in SRC-92563f-020 provides no reuse here: 3200 parse calls produce 3200 _do_parse calls and 3200 _parse calls, so every expression is fully re-lexed and re-parsed. The remaining cost is therefore inherent per token, and the tractable part is the per-token dispatch overhead (dynamic getattr with '%' string building, tiny accessor methods called hundreds of thousands of times).",
+   "observations": [
+    "parse (FN-92563f-006): 3200 calls, 0.0028s self, 0.7021s cumulative; its only callee chain is _do_parse (FN-92563f-007, 3200 calls) -> _parse (FN-92563f-002, 3200 calls). One _do_parse per parse call means the _CACHE lookup in SRC-92563f-020 never hit in this run.",
+    "_expression (FN-92563f-001): 87000 total calls but 3200 primitive calls (recursive descent), 0.1473s self (18.1% of profile), 0.4451s cumulative, 10 callers / 16 callees.",
+    "_expression -> builtin getattr edge: 160000 calls, 0.0277s cumulative; getattr totals 164200 calls / 0.0287s self (3.5%). SRC-92563f-015 builds the attribute name with '_token_nud_%s' / '_token_led_%s' string formatting on every loop iteration.",
+    "_current_token (FN-92563f-012): 446000 calls, 0.0351s self (4.3%), body is a single dict-index expression (SRC-92563f-022). Inbound edges include _expression 160000 calls/0.0130s, _parse_dot_rhs 37200/0.0032s, _parse_multi_select_list 20400/0.0016s.",
+    "tokenize (FN-92563f-011): 274600 generator resumptions, 0.1436s self (17.7%), 0.2154s cumulative; its dominant callee is _next (FN-92563f-008) with 324200 calls / 0.0344s of _next's 0.0429s self (5.3% of profile).",
+    "_match (FN-92563f-013): 98200 calls, 0.0332s self, 0.0479s cumulative; called 16600 times from _expression (0.0507s cumulative) and 20400 times from _parse_multi_select_list (FN-92563f-017). Its source (SRC-92563f-023) comments that _current_token is 'inline'd' but still calls self._current_token().",
+    "_parse self time is 0.0368s over 3200 calls (11.5us/call); SRC-92563f-016 shows it materializes the whole token stream with list(self.tokenizer), i.e. it drives the generator 274600 times before parsing starts.",
+    "Entry point workload (FN-92563f-009, trusted infrastructure, 1 call) issues 3200 parse calls (0.7021s) and 2000 search calls (FN-92563f-010, 0.0996s cumulative, of which visit FN-92563f-014 is 0.0950s)."
+   ],
+   "hypotheses": [
+    {
+     "id": "H1",
+     "observation": "_expression (FN-92563f-001) spends 0.1473s self over 87000 calls, and the _expression -> getattr edge alone is 160000 calls / 0.0277s cumulative, with getattr at 0.0287s self overall. SRC-92563f-015 shows why: every nud/led dispatch does getattr(self, '_token_nud_%s' % left_token['type'], ...) and getattr(self, '_token_led_%s' % current_token, None), i.e. a string format plus an attribute lookup per token per loop iteration.",
+     "mechanism": "The parser resolves its nud/led handlers by name at runtime instead of by a precomputed table. Because _expression is the recursive-descent core and runs 50 getattr calls per primitive call, the same small set of token types is re-formatted and re-resolved tens of thousands of times. Replacing the dynamic lookup with a dict keyed by token type (built once, mapping to the same bound methods, with the existing _error_nud_token default and the led-is-None error path preserved) removes the string formatting and the attribute resolution from the inner loop while producing identical handler selection.",
+     "risk": "The dispatch table must stay in sync with the _token_nud_*/_token_led_* method names and must be built after the class body; a class-level table would bypass subclass overrides of individual handlers, and the led-miss branch must still raise the same parse error via _error_led_token.",
+     "function_ids": [
+      "271917caa477abe25fef12cc16c6292647870dd923ec5f01df48927d0122be46",
+      "961e10b721d9d9cc9bae8e4be1c2acf045224b687dc487cd3cddd5efb1647efd"
+     ],
+     "chunk_ids": [
+      "8fc552eb2e986b4beca5d823ea4ac0310c2e00847f6aaa9b18da85f9ada40f9b"
+     ]
+    },
+    {
+     "id": "H2",
+     "observation": "_current_token (FN-92563f-012) is called 446000 times for 0.0351s self (4.3% of profile) and its whole body is 'return self._tokens[self._index][type]' (SRC-92563f-022). The hot callers are _expression (160000 calls / 0.0130s), _parse_dot_rhs (37200 / 0.0032s) and _match (SRC-92563f-023, which calls it once per invocation over 98200 calls).",
+     "mechanism": "A one-line accessor is invoked once or twice per token in the parser's inner loops, so the Python call overhead is paid hundreds of thousands of times for a single list index plus dict key. Reading self._tokens[self._index]['type'] directly at the hot sites in _expression's while condition and in _match's comparison keeps the same values and the same control flow but removes the per-token function call.",
+     "risk": "The indexing expression gets duplicated across several methods, so any future change to token representation or bounds handling must be applied in each place; behavior is only preserved while _tokens/_index are the sole state and no subclass overrides _current_token.",
+     "function_ids": [
+      "5636b152cabe96b023fab0f37e00411be6cd9fff3bfa5272532ca4260fea9e43",
+      "271917caa477abe25fef12cc16c6292647870dd923ec5f01df48927d0122be46",
+      "6efd394978b55759205562e4dcbae42bfbb9e285465bb33c09dac289a39af90a"
+     ],
+     "chunk_ids": [
+      "511136af24c0a785714dc53aeaa6f678ab304bbd38408fe55d0321af24cb7864",
+      "8fc552eb2e986b4beca5d823ea4ac0310c2e00847f6aaa9b18da85f9ada40f9b",
+      "91ec30daacae905f080e539cfd132e978ff7f12277b9da587fdedc17a16a583c"
+     ]
+    },
+    {
+     "id": "H3",
+     "observation": "_next (FN-92563f-008) is called 414800 times for 0.0429s self (5.3% of profile) and does only a position compare, an increment and a character fetch (SRC-92563f-026). 324200 of those calls (0.0344s) come from tokenize (FN-92563f-011), whose identifier and whitespace branches (SRC-92563f-025) call _next once per character.",
+     "mechanism": "The lexer advances one character at a time through a method call, so per-character Python call overhead is paid for every character of every expression. Inlining the advance (position increment plus self._chars[self._position] fetch, with the same EOF rule that sets _current to None at _length - 1) into the character-scanning loops of tokenize removes the call from the dominant path while leaving the token stream identical.",
+     "risk": "_next is also used by _match_or_else (FN-92563f-027, 42000 calls) and _consume_until (FN-92563f-028, 30600 calls), which must keep the method; duplicating the EOF/position logic risks off-by-one errors at end of input and divergence between the inlined and method versions.",
+     "function_ids": [
+      "68b8c8e6183c2681ef8169f6138e3c31b1bb90d4db5af3e994598897cc8026e0",
+      "d6a6ca0883085ca652c9ac3a21a2c717c2962106880d64eb103ff35b215eb44e"
+     ],
+     "chunk_ids": [
+      "e359a7f390f6a883c3ae6498f4352b2d0eef223bdb731290df9afebc864f2947",
+      "e2cde9be6a7820660cb03bd873b6273ca2e426d54eeb7e18447581bf745a3302"
+     ]
+    }
+   ],
+   "uncertainty": "The profile shows 3200 parse calls with zero cache hits (3200 _do_parse calls), but the supplied source does not include the value of _MAX_SIZE or the workload's expression set, so it cannot be determined whether the misses come from distinct expressions (cost inherent) or from eviction of a small cache (potentially eliminable work); no hypothesis is offered for that. Source for _advance, _lookahead_token, _parse_index_expression and the lexer's _initialize_for_expression was not supplied, so their share of the remaining time is unknown. Edge measurements aggregate all calls between two functions and are not individual call sites, and the cost of the '%' string formatting inside _expression is not measured separately from the getattr edge.",
+   "termination_reason": "evidence_ready"
+  },
+  "hotspots": [
+   {
+    "name": "_expression",
+    "path": "jmespath/parser.py",
+    "line": 129,
+    "editable": true,
+    "total_calls": 87000,
+    "self_seconds": 0.147316694,
+    "cumulative_seconds": 0.44512537500000005,
+    "self_fraction": 0.18127748596811305
+   },
+   {
+    "name": "workload",
+    "path": "/opt/perfpilot-verification/workload.py",
+    "line": 33,
+    "editable": false,
+    "total_calls": 1,
+    "self_seconds": 0.009355427000000001,
+    "cumulative_seconds": 0.812628652,
+    "self_fraction": 0.011512125616382663
+   },
+   {
+    "name": "_current_token",
+    "path": "jmespath/parser.py",
+    "line": 474,
+    "editable": true,
+    "total_calls": 446000,
+    "self_seconds": 0.035135711,
+    "cumulative_seconds": 0.035135711,
+    "self_fraction": 0.04323551652457104
+   },
+   {
+    "name": "parse",
+    "path": "jmespath/parser.py",
+    "line": 82,
+    "editable": true,
+    "total_calls": 3200,
+    "self_seconds": 0.002792015,
+    "cumulative_seconds": 0.702113022,
+    "self_fraction": 0.00343565583942076
+   },
+   {
+    "name": "tokenize",
+    "path": "jmespath/lexer.py",
+    "line": 26,
+    "editable": true,
+    "total_calls": 274600,
+    "self_seconds": 0.14360003100000002,
+    "cumulative_seconds": 0.21544193800000003,
+    "self_fraction": 0.17670402381296382
+   },
+   {
+    "name": "_next",
+    "path": "jmespath/lexer.py",
+    "line": 129,
+    "editable": true,
+    "total_calls": 414800,
+    "self_seconds": 0.042891415,
+    "cumulative_seconds": 0.042891415,
+    "self_fraction": 0.052779136360574415
+   },
+   {
+    "name": "_do_parse",
+    "path": "jmespath/parser.py",
+    "line": 105,
+    "editable": true,
+    "total_calls": 3200,
+    "self_seconds": 0.000984097,
+    "cumulative_seconds": 0.698937731,
+    "self_fraction": 0.0012109600430536553
+   },
+   {
+    "name": "_parse",
+    "path": "jmespath/parser.py",
+    "line": 118,
+    "editable": true,
+    "total_calls": 3200,
+    "self_seconds": 0.036759738,
+    "cumulative_seconds": 0.697953634,
+    "self_fraction": 0.04523392908536566
+   },
+   {
+    "name": "_advance",
+    "path": "jmespath/parser.py",
+    "line": 471,
+    "editable": true,
+    "total_calls": 268200,
+    "self_seconds": 0.020062906000000002,
+    "cumulative_seconds": 0.020062906000000002,
+    "self_fraction": 0.02468799062850658
+   },
+   {
+    "name": "<built-in method builtins.getattr>",
+    "path": "~",
+    "line": 0,
+    "editable": false,
+    "total_calls": 164200,
+    "self_seconds": 0.028691293000000003,
+    "cumulative_seconds": 0.028691293000000003,
+    "self_fraction": 0.035305472333057655
+   },
+   {
+    "name": "_match",
+    "path": "jmespath/parser.py",
+    "line": 456,
+    "editable": true,
+    "total_calls": 98200,
+    "self_seconds": 0.033237235000000004,
+    "cumulative_seconds": 0.047874203000000004,
+    "self_fraction": 0.04089938646961068
+   },
+   {
+    "name": "_lookahead_token",
+    "path": "jmespath/parser.py",
+    "line": 480,
+    "editable": true,
+    "total_calls": 127600,
+    "self_seconds": 0.01064734,
+    "cumulative_seconds": 0.01064734,
+    "self_fraction": 0.013101862219686582
+   }
+  ],
+  "retrieval": {
+   "searches": [
+    {
+     "query": "Find Python implementation and supporting helpers for jmespath.parser.Parser._expression. Signature: def _expression(self, binding_power=0).  Related runtime symbols: _expression, _parse, _parse_dot_r",
+     "status": "complete",
+     "method": "reranked",
+     "hits": 8
+    },
+    {
+     "query": "Find code that calls jmespath.parser.Parser._parse or uses its result, and the conditions under which it does its work. Signature: def _parse(self, expression).  Caller: jmespath.parser.Parser._do_par",
+     "status": "complete",
+     "method": "reranked",
+     "hits": 8
+    }
+   ],
+   "source_reads": [
+    {
+     "id": "SRC-92563f-021",
+     "path": "jmespath/parser.py",
+     "line": 514,
+     "characters": 175
+    },
+    {
+     "id": "SRC-92563f-022",
+     "path": "jmespath/parser.py",
+     "line": 474,
+     "characters": 79
+    },
+    {
+     "id": "SRC-92563f-023",
+     "path": "jmespath/parser.py",
+     "line": 456,
+     "characters": 310
+    },
+    {
+     "id": "SRC-92563f-024",
+     "path": "jmespath/parser.py",
+     "line": 105,
+     "characters": 408
+    },
+    {
+     "id": "SRC-92563f-025",
+     "path": "jmespath/lexer.py",
+     "line": 26,
+     "characters": 4094
+    },
+    {
+     "id": "SRC-92563f-026",
+     "path": "jmespath/lexer.py",
+     "line": 129,
+     "characters": 232
+    },
+    {
+     "id": "SRC-92563f-027",
+     "path": "jmespath/lexer.py",
+     "line": 199,
+     "characters": 441
+    },
+    {
+     "id": "SRC-92563f-028",
+     "path": "jmespath/lexer.py",
+     "line": 137,
+     "characters": 776
+    },
+    {
+     "id": "SRC-92563f-009",
+     "path": "jmespath/parser.py",
+     "line": 35,
+     "characters": 22
+    },
+    {
+     "id": "SRC-92563f-010",
+     "path": "jmespath/parser.py",
+     "line": 402,
+     "characters": 788
+    },
+    {
+     "id": "DEF-92563f-001",
+     "path": "jmespath/parser.py",
+     "line": 129,
+     "characters": 750
+    },
+    {
+     "id": "SRC-92563f-030",
+     "path": "jmespath/parser.py",
+     "line": 447,
+     "characters": 259
+    },
+    {
+     "id": "SRC-92563f-029",
+     "path": "jmespath/parser.py",
+     "line": 453,
+     "characters": 105
+    }
+   ],
+   "tool_counts": {
+    "get_profile": 1,
+    "get_call_context": 10,
+    "read_source": 16,
+    "lookup_symbol": 6
+   },
+   "denied": [
+    {
+     "tool": "get_call_context",
+     "reason": "tool_response_budget_exhausted"
+    },
+    {
+     "tool": "get_call_context",
+     "reason": "tool_budget_exhausted"
+    },
+    {
+     "tool": "get_call_context",
+     "reason": "tool_budget_exhausted"
+    },
+    {
+     "tool": "get_call_context",
+     "reason": "tool_budget_exhausted"
+    },
+    {
+     "tool": "get_call_context",
+     "reason": "tool_budget_exhausted"
+    },
+    {
+     "tool": "get_call_context",
+     "reason": "tool_budget_exhausted"
+    },
+    {
+     "tool": "get_call_context",
+     "reason": "tool_budget_exhausted"
+    },
+    {
+     "tool": "get_call_context",
+     "reason": "tool_budget_exhausted"
+    },
+    {
+     "tool": "get_call_context",
+     "reason": "tool_budget_exhausted"
+    },
+    {
+     "tool": "get_call_context",
+     "reason": "tool_budget_exhausted"
+    },
+    {
+     "tool": "get_call_context",
+     "reason": "tool_budget_exhausted"
+    }
+   ]
+  },
+  "selections": [
+   {
+    "hypothesis": "H1",
+    "attempt": 1,
+    "reason": "first_supported"
+   },
+   {
+    "hypothesis": "H1",
+    "attempt": 2,
+    "reason": "retry_after_implementation_problem"
+   }
+  ]
+ },
+ "candidates": [
+  {
+   "attempt": 1,
+   "hypothesis_id": "H1",
+   "patch_digest": "e7ad1c97d830954d581c607112426b6b4a7fbd525c7c5d95680c41447e30156a",
+   "host_verdict": "invalid_patch",
+   "reason": "Malformed patch hunk",
+   "speedup": null,
+   "patch": "diff --git a/jmespath/parser.py b/jmespath/parser.py\n--- a/jmespath/parser.py\n+++ b/jmespath/parser.py\n@@ -129,16 +129,17 @@\n     def _expression(self, binding_power=0):\n         left_token = self._lookahead_token(0)\n         self._advance()\n-        nud_function = getattr(\n-            self, '_token_nud_%s' % left_token['type'],\n-            self._error_nud_token)\n+        nud_table, led_table = self._get_dispatch_tables()\n+        nud_function = nud_table.get(\n+            left_token['type'], self._error_nud_token)\n         left = nud_function(left_token)\n         current_token = self._current_token()\n         while binding_power < self.BINDING_POWER[current_token]:\n-            led = getattr(self, '_token_led_%s' % current_token, None)\n+            led = led_table.get(current_token)\n             if led is None:\n                 error_token = self._lookahead_token(0)\n                 self._error_led_token(error_token)\n             else:\n                 self._advance()\n                 left = led(left)\n                 current_token = self._current_token()\n         return left\n+\n+    def _get_dispatch_tables(self):\n+        tables = self.__dict__.get('_dispatch_tables')\n+        if tables is None:\n+            nud_table = {}\n+            led_table = {}\n+            for name in dir(self):\n+                if name.startswith('_token_nud_'):\n+                    nud_table[name[11:]] = getattr(self, name)\n+                elif name.startswith('_token_led_'):\n+                    led_table[name[11:]] = getattr(self, name)\n+            tables = (nud_table, led_table)\n+            self._dispatch_tables = tables\n+        return tables\n",
+   "changes": [
+    {
+     "path": "jmespath/parser.py",
+     "added": 18,
+     "removed": 4,
+     "symbols": [
+      "_expression",
+      "_get_dispatch_tables"
+     ]
+    }
+   ],
+   "initial_verification": null,
+   "independently_confirmed": false,
+   "selected": false,
+   "downloadable": true
+  },
+  {
+   "attempt": 2,
+   "hypothesis_id": "H1",
+   "patch_digest": "bb2930a12a552327b3dda198a5544560b0b1fa1a3db85c21c265ee57a29c39c2",
+   "host_verdict": "accepted",
+   "reason": "Observed speedup band clears the configured minimum",
+   "speedup": 1.1397207400764835,
+   "patch": "diff --git a/jmespath/parser.py b/jmespath/parser.py\n--- a/jmespath/parser.py\n+++ b/jmespath/parser.py\n@@ -129,18 +129,29 @@\n     def _expression(self, binding_power=0):\n+        cls = self.__class__\n+        dispatch = cls.__dict__.get('_nud_led_dispatch')\n+        if dispatch is None:\n+            nud_handlers = {}\n+            led_handlers = {}\n+            for name in dir(cls):\n+                if name.startswith('_token_nud_'):\n+                    nud_handlers[name[11:]] = getattr(cls, name)\n+                elif name.startswith('_token_led_'):\n+                    led_handlers[name[11:]] = getattr(cls, name)\n+            dispatch = (nud_handlers, led_handlers, cls._error_nud_token)\n+            setattr(cls, '_nud_led_dispatch', dispatch)\n+        nud_handlers, led_handlers, error_nud_token = dispatch\n         left_token = self._lookahead_token(0)\n         self._advance()\n-        nud_function = getattr(\n-            self, '_token_nud_%s' % left_token['type'],\n-            self._error_nud_token)\n-        left = nud_function(left_token)\n+        nud_function = nud_handlers.get(left_token['type'], error_nud_token)\n+        left = nud_function(self, left_token)\n         current_token = self._current_token()\n         while binding_power < self.BINDING_POWER[current_token]:\n-            led = getattr(self, '_token_led_%s' % current_token, None)\n+            led = led_handlers.get(current_token)\n             if led is None:\n                 error_token = self._lookahead_token(0)\n                 self._error_led_token(error_token)\n             else:\n                 self._advance()\n-                left = led(left)\n+                left = led(self, left)\n                 current_token = self._current_token()\n         return left\n",
+   "changes": [
+    {
+     "path": "jmespath/parser.py",
+     "added": 17,
+     "removed": 6,
+     "symbols": [
+      "_expression"
+     ]
+    }
+   ],
+   "initial_verification": {
+    "artifact": "6ae2133128734d63814d1d9c44e2ca7c/6ae2133128734d63814d1d9c44e2ca7c/result.json",
+    "verdict": "accepted",
+    "reasons": [
+     "Observed speedup band clears the configured minimum"
+    ],
+    "speedup": 1.1397207400764835,
+    "runtime_reduction_percent": 12.259208344941342,
+    "observed_speedup_band": [
+     1.0632050019741306,
+     1.1913753034111514
+    ],
+    "baseline": {
+     "id": "6f43b0acd0744b3ab44d25a40b65a0ac",
+     "valid": true,
+     "cache_hit": true,
+     "performance": {
+      "samples": [
+       0.2895061679992068,
+       0.2812866380008927,
+       0.27346909399784636,
+       0.26883280200127047,
+       0.2921820529991237
+      ],
+      "warmup_samples": [
+       0.2827180589993077,
+       0.27273951700044563
+      ],
+      "completed_measurements": 5,
+      "mean": 0.281055350999668,
+      "median": 0.2812866380008927,
+      "stdev": 0.010027652994809374,
+      "minimum": 0.26883280200127047,
+      "maximum": 0.2921820529991237,
+      "cv": 0.03567856992988267,
+      "reliable": true,
+      "valid": true
+     },
+     "tests": {
+      "passed": 991,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 1,
+      "complete": true
+     }
+    },
+    "candidate": {
+     "performance": {
+      "samples": [
+       0.24680312300188234,
+       0.24524770000061835,
+       0.24633000600078958,
+       0.2528513329998532,
+       0.24928008500137366
+      ],
+      "warmup_samples": [
+       0.24357226800202625,
+       0.24610518899862655
+      ],
+      "completed_measurements": 5,
+      "mean": 0.24810244940090342,
+      "median": 0.24680312300188234,
+      "stdev": 0.003038014149082305,
+      "minimum": 0.24524770000061835,
+      "maximum": 0.2528513329998532,
+      "cv": 0.01224499861415412,
+      "reliable": true,
+      "valid": true
+     },
+     "tests": {
+      "passed": 991,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 1,
+      "complete": true
+     }
+    },
+    "minimum_speedup": 1.05
+   },
+   "independently_confirmed": true,
+   "selected": true,
+   "downloadable": true
+  }
+ ],
+ "confirmation": {
+  "artifact": "3ac74087889c4c848c3897544087e8ae/3ac74087889c4c848c3897544087e8ae/result.json",
+  "verdict": "accepted",
+  "reasons": [
+   "Observed speedup band clears the configured minimum"
+  ],
+  "speedup": 1.1290021920445135,
+  "runtime_reduction_percent": 11.42621271716957,
+  "observed_speedup_band": [
+   1.0723550687095698,
+   1.179966170727149
+  ],
+  "baseline": {
+   "id": "3920f97dc48d48368cf95ba01ed8a550",
+   "valid": true,
+   "cache_hit": false,
+   "performance": {
+    "samples": [
+     0.2757449189994077,
+     0.2801452860003337,
+     0.27060614000220085,
+     0.2823797019991616,
+     0.27165859900196665
+    ],
+    "warmup_samples": [
+     0.275131717997283,
+     0.2713665509982093
+    ],
+    "completed_measurements": 5,
+    "mean": 0.2761069292006141,
+    "median": 0.2757449189994077,
+    "stdev": 0.005143767563065904,
+    "minimum": 0.27060614000220085,
+    "maximum": 0.2823797019991616,
+    "cv": 0.018629621422244495,
+    "reliable": true,
+    "valid": true
+   },
+   "tests": {
+    "passed": 991,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 1,
+    "complete": true
+   }
+  },
+  "candidate": {
+   "performance": {
+    "samples": [
+     0.241156169999158,
+     0.24622851499952958,
+     0.23931169299976318,
+     0.25234751799871447,
+     0.2442377179977484
+    ],
+    "warmup_samples": [
+     0.2493970640025509,
+     0.24784810399796697
+    ],
+    "completed_measurements": 5,
+    "mean": 0.24465632279898272,
+    "median": 0.2442377179977484,
+    "stdev": 0.005065018243014523,
+    "minimum": 0.23931169299976318,
+    "maximum": 0.25234751799871447,
+    "cv": 0.02070258469132678,
+    "reliable": true,
+    "valid": true
+   },
+   "tests": {
+    "passed": 991,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 1,
+    "complete": true
+   }
+  },
+  "minimum_speedup": 1.05
+ },
+ "accounting": {
+  "model_requests": 12,
+  "tokens": {
+   "input": 83073,
+   "output": 21592,
+   "thinking": 15216
+  },
+  "note": "LLM figures are adapter estimates recorded in the shared ledger. Unresolved SIE reservations are cumulative across runs and are not settlements.",
+  "llm_exposure_before_usd": 3.3332183,
+  "llm_exposure_after_usd": 3.3841283,
+  "llm_run_increase_usd": 0.05091000000000001,
+  "sie_exposure_before_usd": 1.123946815,
+  "sie_exposure_after_usd": 1.124556815,
+  "sie_unresolved_after": 26,
+  "sie_unresolved_before": 26,
+  "sie_settled_before_usd": 0.99416,
+  "sie_run_increase_usd": 0.00061,
+  "sie_unresolved_added": 0
+ },
+ "workflow": {
+  "tool_calls": 33,
+  "denied_operations": 12,
+  "error_type": null,
+  "error_message": null,
+  "exit_classification": "ok"
+ },
+ "limitations": [
+  "Single workflow run: the numbers come from one baseline and one candidate measurement series, not repeated independent runs.",
+  "One machine: timings were taken on the host that ran the workflow and may not transfer to other hardware, load or Python builds.",
+  "The workload is operator-written: the speedup is measured only on that workload and the configured pytest selections, which may not represent real usage or full coverage.",
+  "PerfPilot never applied the candidate patch to the operator's repository; review and apply it separately."
+ ],
+ "accepted_patch_available": true,
+ "sources": {
+  "3ac74087889c4c848c3897544087e8ae/3ac74087889c4c848c3897544087e8ae/result.json": "bfe9b4188c3732fd118b9ff8e53f94fe7409096b809253b2e308469cd72e7f65",
+  "6ae2133128734d63814d1d9c44e2ca7c/6ae2133128734d63814d1d9c44e2ca7c/result.json": "9ce6d321e521df021ce414c9cd5ac084d0c1fec106ab58493fe5f6a532f470ec",
+  "92563f0d99044ce48fcf3c013cf3a5f4/2c404fe51f2c471fb10d9d0fa768f11d/patch.diff": "e7ad1c97d830954d581c607112426b6b4a7fbd525c7c5d95680c41447e30156a",
+  "92563f0d99044ce48fcf3c013cf3a5f4/92563f0d99044ce48fcf3c013cf3a5f4/events.jsonl": "b85dd825f9d1ae1a56d7305401a38ce2e1543041311dea4f4a4ba18f98a122b3",
+  "92563f0d99044ce48fcf3c013cf3a5f4/92563f0d99044ce48fcf3c013cf3a5f4/result.json": "50cb7df7b25bdc04fe9a9ed4e91ac8bc7c50b7a3b471f3ae556fa937c21cb45e",
+  "92563f0d99044ce48fcf3c013cf3a5f4/a905a9ff12f94c729a68ff50ea22360a/patch.diff": "bb2930a12a552327b3dda198a5544560b0b1fa1a3db85c21c265ee57a29c39c2",
+  "authorizations/3473143cc2ae46e1a94b02d53d9509e9.outcome.json": "b21b6a2df384f00c317f59e0b71218e1a820ad77aed68c77b84bbe0e197ebf32"
+ }
+}

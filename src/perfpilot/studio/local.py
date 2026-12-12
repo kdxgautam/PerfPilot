@@ -394,6 +394,15 @@ def _install_lines(report: dict[str, Any]) -> list[str]:
     return lines
 
 
+NON_SOURCE = {"tests", "test", "testing", "docs", "doc", "examples", "example", "scripts",
+              "tools", *BENCH_DIRS}  # fmt: skip
+
+
+def _non_source(package: str) -> bool:
+    parts = package.split("/")
+    return parts[-1].lower() in NON_SOURCE or parts[0].lower() in NON_SOURCE
+
+
 def propose(repo_id: str, name: str, report: dict[str, Any], git: dict[str, Any]) -> dict[str, Any]:
     """Deterministic proposals. Nothing here is executed or written."""
     revision = git["revision"]
@@ -438,10 +447,14 @@ def propose(repo_id: str, name: str, report: dict[str, Any], git: dict[str, Any]
         "def workload():\n"
         f'    raise NotImplementedError("{TEMPLATE_MARKER}: call {module} realistically")\n'
     )
-    writable = list(report["packages"]) or [module]
     test_dirs = report["test_dirs"] or []
-    protected = sorted({*(d for d in test_dirs if d != "tests"),
-                        *(b.split("/")[0] for b in benchmarks if "/" in b)})  # fmt: skip
+    # Only library code is editable; tests, benchmarks, docs and examples never are.
+    writable = [p for p in report["packages"] if not _non_source(p)] or [module]
+    protected = sorted({
+        *test_dirs,
+        *(p for p in report["packages"] if _non_source(p)),
+        *(b.split("/")[0] if "/" in b else b for b in benchmarks),
+    } - set(writable))  # fmt: skip
     selections = test_dirs or ["."]
     title = git.get("remote") or name
     config = "\n".join([
