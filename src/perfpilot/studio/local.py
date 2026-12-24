@@ -738,6 +738,8 @@ def discover(root: Path) -> dict[str, Any]:
 
 
 def analyze(root: Path, repo_id: str) -> dict[str, Any]:
+    from perfpilot.studio.workload_discovery import discover_workload
+
     repo = source_for(root, repo_id)
     git = git_state(repo)
     if not git["available"] or not git["revision"]:
@@ -746,6 +748,12 @@ def analyze(root: Path, repo_id: str) -> dict[str, Any]:
     if not report["compatible"]:
         raise OnboardingError("No Python package, module, pyproject.toml or setup.py was found")
     proposal = propose(repo_id, repo.name, report, git)
+    discovery = discover_workload(
+        repo,
+        repo_id=repo_id,
+        revision=git["revision"],
+        config_dir=config_dir(root, repo_id),
+    )
     previews = {}
     for rel in [*report["benchmarks"][:5], *report["dockerfiles"][:3]]:
         text = _read_small(repo, rel, MAX_PREVIEW * 4)
@@ -757,6 +765,7 @@ def analyze(root: Path, repo_id: str) -> dict[str, Any]:
         "inspection": report,
         "proposal": proposal,
         "previews": previews,
+        "workload_discovery": discovery.model_dump(mode="json"),
         "ai_assistance": "not implemented; edit the proposals or paste your own files",
     }
 
