@@ -5,7 +5,7 @@ description: Keep PerfPilot's codebase coherent when scaffolding the project, ad
 
 # PerfPilot Project Guidelines
 
-Keep the repository easy to navigate and change under hackathon time pressure without creating throwaway architecture.
+Keep the repository easy to navigate and evolve without creating throwaway architecture.
 
 ## Before changing structure
 

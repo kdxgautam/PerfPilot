@@ -1,6 +1,6 @@
 # PerfPilot roadmap
 
-Updated December 7, 2026. The Infer-a-Thon submission deadline is December 7, 2026. Detailed decisions and evidence remain in [`docs/milestones/`](milestones/).
+Detailed decisions and evidence remain in [`docs/milestones/`](milestones/).
 
 | Milestone | Outcome | Status |
 | --- | --- | --- |
@@ -33,4 +33,4 @@ Updated December 7, 2026. The Infer-a-Thon submission deadline is December 7, 20
 
 PerfPilot accepts an optimization only after correctness, reliable performance evidence and fresh independent verification of the exact patch. Models propose; host-controlled code validates. No candidate is automatically applied to the host repository. Original benchmark images, failed attempts, cumulative ledgers and ignored operator artifacts remain preserved.
 
-M12A adds release documentation and a portable historical demo. It authorizes no new benchmark, paid inference, push, deployment or external submission. M12B must not expose the optimization engine, Docker daemon, inference credentials or writable accounting databases. The final [demo video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view) and [presentation](https://docs.google.com/presentation/d/1PN9mmdo2j-n6s-XvE43wy_YifGUJHjeP/edit) are published.
+M12A adds release documentation and a portable historical demo. It authorizes no new benchmark, paid inference, push, deployment or external submission. M12B must not expose the optimization engine, Docker daemon, inference credentials or writable accounting databases.

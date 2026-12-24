@@ -1,11 +1,6 @@
-Workflow: Performance engineers profile Python code, locate hot paths, propose changes, and rerun tests and benchmarks by hand.<br>
-Input: An operator-approved repository snapshot, reproducible workload, covering tests, and execution and inference budgets.<br>
-Action: PerfPilot investigates runtime evidence, retrieves source with Superlinked SIE, and proposes bounded source patches for isolated verification and human review.<br>
-Proof: Three real SymPy evaluations reached candidate verification; two optimizations passed independent confirmation, while the third was inconclusive and was not accepted. A later fully Superlinked-powered run (DeepSeek V4.1 Flash generation plus SIE retrieval) produced an independently verified, audited 2.106× speedup on SymPy 26063.
-
 # PerfPilot
 
-**[Live Dashboard](https://perfpilot-evidence-620483789265.asia-south1.run.app/)** · **[Demo Video](https://drive.google.com/file/d/167lqCnS36zlpYyjoqu2-arPn5NMb6d47/view)** · **[Presentation](https://docs.google.com/presentation/d/1_3oR7t5N9x8glFvBLQ4ekKcMZMwxdWK8/edit)** · [Original M14 video](https://drive.google.com/file/d/1uv-8vjP9D5fEYYlJWH75eEoVkV3G1GpY/view)
+**[Live Dashboard](https://perfpilot-evidence-620483789265.asia-south1.run.app/)** · **[Demo Video](https://drive.google.com/file/d/167lqCnS36zlpYyjoqu2-arPn5NMb6d47/view)**
 
 PerfPilot is a bounded autonomous performance engineering agent for approved Python benchmarks. Its two model roles investigate a bottleneck and propose patches; deterministic code checks, correctness tests, performance measurements, and a fresh final confirmation decide whether a candidate is accepted. No candidate is applied to the host repository automatically.
 
@@ -315,8 +310,6 @@ Current scope is the approved SymPy benchmarks, the controlled fixture and opera
 - `examples/custom/`: operator repository configs (fixture, python-tabulate and sqlparse).
 - `examples/models/`: Superlinked model contracts (DeepSeek V4.1 Flash experimental; GLM models deferred).
 - `tests/`: unit and Docker integration suites.
-- `docs/`: [architecture](docs/architecture.md), [evaluation](docs/evaluation.md), [reproduction](docs/reproduction.md), [custom repositories](docs/custom-repositories.md), [Superlinked provider](docs/superlinked-provider.md), [submission materials](docs/submission.md), [roadmap](docs/roadmap.md), and milestone evidence.
+- `docs/`: [architecture](docs/architecture.md), [evaluation](docs/evaluation.md), [reproduction](docs/reproduction.md), [custom repositories](docs/custom-repositories.md), [Superlinked provider](docs/superlinked-provider.md), [roadmap](docs/roadmap.md), and milestone evidence.
 
 PerfPilot is [MIT licensed](LICENSE). Exported SymPy excerpts and generated diffs are accompanied by the [SymPy license](demo/evidence/SYMPY-LICENSE.txt) and [third-party notices](THIRD_PARTY_NOTICES.md).
-
-Superlinked has permission to republish this project as an example.
