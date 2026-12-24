@@ -86,3 +86,19 @@ class DifferentialVerdict(_Model):
     elapsed_seconds: float
     limitations: list[str]
     reason: str
+
+
+ConfirmationLevel = Literal["not_confirmed", "test_confirmed", "differential_confirmed"]
+
+
+class DifferentialGateDecision(_Model):
+    schema_version: Literal[1] = 1
+    policy: DifferentialPolicy
+    host_verdict: str
+    effective_verdict: str
+    export_allowed: bool
+    confirmation_level: ConfirmationLevel
+    patch_digest: str | None = None
+    differential: DifferentialVerdict | None = None
+    reason: str
+    is_post_hoc_audit: bool = False

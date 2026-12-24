@@ -14,16 +14,27 @@ type Candidate = {
   changes: Change[]; initial_verification: Verification | null; independently_confirmed: boolean; selected: boolean; downloadable: boolean
 }
 type Hypothesis = { id: string; observation: string; mechanism: string; risk: string }
+type DifferentialMismatch = { case_id: string; kind: string; baseline_summary: string; candidate_summary: string; tags: string[] }
+type DifferentialVerdictData = {
+  status: string; seed: number; corpus_sha256: string; cases_total: number; cases_compared: number
+  mismatches_total: number; mismatches_sample: DifferentialMismatch[]; baseline_repeatable: boolean
+  limitations: string[]; reason: string
+}
+type DifferentialGateData = {
+  policy: string; host_verdict: string; effective_verdict: string; export_allowed: boolean
+  confirmation_level: string; is_post_hoc_audit: boolean; reason: string
+  differential: DifferentialVerdictData | null
+}
 export type ReportData = {
   repository_id: string; run_id: string
-  summary: { repository: string; revision: string; task: string; status: string; host_verdict: string | null; stage: string; independently_verified: boolean; confirmed_speedup: number | null; runtime_reduction_percent: number | null; tests: Tests; total_seconds: number | null; provider: string; model: string; minimum_speedup: number }
+  summary: { repository: string; revision: string; task: string; status: string; host_verdict: string | null; stage: string; independently_verified: boolean; confirmation_level?: 'not_confirmed' | 'test_confirmed' | 'differential_confirmed'; confirmed_speedup: number | null; runtime_reduction_percent: number | null; tests: Tests; total_seconds: number | null; provider: string; model: string; minimum_speedup: number }
   investigation: {
     findings: { bottleneck: string; observations: string[]; hypotheses: Hypothesis[]; uncertainty: string } | null
     hotspots: { name: string; path: string; line: number; total_calls: number; self_seconds: number; cumulative_seconds: number; self_fraction: number }[]
     retrieval: { searches: { query: string; status: string; method: string; hits: number }[]; source_reads: { id: string; path: string; line: number }[]; tool_counts: Record<string, number>; denied: { tool: string; reason: string }[] }
     selections: { hypothesis: string; attempt: number; reason: string }[]
   }
-  candidates: Candidate[]; confirmation: Verification | null
+  candidates: Candidate[]; confirmation: Verification | null; differential?: DifferentialGateData | null
   accounting: Record<string, number | string | null | Record<string, number>>
   workflow: { tool_calls: number; denied_operations: number; error_type: string | null; error_message: string | null }
   limitations: string[]; accepted_patch_available: boolean
@@ -55,8 +66,15 @@ export function OptimizationReport({ repositoryId, runId, onClose }: { repositor
   return <ReportView data={data} onClose={onClose} />
 }
 
+const verificationLevel = (summary: ReportData['summary']): string => {
+  const level = summary.confirmation_level ?? (summary.independently_verified ? 'test_confirmed' : 'not_confirmed')
+  if (level === 'differential_confirmed') return 'Differential-confirmed (empirical, not proof)'
+  if (level === 'test_confirmed') return 'Test-confirmed (tests only)'
+  return 'Not confirmed'
+}
+
 export function ReportView({ data, onClose }: { data: ReportData; onClose: () => void }) {
-  const { summary, investigation, candidates, confirmation, accounting } = data
+  const { summary, investigation, candidates, confirmation, accounting, differential } = data
   const result = outcome(summary)
   const findings = investigation.findings
   return <section className="report" aria-label="Optimization report">
@@ -75,6 +93,7 @@ export function ReportView({ data, onClose }: { data: ReportData; onClose: () =>
     <h2>Summary</h2>
     <dl className="studio-summary">
       <div><dt>Final host verdict</dt><dd>{summary.host_verdict ?? 'none'} ({summary.stage.replaceAll('_', ' ')})</dd></div>
+      <div><dt>Verification level</dt><dd>{verificationLevel(summary)}</dd></div>
       <div><dt>Independently confirmed speedup</dt><dd>{summary.independently_verified ? x(summary.confirmed_speedup) : 'none claimed'}</dd></div>
       <div><dt>Runtime reduction</dt><dd>{summary.runtime_reduction_percent == null ? 'n/a' : `${summary.runtime_reduction_percent.toFixed(2)}%`}</dd></div>
       <div><dt>Correctness tests (confirmation)</dt><dd>{tests(summary.tests)}</dd></div>
@@ -108,6 +127,33 @@ export function ReportView({ data, onClose }: { data: ReportData; onClose: () =>
     <h2>Verification</h2>
     {candidates.filter(c => c.initial_verification).map(c => <MeasurementTable key={c.patch_digest} title={`Initial verification of candidate ${c.attempt}`} v={c.initial_verification!} />)}
     {confirmation ? <MeasurementTable title="Independent confirmation (fresh baseline)" v={confirmation} /> : <p className="muted">No independent confirmation was run.</p>}
+
+    {differential && <section aria-label="Differential verification">
+      <h2>Differential verification</h2>
+      <p>
+        Policy <code>{differential.policy}</code> · effective verdict <strong>{differential.effective_verdict}</strong> · export allowed: {differential.export_allowed ? 'yes' : 'no'}
+        {differential.is_post_hoc_audit && <span className="report-label">post-hoc audit</span>}
+      </p>
+      <p className="muted">{differential.reason}</p>
+      {differential.differential && <>
+        <dl className="studio-summary">
+          <div><dt>Differential status</dt><dd>{differential.differential.status}</dd></div>
+          <div><dt>Cases compared</dt><dd>{differential.differential.cases_compared} / {differential.differential.cases_total}</dd></div>
+          <div><dt>Mismatches</dt><dd>{differential.differential.mismatches_total}</dd></div>
+          <div><dt>Baseline repeatable</dt><dd>{differential.differential.baseline_repeatable ? 'yes' : 'no'}</dd></div>
+          <div><dt>Seed</dt><dd><code>{differential.differential.seed}</code></dd></div>
+          <div><dt>Corpus sha256</dt><dd><code>{differential.differential.corpus_sha256}</code></dd></div>
+        </dl>
+        {differential.differential.mismatches_sample.length > 0 && <table>
+          <thead><tr><th>Case</th><th>Kind</th><th>Tags</th><th>Baseline</th><th>Candidate</th></tr></thead>
+          <tbody>{differential.differential.mismatches_sample.map(m => <tr key={m.case_id}>
+            <td><code>{m.case_id}</code></td><td>{m.kind}</td><td>{m.tags.join(', ') || 'none'}</td>
+            <td><code>{m.baseline_summary}</code></td><td><code>{m.candidate_summary}</code></td>
+          </tr>)}</tbody>
+        </table>}
+        {differential.differential.limitations.length > 0 && <ul>{differential.differential.limitations.map(lim => <li key={lim}>{lim}</li>)}</ul>}
+      </>}
+    </section>}
 
     <h2>Limitations</h2>
     <ul>{data.limitations.map(l => <li key={l}>{l}</li>)}</ul>

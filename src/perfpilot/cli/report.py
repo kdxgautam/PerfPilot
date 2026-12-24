@@ -22,7 +22,13 @@ from pydantic import ValidationError
 
 from perfpilot.adapters.custom import CustomTarget
 from perfpilot.cli.codes import Refused, UsageError, workflow_exit
+from perfpilot.differential.gate import (
+    DIFFERENTIAL_ARTIFACT_NAME,
+    MAX_DIFFERENTIAL_ARTIFACT_BYTES,
+    evaluate_differential_gate,
+)
 from perfpilot.schemas.benchmarking import Verdict, VerificationResult
+from perfpilot.schemas.differential import DifferentialGateDecision
 from perfpilot.schemas.optimization import Attempt, WorkflowResult
 
 RUN_ID = re.compile(r"[0-9a-f]{32}")
@@ -323,6 +329,38 @@ def _collect(target: CustomTarget, run_id: str) -> tuple[dict[str, Any], bytes |
     else:
         verdict, stage = None, "no_candidate"
 
+    stored_diff: DifferentialGateDecision | None = None
+    diff_path = PurePosixPath(run_id, run_id, DIFFERENTIAL_ARTIFACT_NAME)
+    diff_file = artifact_dir / str(diff_path)
+    if diff_file.exists() or diff_file.is_symlink():
+        try:
+            stored_diff = DifferentialGateDecision.model_validate_json(
+                run.read(diff_path, limit=MAX_DIFFERENTIAL_ARTIFACT_BYTES)
+            )
+        except ValidationError:
+            raise Refused(
+                f"Run {run_id} has an invalid differential verification artifact"
+            ) from None
+    if (
+        stored_diff is not None
+        and final is not None
+        and stored_diff.patch_digest is not None
+        and stored_diff.patch_digest != final["patch_digest"]
+    ):
+        raise Refused("Differential verification artifact does not match the final patch digest")
+    diff_policy = target.config.verification.differential_policy
+    diff_gate = evaluate_differential_gate(
+        host_verified=verified,
+        host_verdict=verdict,
+        policy=diff_policy,
+        verdict=stored_diff.differential if stored_diff else None,
+        patch_digest=final["patch_digest"] if final else None,
+        is_post_hoc_audit=stored_diff.is_post_hoc_audit if stored_diff else False,
+    )
+    if diff_policy == "required" and verified and not diff_gate.export_allowed:
+        verified = False
+        verdict = diff_gate.effective_verdict
+
     chosen = _select_patch(attempts, final)
     patch: bytes | None = None
     if chosen is not None:
@@ -383,7 +421,15 @@ def _collect(target: CustomTarget, run_id: str) -> tuple[dict[str, Any], bytes |
             "stage": stage,
             "independently_verified": verified,
             "speedup": final["speedup"] if final else None,
+            "confirmation_level": diff_gate.confirmation_level,
+            "differential_policy": diff_gate.policy,
+            "export_allowed": diff_gate.export_allowed,
         },
+        "differential": (
+            diff_gate.model_dump(mode="json")
+            if (stored_diff is not None or diff_policy != "off")
+            else None
+        ),
         "attempts": attempts,
         "final_verification": final,
         "model_findings": {
@@ -508,6 +554,8 @@ def _markdown(evidence: dict[str, Any]) -> str:
         "",
         f"- Verdict: **{host['verdict'] or 'none (no candidate)'}** ({host['stage']})",
         f"- Independently verified: {'yes' if host['independently_verified'] else 'no'}",
+        f"- Verification level: "
+        f"{host.get('confirmation_level', 'test_confirmed' if host['independently_verified'] else 'not_confirmed')}",  # noqa: E501
         f"- Workflow status / termination reason: `{flow['status']}` "
         f"(exit classification: {flow['exit_classification']})",
     ]
@@ -518,6 +566,48 @@ def _markdown(evidence: dict[str, Any]) -> str:
     final = evidence["final_verification"]
     if final:
         out += ["", "### Independent confirmation", "", *_measurement_lines(final)]
+    diff = evidence.get("differential")
+    if diff is not None:
+        source_label = (
+            "post-hoc audit (separate from historical host verdict)"
+            if diff.get("is_post_hoc_audit")
+            else "in-run verification gate"
+        )
+        out += [
+            "",
+            "## Differential verification",
+            "",
+            f"- Policy: `{diff['policy']}`",
+            f"- Effective verdict: **{diff['effective_verdict']}**",
+            f"- Export allowed: {'yes' if diff['export_allowed'] else 'no'}",
+            f"- Confirmation level: `{diff['confirmation_level']}`",
+            f"- Provenance: {source_label}",
+            f"- Reason: {_line(diff['reason'])}",
+        ]
+        dv = diff.get("differential")
+        if dv is not None:
+            out += [
+                f"- Differential status: **{dv['status']}**",
+                f"- Seed: `{dv['seed']}`",
+                f"- Corpus sha256: `{dv['corpus_sha256']}`",
+                f"- Cases compared: {dv['cases_compared']} / {dv['cases_total']}",
+                f"- Mismatches: {dv['mismatches_total']}",
+                f"- Baseline repeatable: {'yes' if dv['baseline_repeatable'] else 'no'}",
+            ]
+            sample = dv.get("mismatches_sample") or []
+            if sample:
+                out += ["", "### Differential mismatch sample", ""]
+                for item in sample:
+                    tags = ", ".join(item.get("tags") or []) or "none"
+                    out.append(
+                        f"- `{_line(item['case_id'])}` ({item['kind']}; tags: {tags}): "
+                        f"baseline=`{_line(item['baseline_summary'])}` vs "
+                        f"candidate=`{_line(item['candidate_summary'])}`"
+                    )
+            limits = dv.get("limitations") or []
+            if limits:
+                out += ["", "### Differential limitations", ""]
+                out += [f"- {_line(lim)}" for lim in limits]
     out += ["", "## Attempts", ""]
     if not evidence["attempts"]:
         out.append("No candidate was generated.")

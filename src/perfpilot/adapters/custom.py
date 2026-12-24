@@ -21,6 +21,7 @@ from typing import Any, Literal
 from pydantic import Field, ValidationError, field_validator, model_validator
 
 from perfpilot.schemas.benchmarking import BenchmarkSpec, PerformanceConfig, VerificationPolicy
+from perfpilot.schemas.differential import DifferentialPolicy
 from perfpilot.schemas.execution import EnvironmentConfig, Model, PullPolicy
 from perfpilot.schemas.retrieval import RetrievalConfig
 
@@ -99,6 +100,7 @@ class RetrievalSection(Model):
 
 class VerificationSection(Model):
     minimum_speedup: float = Field(default=MINIMUM_SPEEDUP, ge=MINIMUM_SPEEDUP, le=100)
+    differential_policy: DifferentialPolicy = "off"
 
 
 class ResourcesSection(Model):

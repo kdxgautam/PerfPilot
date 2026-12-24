@@ -330,6 +330,7 @@ def build(root: Path, artifacts: Path, repo_id: str, run_id: str) -> dict[str, A
         "host_verdict": evidence["host_verdict"]["verdict"],
         "stage": evidence["host_verdict"]["stage"],
         "independently_verified": verified,
+        "confirmation_level": evidence["host_verdict"].get("confirmation_level"),
         "confirmed_speedup": evidence["host_verdict"]["speedup"] if verified else None,
         "runtime_reduction_percent": confirmation["runtime_reduction_percent"]
         if confirmation and verified else None,
@@ -355,6 +356,7 @@ def build(root: Path, artifacts: Path, repo_id: str, run_id: str) -> dict[str, A
         },
         "candidates": candidates,
         "confirmation": confirmation,
+        "differential": evidence.get("differential"),
         "accounting": _accounting(run, evidence),
         "workflow": {k: evidence["workflow"][k] for k in ("tool_calls", "denied_operations",
                      "error_type", "error_message", "exit_classification")},  # fmt: skip

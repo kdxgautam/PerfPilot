@@ -12,6 +12,7 @@ const REJECTED = 'e7ad1c97d830954d581c607112426b6b4a7fbd525c7c5d95680c41447e3015
 test('the genuine JMESPath report shows the confirmed result, diff and labelled findings', () => {
   render(<ReportView data={base} onClose={() => {}} />)
   expect(screen.getByRole('status').textContent).toBe('Accepted and independently confirmed: 1.129× faster')
+  expect(screen.getByText('Test-confirmed (tests only)')).toBeTruthy()
   expect(screen.getByText('11.43%')).toBeTruthy()
   expect(screen.getAllByText('991 passed, 0 failed, 0 errors, 1 skipped').length).toBeGreaterThan(0)
   expect(screen.getByText(/\$0\.05091/)).toBeTruthy()
@@ -63,4 +64,89 @@ test('job status is operation specific and keeps exit codes', () => {
   expect(jobStatus(job('index_check', 'refused', 5, { approval_request: { authorization_id: 'a'.repeat(32) } })).label).toBe('Embeddings missing: indexing request awaiting approval')
   expect(jobStatus(job('run', 'succeeded', 0)).label).toBe('Investigation complete: accepted')
   expect(jobStatus(job('image_build', 'cancelling', null)).label).toBe('Cancelling…')
+})
+
+test('differential verification passing and required rejection states render distinctly', () => {
+  const passed: ReportData = {
+    ...base,
+    summary: { ...base.summary, confirmation_level: 'differential_confirmed' },
+    differential: {
+      policy: 'required',
+      host_verdict: 'accepted',
+      effective_verdict: 'accepted',
+      export_allowed: true,
+      confirmation_level: 'differential_confirmed',
+      is_post_hoc_audit: false,
+      reason: 'Required differential check passed (empirical evidence, not proof of equivalence).',
+      differential: {
+        status: 'passed',
+        seed: 7,
+        corpus_sha256: 'abc123def456',
+        cases_total: 20,
+        cases_compared: 20,
+        mismatches_total: 0,
+        mismatches_sample: [],
+        baseline_repeatable: true,
+        limitations: ['Empirical check only, not proof of universal equivalence.'],
+        reason: 'All 20 differential cases matched.',
+      },
+    },
+  }
+  render(<ReportView data={passed} onClose={() => {}} />)
+  expect(screen.getByText('Differential-confirmed (empirical, not proof)')).toBeTruthy()
+  const section = screen.getByRole('region', { name: 'Differential verification' })
+  expect(within(section).getByText('abc123def456')).toBeTruthy()
+  expect(within(section).getByText('7')).toBeTruthy()
+  expect(within(section).getByText(/Empirical check only/)).toBeTruthy()
+  cleanup()
+
+  const rejected: ReportData = {
+    ...base,
+    summary: {
+      ...base.summary,
+      host_verdict: 'differential_rejected',
+      confirmation_level: 'not_confirmed',
+      independently_verified: false,
+      confirmed_speedup: null,
+      runtime_reduction_percent: null,
+    },
+    candidates: base.candidates.map(c => ({ ...c, independently_confirmed: false })),
+    accepted_patch_available: false,
+    differential: {
+      policy: 'required',
+      host_verdict: 'accepted',
+      effective_verdict: 'differential_rejected',
+      export_allowed: false,
+      confirmation_level: 'not_confirmed',
+      is_post_hoc_audit: true,
+      reason: 'Required differential verification failed closed with status semantic_difference.',
+      differential: {
+        status: 'semantic_difference',
+        seed: 0,
+        corpus_sha256: 'deadbeef0000',
+        cases_total: 20,
+        cases_compared: 20,
+        mismatches_total: 1,
+        mismatches_sample: [
+          {
+            case_id: 'adv_table_0004',
+            kind: 'value_mismatch',
+            tags: ['multiline', 'maxcolwidths'],
+            baseline_summary: "str: 'a\\nb'",
+            candidate_summary: "str: 'ab'",
+          },
+        ],
+        baseline_repeatable: true,
+        limitations: ['Empirical check only.'],
+        reason: 'Detected 1 semantic mismatch(es).',
+      },
+    },
+  }
+  render(<ReportView data={rejected} onClose={() => {}} />)
+  expect(screen.getByText('Not confirmed')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Download confirmed patch' })).toBeNull()
+  const rejSection = screen.getByRole('region', { name: 'Differential verification' })
+  expect(within(rejSection).getByText('differential_rejected')).toBeTruthy()
+  expect(within(rejSection).getByText('post-hoc audit')).toBeTruthy()
+  expect(within(rejSection).getByText('adv_table_0004')).toBeTruthy()
 })
