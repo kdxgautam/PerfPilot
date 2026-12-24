@@ -407,6 +407,15 @@ def create_app(
             "draft": draft.model_dump(mode="json"),
         }
 
+    @app.post("/api/v1/studio/local/{repo_id}/workload/validate")
+    def local_workload_validate(repo_id: str) -> dict[str, Any]:
+        from perfpilot.studio import workload_validate
+
+        record = onboarding(
+            lambda: workload_validate.validate_workload(paths.root, paths.artifacts, repo_id)
+        )
+        return {"schema_version": 1, "validation": record.model_dump(mode="json")}
+
     @app.post("/api/v1/studio/local/{repo_id}/config")
     def local_save(repo_id: str, payload: choices.LocalFiles) -> dict[str, Any]:
         if supervisor.active is not None:

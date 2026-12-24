@@ -143,3 +143,57 @@ class WorkloadGenerationPlan(_Model):
     context_sha256: str
     plan_sha256: str
     confirmation_phrase: str
+
+
+class StaticCheckResult(_Model):
+    valid: bool
+    workload_sha256: str
+    size_bytes: int
+    setup_callable: str
+    workload_callable: str
+    imports: list[str]
+    problems: list[str]
+    warnings: list[str]
+
+
+class RepetitionCalibration(_Model):
+    initial_repetitions: int | None = None
+    calibrated_repetitions: int | None = None
+    target_min_seconds: float = 0.5
+    target_max_seconds: float = 3.0
+    measured_seconds: float | None = None
+    multiplier: float = 1.0
+    applied: bool = False
+    reason: str
+
+
+class ContainerSmokeResult(_Model):
+    executed: bool
+    setup_ok: bool
+    workload_ok: bool
+    repeatable: bool
+    output_digest: str | None = None
+    sample_seconds: list[float]
+    median_seconds: float | None = None
+    cv: float | None = None
+    stable: bool
+    profile_signal_ok: bool
+    baseline_tests_ok: bool
+    problems: list[str]
+
+
+class WorkloadValidationRecord(_Model):
+    schema_version: Literal[1] = 1
+    repository_id: str
+    revision: str
+    image_id: str
+    workload_sha256: str
+    config_sha256: str
+    validated_at: str
+    valid: bool
+    static: StaticCheckResult
+    smoke: ContainerSmokeResult | None = None
+    calibration: RepetitionCalibration | None = None
+    repair_attempts: int = 0
+    max_repair_attempts: int = 2
+    problems: list[str]

@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from perfpilot.studio import catalog, local, parent, repositories
+from perfpilot.studio import catalog, local, parent, repositories, workload_validate
 
 BUILTIN = ("tabulate", "sqlparse")
 MIN_DEADLINE, MAX_DEADLINE = 10, 480
@@ -115,6 +115,7 @@ def status(root: Path, artifacts: Path, rid: str) -> dict[str, Any]:
             "image": _reuse(root, rid, plan, inspect),
             "registered": state["registered"],
             "derived": derived,
+            "workload_validation": workload_validate.validation_status(root, rid),
             "index": "checked automatically at the start of the run (free)",
         },
     }  # fmt: skip
@@ -196,18 +197,30 @@ def create(root: Path, artifacts: Path, rid: str, request: Any) -> dict[str, Any
             local.save(root, rid, files)
         except local.OnboardingError as error:
             raise parent.ParentError(str(error), error.status) from None
+        vstatus = workload_validate.validation_status(root, rid)
+        if vstatus["state"] in ("failed", "stale"):
+            raise parent.ParentError(
+                "Workload validation is failed or stale; revalidate or edit workload.py "
+                "before starting",
+                422,
+            )
         saved = local.saved_files(root, rid)
         record = local.identity(root, rid) or {}
         build = local.build_plan(root, rid, repositories.inspect_image)
         reuse = _reuse(root, rid, build, repositories.inspect_image)
         target = load_custom(local.config_dir(root, rid) / "perfpilot.toml",
                              artifact_root=artifacts)  # fmt: skip
+        plan_files = {
+            "dockerfile_sha256": local.sha(saved["dockerfile"]),
+            "workload_sha256": local.sha(saved["workload"]),
+            "config_sha256": local.sha(saved["config"]),
+        }
+        if vstatus["state"] == "valid":
+            plan_files["workload_validation_sha256"] = vstatus["validation_sha256"]
         plan.update(source="local", config=f"{local.CONFIGS}/{rid}/perfpilot.toml",
                     task=rid, repository=record.get("remote") or record.get("name"),
                     revision=record["revision"],
-                    files={"dockerfile_sha256": local.sha(saved["dockerfile"]),
-                           "workload_sha256": local.sha(saved["workload"]),
-                           "config_sha256": local.sha(saved["config"])},
+                    files=plan_files,
                     build={k: build[k] for k in ("plan_sha256", "revision", "dockerfile_sha256",
                            "context_sha256", "context_files", "context_bytes", "tag",
                            "base_images", "network", "limits", "isolation")}
