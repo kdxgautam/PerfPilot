@@ -4,6 +4,7 @@ The tabulate configuration (an existing prepared repository) is copied into a te
 No Docker, provider or network call is made.
 """
 
+import asyncio
 import json
 import shutil
 import sys
@@ -12,15 +13,17 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
+from perfpilot.api.app import create_app as create_public_app
 from perfpilot.cli.settings import resolve_paths
 from perfpilot.evaluation.authorization import (
     CustomLiveAuthorization,
     IndexAuthorization,
     consume_once,
 )
-from perfpilot.studio import manifests, oneclick, orchestrate, parent, repositories
+from perfpilot.studio import manifests, oneclick, orchestrate, parent, reports, repositories
 
 ROOT = Path(__file__).resolve().parents[2]
 SYMPY = json.loads(
@@ -188,6 +191,10 @@ class FakeCLI:
         hook = self.options.get(f"on_{stage}")
         args = argv[3:]
         line = lambda code, **r: (code, {"exit_code": code, "result": r})  # noqa: E731
+        if args[:2] == ["repo", "prepare"]:
+            if self.options.get("derived_fails"):
+                return line(6, error="derived image build failed")
+            return line(0, prepared=["verify"])
         if args[:2] == ["repo", "check"]:
             if self.options.get("check_fails"):
                 return line(
@@ -204,9 +211,13 @@ class FakeCLI:
             )
         if args[:2] == ["repo", "index"]:
             self.consume(args)
+            if self.options.get("paid_index_fails"):
+                return line(6, error="SIE indexing request failed")
             self.index_ready = True
             return line(0, index_id=INDEX, state="ready")
         if args[0] == "optimize" and "--approval" not in args:
+            if self.options.get("preflight_fails"):
+                return line(6, error="live preflight unavailable")
             return line(
                 5,
                 error="needs approval",
@@ -219,6 +230,10 @@ class FakeCLI:
                 hook(self)
             if self.cancelled:
                 raise orchestrate.Cancelled("cancelled during the live run")
+            if self.options.get("optimize_fails"):
+                return line(6, error="provider failed during live run")
+            if self.options.get("invalid_baseline"):
+                return line(6, run_id=RUN, status="invalid_baseline")
             return line(0, run_id=RUN, final_verdict="accepted", status="accepted")
         raise AssertionError(f"unexpected command {args}")
 
@@ -544,3 +559,89 @@ def test_runner_enforces_the_deadline_inside_a_child(tmp_path):
             [sys.executable, "-c", FAKE_CHILD, str(marker)], "index", time.monotonic() + 1.0
         )
     assert marker.read_text() == "cleaned up"
+
+
+@pytest.mark.parametrize("stage", ["derived", "index", "preflight", "optimization", "report"])
+def test_failure_at_every_stage_ends_parent_cleanly(tmp_path, capsys, stage):
+    options: dict[str, object] = {}
+    if stage == "derived":
+        options["derived_fails"] = True
+    elif stage == "index":
+        options["paid_index_fails"] = True
+    elif stage == "preflight":
+        options.update(index_ready=True, preflight_fails=True)
+    elif stage == "optimization":
+        options.update(index_ready=True, optimize_fails=True)
+    elif stage == "report":
+        options["index_ready"] = True
+
+    root, artifacts, plan, cli, orch = setup(tmp_path, **options)
+    target = cli.target
+    if stage == "derived":
+        orch.derived_states = lambda t: {
+            p: {
+                "prepared_present": p != "verify",
+                "prepared_key": k,
+                "original_image_id": target.image_id,
+            }
+            for p, k in KEYS.items()
+        }
+    elif stage == "report":
+
+        def broken_report(*args):
+            raise reports.ReportError("corrupt report", 409)
+
+        orch.report_builder = broken_report
+
+    assert orchestrate.execute(orch) == 6
+    result, _ = results(capsys)
+    assert result["result"]["stage"] == stage
+    summary = parent.Ledger(artifacts).summary(plan["parent_id"])
+    assert summary["state"] == "failed"
+
+    if stage == "derived":
+        approvals = parent.parent_dir(artifacts, plan["parent_id"]) / "derived-approvals"
+        assert list(approvals.glob("*.json")) == []
+    elif stage == "index":
+        assert [(r["kind"], r["state"]) for r in summary["reservations"]] == [
+            ("indexing", "consumed")
+        ]
+    elif stage == "preflight":
+        assert summary["reservations"] == []
+    elif stage in ("optimization", "report"):
+        assert [(r["kind"], r["state"]) for r in summary["reservations"]] == [
+            ("inference", "consumed")
+        ]
+
+
+def test_public_api_cannot_reach_oneclick_or_studio_routes():
+    app = create_public_app(ROOT / "demo" / "evidence-m19")
+
+    async def check():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            health = await client.get("/api/v1/health")
+            assert health.status_code == 200 and health.json()["mode"] == "historical_evidence"
+            assert (await client.get("/api/v1/studio/oneclick/repositories")).status_code == 404
+            assert (
+                await client.post("/api/v1/studio/oneclick/local-jmespath-py-6dda38/plan", json={})
+            ).status_code == 404
+            assert (
+                await client.post(
+                    f"/api/v1/studio/oneclick/parents/{'0' * 32}/start", json={}
+                )
+            ).status_code == 404
+            assert (
+                await client.post("/api/v1/studio/session", json={"token": "x"})
+            ).status_code == 404
+
+    asyncio.run(check())
+
+
+def test_invalid_baseline_failure_reports_status_and_run_id(tmp_path, capsys):
+    root, artifacts, plan, cli, orch = setup(tmp_path, index_ready=True, invalid_baseline=True)
+    assert orchestrate.execute(orch) == 6
+    result, _ = results(capsys)
+    error = result["result"]["error"]
+    assert "invalid_baseline" in error and RUN in error and "None" not in error

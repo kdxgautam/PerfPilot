@@ -257,3 +257,32 @@ def test_routes_plan_start_once_and_protect_parent_children(tmp_path, monkeypatc
             assert view["approved"] and view["plan"]["budget"]["combined_usd"] == 2.5
 
     asyncio.run(go())
+
+
+def test_image_build_failure_ends_parent_with_no_reservations_or_provenance(
+    tmp_path, monkeypatch, capsys
+):
+    rid, files = prepared(tmp_path, monkeypatch)
+    (local.config_dir(tmp_path, rid) / "provenance.json").unlink()
+    artifacts = tmp_path / "cli"
+    plan = start(tmp_path, artifacts, rid, files)
+
+    class FailingBuildRunner:
+        cancelled = False
+
+        def cancel(self):
+            self.cancelled = True
+
+        def run(self, argv, stage, deadline):
+            assert stage == "image"
+            return 1, {"exit_code": 1, "result": {"error": "pip returned non-zero code: 2"}}
+
+    orch = orchestrator(tmp_path, artifacts, plan["parent_id"], FailingBuildRunner())
+    assert orchestrate.execute(orch) == 6
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
+    result = [x for x in lines if x["type"] == "result"][-1]
+    assert result["result"]["stage"] == "image"
+    assert "pip returned non-zero code: 2" in result["result"]["error"]
+    summary = parent.Ledger(artifacts).summary(plan["parent_id"])
+    assert summary["state"] == "failed" and summary["reservations"] == []
+    assert local.read_provenance(tmp_path, rid) is None

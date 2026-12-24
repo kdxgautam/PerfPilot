@@ -541,8 +541,17 @@ class Orchestrator:
         payload = result.get("result") or {}
         run_id = payload.get("run_id")
         if code not in (0, 3, 4) or not run_id:
-            raise StageFailed(f"The investigation ended without a completed run (exit {code}): "
-                              + str(payload.get("error"))[:400])  # fmt: skip
+            detail = (
+                payload.get("error")
+                or payload.get("error_message")
+                or payload.get("status")
+                or "no error detail"
+            )
+            suffix = f" (run_id={run_id})" if run_id else ""
+            raise StageFailed(
+                f"The investigation ended without a completed run (exit {code}){suffix}: "
+                + str(detail)[:400]
+            )
         self.log("completed", run_id=run_id, final_verdict=payload.get("final_verdict"))
         return str(run_id)
 
