@@ -13,7 +13,7 @@ PerfPilot is a bounded autonomous performance engineering agent for approved Pyt
 | Separate live repeat of `sympy__sympy-26063` (M14) | **1.924×** independently verified, 6.22 s → 3.23 s; not counted as a fourth case |
 | Custom repository validation (M15–M17) | python-tabulate and sqlparse: 5 approved live investigations, **0 independently verified** (2 inconclusive, 2 without a candidate, 1 with two candidates verified and no significant improvement); separate from the three cases |
 | Fully Superlinked-powered run (M19 Stage 1) | **2.106×** independently verified on `sympy__sympy-26063` with DeepSeek V4.1 Flash high (6.159 s → 2.924 s); differential audit matched; **$0.06941** total recorded inference |
-| Product validation | **882 passing tests** at the M19 dashboard release: 834 unit, 38 Docker integration, 10 frontend |
+| Product validation | **987 Python unit tests** (4 skipped) and **36 frontend tests** passing on `main` (GitHub Actions CI enabled); 38 Docker integration tests verified at M19/M23.1 |
 
 The retrieval comparison measures code discovery on a frozen query set. It does **not** establish that SIE alone caused the downstream benchmark speedups. The four-way ablation, including lexical wins and ranking regressions, is in the [evaluation report](docs/evaluation.md).
 
@@ -27,7 +27,7 @@ The retrieval comparison measures code discovery on a frozen query set. It does 
 
 Generation can use OpenAI, Gemini or a Superlinked model contract (M18). The opt-in M19 policy adds deterministic caller-chain analysis of the profile and structured call-context tools, so the agent asks why expensive work happens before optimizing the hotspot itself.
 
-**Release validation (M22.1, final):** in the operator checkout, 886 unit and 31 frontend tests pass, plus 112 real-browser Studio checks (M21 73, M22 21, M22.1 18), with ruff, mypy and `uv build` clean. In a clean clone, 9 tests that need the local JMESPath run artifacts are skipped. Two CLI menu tests also fail there because they need the local LLM ledger (unchanged since M21). The M19 dashboard release recorded 834 unit, 38 Docker integration and 10 frontend tests. The default `m18` policy reproduces the M18 prompts and tool outputs exactly. Timing-sensitive Docker tests can fail on a loaded host; the M18 release recorded two such baseline-variation failures, and none occurred in the M19 runs.
+**Release validation (M23–M25):** on `main`, **987 unit tests** (4 skipped) and **36 frontend tests** pass with `ruff`, `mypy`, frontend `lint`/`typecheck`/`build`, and `uv build` clean; GitHub Actions CI runs the same offline Python and frontend checks on `push` to `main` and `pull_request`. The two CLI menu tests that previously depended on a local LLM/SIE ledger are now stubbed and pass in a clean clone. In M23.1, 39 Docker integration tests passed (38 + 1 fixture rerun). The default `m18` investigation policy reproduces M18 prompts and tool outputs exactly, and `differential_policy` defaults to `"off"` for backward compatibility. Timing-sensitive Docker tests can still vary on a loaded host.
 
 See the [architecture diagram](docs/architecture.md), [measurement and case results](docs/evaluation.md), and [reproduction guide](docs/reproduction.md).
 
@@ -94,6 +94,14 @@ Limitations: this is one run on one repository. The cached table ignores handler
 individual parser instances and misses handlers added to a class after its first parse. The
 protected tests do not cover either case. Evidence (accepted patch, report and differential
 probe): [M22.1 evidence](docs/milestones/M22.1-evidence/README.md).
+
+## Recent capabilities (M23–M25)
+
+These additions are separate from the three-case SymPy evaluation above and do not change its **2/3** success rate or **1.605×** geometric mean.
+
+- **M23 — One-click Studio orchestration ([M23](docs/milestones/M23.md)):** single-use parent authorization across build, derived images, fresh paid SIE indexing (263 chunks, `$0.002920`), and live optimization. End-to-end TextDistance Studio run independently confirmed at **1.294×** (`0.5152 s → 0.3981 s`, 400/400 tests passed, `$0.03464` settled); the M23 Tabulate run remains audit-failed.
+- **M24 — Automated workload discovery, generation & validation ([M24](docs/milestones/M24.md)):** deterministic repository discovery, offline JSON/benchmark-script adapters, bounded single-use AI generation fallback, Studio UI with overwrite guard, AST static check, and isolated container validation/calibration. Validated end-to-end on unseen clone `uiri/toml` (`local-toml-bf0a90`): 1 bounded AI request (`deepseek-ai/DeepSeek-V4.1-Flash-1017`, `$0.00402` settled), clean `git archive` Docker build, `valid=true`, repeatable, CV `4.31%`.
+- **M25 — Isolated differential verification ([M25](docs/milestones/M25.md)):** deterministic compliance/adversarial corpora, baseline repeatability oracle freeze, fail-closed opt-in `differential_policy` (`"off"` default; `"advisory"` / `"required"`) wired into live CLI/Studio runs, CLI reports, and Studio UI (`Differential-confirmed` vs `Test-confirmed` vs `Not confirmed`). Live Docker-isolated post-hoc audits passed `16/16` (`0` mismatches, `1.297 s`) on `local-jmespath-py-6dda38` and `36/36` (`0` mismatches, `2.028 s`) on `local-textdistance-6bd19c`.
 
 ## Explore the historical evidence offline
 

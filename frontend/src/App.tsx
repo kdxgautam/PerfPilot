@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
 import { Activity } from 'lucide-react'
 import { Evaluation } from './pages/Evaluation'
@@ -6,9 +6,10 @@ import { InvestigationPage } from './pages/Investigation'
 import { Investigations } from './pages/Investigations'
 import { Overview } from './pages/Overview'
 import { Safety } from './pages/Safety'
-import { ReplayPage } from './workspace/Replay'
 import { useOperatingMode } from './api'
-import { StudioPage } from './studio/Studio'
+
+const ReplayPage = lazy(() => import('./workspace/Replay').then(m => ({ default: m.ReplayPage })))
+const StudioPage = lazy(() => import('./studio/Studio').then(m => ({ default: m.StudioPage })))
 
 export const REPOSITORY_URL = 'https://github.com/kdxgautam/PerfPilot'
 
@@ -77,7 +78,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  return <Shell><Routes>
+  return <Shell><Suspense fallback={<div className="state">Loading workspace…</div>}><Routes>
     <Route path="/" element={<Overview />} />
     <Route path="/investigations" element={<Investigations />} />
     <Route path="/investigations/:runId" element={<InvestigationPage />} />
@@ -88,7 +89,7 @@ export default function App() {
     <Route path="/retrieval" element={<Navigate replace to="/evaluation#retrieval" />} />
     <Route path="/usage" element={<Navigate replace to="/safety#budget" />} />
     <Route path="*" element={<div className="state">Page not found. <Link className="text-link" to="/">Return to the overview</Link>.</div>} />
-  </Routes></Shell>
+  </Routes></Suspense></Shell>
 }
 
 export { status } from './format'
