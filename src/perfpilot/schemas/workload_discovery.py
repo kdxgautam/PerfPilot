@@ -96,3 +96,50 @@ class WorkloadDiscoveryReport(_Model):
     unknowns: list[str]
     evidence: list[EvidenceRef]
     summary: str
+
+
+class GeneratedWorkloadOutput(_Model):
+    workload_source: str
+    setup_callable: str = "setup"
+    workload_callable: str = "workload"
+    selected_apis: list[str]
+    input_provenance: str
+    expected_behavior: str
+    rationale: str
+    coverage_gaps: list[str]
+
+
+class WorkloadGenerationDraft(_Model):
+    schema_version: Literal[1] = 1
+    repository_id: str
+    revision: str
+    mode: Literal["deterministic_adapter", "ai_assisted"]
+    adapter_id: str | None = None
+    provider: str | None = None
+    model: str | None = None
+    contract_id: str | None = None
+    cost_usd: float = 0.0
+    draft_sha256: str
+    trusted: Literal[False] = False
+    overwrites_existing_workload: bool
+    discovery_summary: str
+    evidence: list[EvidenceRef]
+    output: GeneratedWorkloadOutput
+
+
+class WorkloadGenerationPlan(_Model):
+    schema_version: Literal[1] = 1
+    kind: Literal["perfpilot_workload_generation_plan"] = "perfpilot_workload_generation_plan"
+    plan_id: str
+    repository_id: str
+    revision: str
+    provider: str
+    model: str
+    contract_id: str | None = None
+    contract_sha256: str | None = None
+    max_usd: float
+    max_requests: Literal[1] = 1
+    source_scope: list[str]
+    context_sha256: str
+    plan_sha256: str
+    confirmation_phrase: str

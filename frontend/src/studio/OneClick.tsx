@@ -23,6 +23,15 @@ type Plan = {
   build: null | { plan_sha256: string; context_files: number; context_bytes: number; tag: string; base_images: { reference: string; present_locally: boolean }[]; network: string; isolation: string; limits: { timeout_seconds: number; memory_bytes: number }; reuse: { reusable: boolean; reason: string } }
 }
 type JobResult = { run_id?: string; repository_id?: string; error?: string; kind?: string; recovery?: string; stage?: string; status?: string }
+type WorkloadDraft = {
+  mode: 'deterministic_adapter' | 'ai_assisted'; adapter_id?: string | null; provider?: string | null; model?: string | null
+  cost_usd: number; draft_sha256: string; trusted: false; overwrites_existing_workload: boolean; discovery_summary: string
+  output: { workload_source: string; selected_apis: string[]; input_provenance: string; expected_behavior: string; rationale: string; coverage_gaps: string[] }
+}
+type WorkloadGenPlan = {
+  plan_id: string; plan_sha256: string; confirmation_phrase: string; provider: string; model: string
+  max_usd: number; max_requests: number; source_scope: string[]; context_sha256: string
+}
 type Job = { id: string; kind: string; state: string; exit_code: number | null; repository?: string | null; result: (JobResult & { result?: JobResult }) | null; last_seq: number }
 type Line = { type: string; event?: Event & { event?: string; stage?: string; status?: string; reason?: string; reserved?: Record<string, number>; ceilings?: Record<string, number> } }
 
@@ -48,6 +57,9 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
   const [budget, setBudget] = useState({ indexing_usd: '0.50', inference_usd: '2.00', combined_usd: '2.50', deadline_minutes: '120' })
   const [plan, setPlan] = useState<Plan | null>(null)
   const [typed, setTyped] = useState('')
+  const [draft, setDraft] = useState<WorkloadDraft | null>(null)
+  const [genPlan, setGenPlan] = useState<WorkloadGenPlan | null>(null)
+  const [genTyped, setGenTyped] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [job, setJob] = useState<Job | null>(null)
@@ -70,7 +82,7 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
 
   useEffect(() => {
     if (!rid) return
-    setStatus(null); setFiles(null); setPlan(null)
+    setStatus(null); setFiles(null); setPlan(null); setDraft(null); setGenPlan(null); setGenTyped('')
     call<Status>(`oneclick/${rid}`).then(s => { setStatus(s); setFiles(s.files) }).catch(e => setError(String(e)))
   }, [rid])
 
@@ -117,6 +129,26 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
     const next = await call<Job>(`oneclick/parents/${plan.parent_id}/start`, csrf, { plan_sha256: plan.plan_sha256, confirm: typed })
     started.current = Date.now(); setLines(new Map()); setPlan(null); setJob(next)
   })
+  const generateWorkload = () => guard(async () => {
+    setDraft(null); setGenPlan(null); setGenTyped('')
+    const res = await call<{ needs_approval: boolean; draft?: WorkloadDraft; plan?: WorkloadGenPlan }>(
+      `local/${rid}/workload/generate`, csrf, { provider, contract_id: provider === 'superlinked' ? contractId : null, max_usd: 0.15 }
+    )
+    if (res.needs_approval && res.plan) { setGenPlan(res.plan); return }
+    if (res.draft) {
+      setDraft(res.draft)
+      if (files && files.workload.includes('PERFPILOT-TEMPLATE')) setFiles({ ...files, workload: res.draft.output.workload_source })
+    }
+  })
+  const approveWorkloadGen = () => guard(async () => {
+    if (!genPlan) return
+    const res = await call<{ draft?: WorkloadDraft }>(`local/${rid}/workload/generate/approve`, csrf, { plan_id: genPlan.plan_id, plan_sha256: genPlan.plan_sha256, confirm: genTyped })
+    setGenPlan(null); setGenTyped('')
+    if (res.draft) {
+      setDraft(res.draft)
+      if (files && files.workload.includes('PERFPILOT-TEMPLATE')) setFiles({ ...files, workload: res.draft.output.workload_source })
+    }
+  })
   const cancel = () => guard(async () => { if (job) setJob(await call<Job>(`jobs/${job.id}/cancel`, csrf, {})) })
 
   if (report) return <div className="oneclick">
@@ -153,6 +185,25 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
           <div><dt>Derived images</dt><dd>{status.artifacts.derived ? Object.entries(status.artifacts.derived).map(([k, v]) => `${k} ${v ? 'present' : 'to prepare'}`).join(' · ') : 'prepared automatically after the image'}</dd></div>
           <div><dt>Source index</dt><dd>{status.artifacts.index}</dd></div>
         </dl>
+        {status.editable && files && <div className="studio-actions">
+          <button type="button" className="ws-btn" disabled={busy || working || !rid} onClick={generateWorkload}>Generate workload</button>
+        </div>}
+        {draft && <div className="studio-warn" role="status" aria-label="Generated workload draft">
+          <p><strong>Untrusted draft — review before running</strong> · {draft.mode === 'deterministic_adapter' ? `deterministic adapter (${draft.adapter_id})` : `AI (${draft.provider}/${draft.model})`}{draft.cost_usd > 0 ? ` · $${draft.cost_usd.toFixed(4)}` : ' · $0.0000'}</p>
+          <p>{draft.output.rationale}</p>
+          <p className="muted">APIs: {draft.output.selected_apis.join(', ') || '—'} · Source: {draft.output.input_provenance}</p>
+          {draft.output.coverage_gaps.length > 0 && <p className="muted">Coverage gaps: {draft.output.coverage_gaps.join(' ')}</p>}
+          {files && !files.workload.includes('PERFPILOT-TEMPLATE') && files.workload !== draft.output.workload_source && <button type="button" className="ws-btn" onClick={() => setFiles({ ...files, workload: draft.output.workload_source })}>Replace existing workload with draft</button>}
+        </div>}
+        {genPlan && <div className="studio-warn" role="region" aria-label="AI workload generation approval">
+          <p><strong>Approval required for bounded AI workload generation:</strong> {genPlan.provider} · {genPlan.model} · max ${genPlan.max_usd.toFixed(2)} ({genPlan.max_requests} request)</p>
+          <p className="muted">Source scope: {genPlan.source_scope.join(', ') || 'none'} · context {short(genPlan.context_sha256, 12)}</p>
+          <label>Type <code>{genPlan.confirmation_phrase}</code> to approve <input aria-label="Workload generation confirmation phrase" value={genTyped} onChange={e => setGenTyped(e.target.value)} /></label>
+          <div className="studio-actions">
+            <button type="button" className="ws-btn primary" disabled={busy || genTyped !== genPlan.confirmation_phrase} onClick={approveWorkloadGen}>Approve AI generation</button>
+            <button type="button" className="ws-btn" onClick={() => { setGenPlan(null); setGenTyped('') }}>Cancel</button>
+          </div>
+        </div>}
         {files && <FileEditors files={files} editable={status.editable} onChange={setFiles} />}
         <div className="studio-form">
           <label>Provider <select aria-label="Provider" value={provider} onChange={e => setProvider(e.target.value)}>{catalog?.providers.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>

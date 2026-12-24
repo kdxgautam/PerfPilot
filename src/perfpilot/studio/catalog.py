@@ -96,6 +96,19 @@ class PlanApproval(_Strict):
     confirm: str = Field(max_length=64)
 
 
+class WorkloadGenerateRequest(_Strict):
+    provider: str = Field(default="superlinked", max_length=32)
+    contract_id: str | None = Field(default=None, max_length=64)
+    max_usd: float = Field(default=0.15, gt=0, le=0.50)
+    prefer_ai: bool = False
+
+
+class WorkloadGenerateApproval(_Strict):
+    plan_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    plan_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    confirm: str = Field(max_length=64)
+
+
 class DraftRequest(_Strict):
     """Operator-supplied onboarding files. Validated in a temporary directory only."""
 

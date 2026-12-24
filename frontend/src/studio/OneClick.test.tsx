@@ -84,3 +84,49 @@ test('Advanced mode stays one click away', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Advanced mode' }))
   expect(onAdvanced).toHaveBeenCalled()
 })
+
+test('Generate workload previews an untrusted draft and guards overwriting existing workload', async () => {
+  const reply = (v: object) => ({ ok: true, json: async () => v })
+  const draftSource = 'def setup():\n    pass\n\ndef workload():\n    return [1, 2, 3]\n'
+  vi.stubGlobal('fetch', vi.fn(async (raw: string) => {
+    const path = String(raw).replace('/api/v1/studio/', '')
+    if (path === 'oneclick/repositories') return reply({ items: [{ id: 'local-widget-abc123', source: 'local', name: 'widget', configured: true }], defaults: { indexing_usd: 0.5, inference_usd: 2, combined_usd: 2.5, deadline_minutes: 120 } })
+    if (path === 'catalog') return reply({ providers: [{ id: 'superlinked', label: 'Superlinked' }], contracts: [{ id: 'deepseek-v4.1-flash-high', provider: 'superlinked', model: 'deepseek-ai/DeepSeek-V4.1-Flash-1017', reasoning: 'high' }], policies: [{ id: 'm19', label: 'M19' }] })
+    if (path === 'jobs') return reply({ items: [] })
+    if (path === 'oneclick/local-widget-abc123') return reply({ id: 'local-widget-abc123', source: 'local', editable: true, repository: 'acme/widget', revision: '8'.repeat(40), git: { clean: true, problems: [] }, files: { dockerfile: 'FROM python:3.12-slim\n', workload: 'def workload():\n    return 99\n', config: '[task]\n' }, artifacts: { config: 'saved', image: { reusable: true, image_id: 'sha256:' + 'a'.repeat(64), reason: 'provenance matches' }, registered: true, derived: null, index: 'checked automatically' } })
+    if (path === 'local/local-widget-abc123/workload/generate') return reply({
+      schema_version: 1,
+      needs_approval: false,
+      draft: {
+        mode: 'deterministic_adapter',
+        adapter_id: 'json_case_suite',
+        cost_usd: 0,
+        draft_sha256: '1'.repeat(64),
+        trusted: false,
+        overwrites_existing_workload: true,
+        discovery_summary: 'Found 1 JSON benchmark suite.',
+        output: {
+          workload_source: draftSource,
+          selected_apis: ['widget.run'],
+          input_provenance: 'upstream JSON benchmark fixture',
+          expected_behavior: 'returns results',
+          rationale: 'Deterministic json_case_suite adapter preferred.',
+          coverage_gaps: ['Calibrate repetitions.'],
+        },
+      },
+    })
+    throw new Error(`Unexpected ${path}`)
+  }))
+
+  render(<OneClick csrf="c" onAdvanced={() => {}} />)
+  await screen.findByRole('option', { name: /widget \(repositories\/\)/ })
+  fireEvent.change(screen.getByLabelText('Repository'), { target: { value: 'local-widget-abc123' } })
+  const genBtn = await screen.findByRole('button', { name: 'Generate workload' })
+  fireEvent.click(genBtn)
+  await screen.findByText(/Untrusted draft — review before running/)
+  expect(screen.getByText(/Deterministic json_case_suite adapter preferred/)).toBeTruthy()
+  const editor = screen.getByLabelText('workload.py editor') as HTMLTextAreaElement
+  expect(editor.value).toContain('return 99') // existing workload preserved until confirmed
+  fireEvent.click(screen.getByRole('button', { name: 'Replace existing workload with draft' }))
+  expect(editor.value).toBe(draftSource)
+})

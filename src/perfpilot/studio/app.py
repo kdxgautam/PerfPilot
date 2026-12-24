@@ -337,6 +337,76 @@ def create_app(
             raise HTTPException(422, "Git state unavailable: " + "; ".join(git["problems"]))
         return local.validate_files(paths.root, repo_id, payload.files(), git["revision"])
 
+    @app.post("/api/v1/studio/local/{repo_id}/workload/generate")
+    def local_workload_generate(
+        repo_id: str, payload: choices.WorkloadGenerateRequest
+    ) -> dict[str, Any]:
+        from perfpilot.studio import workload_discovery, workload_generate
+
+        repo = onboarding(local.source_for, paths.root, repo_id)
+        git = local.git_state(repo)
+        if not git.get("revision"):
+            raise HTTPException(422, "Git state unavailable: " + "; ".join(git["problems"]))
+        if not payload.prefer_ai:
+            discovery = onboarding(
+                lambda: workload_discovery.discover_workload(
+                    repo,
+                    repo_id=repo_id,
+                    revision=git["revision"],
+                    config_dir=local.config_dir(paths.root, repo_id),
+                )
+            )
+            draft = workload_generate.try_deterministic_adapter(
+                repo,
+                discovery,
+                repo_id=repo_id,
+                revision=git["revision"],
+                config_dir=local.config_dir(paths.root, repo_id),
+            )
+            if draft is not None:
+                return {
+                    "schema_version": 1,
+                    "needs_approval": False,
+                    "draft": draft.model_dump(mode="json"),
+                }
+        plan = onboarding(
+            lambda: workload_generate.plan_ai_generation(
+                paths.root,
+                paths.artifacts,
+                repo_id,
+                provider=payload.provider,
+                contract_id=payload.contract_id,
+                max_usd=payload.max_usd,
+            )
+        )
+        return {
+            "schema_version": 1,
+            "needs_approval": True,
+            "plan": plan.model_dump(mode="json"),
+        }
+
+    @app.post("/api/v1/studio/local/{repo_id}/workload/generate/approve")
+    def local_workload_generate_approve(
+        repo_id: str, payload: choices.WorkloadGenerateApproval
+    ) -> dict[str, Any]:
+        from perfpilot.studio import workload_generate
+
+        draft = onboarding(
+            lambda: workload_generate.execute_ai_generation(
+                paths.root,
+                paths.artifacts,
+                repo_id,
+                plan_id=payload.plan_id,
+                plan_sha256=payload.plan_sha256,
+                confirm=payload.confirm,
+            )
+        )
+        return {
+            "schema_version": 1,
+            "needs_approval": False,
+            "draft": draft.model_dump(mode="json"),
+        }
+
     @app.post("/api/v1/studio/local/{repo_id}/config")
     def local_save(repo_id: str, payload: choices.LocalFiles) -> dict[str, Any]:
         if supervisor.active is not None:
