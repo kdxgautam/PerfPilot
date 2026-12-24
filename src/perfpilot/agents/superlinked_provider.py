@@ -219,6 +219,7 @@ class SuperlinkedProvider:
         self.cumulative_limit = cumulative_limit
         self.requests = 0
         self.retries = 1
+        self.last_cost_usd: float | None = None
         self.request_ceiling: int | None = None
         self.usage: list[dict[str, int]] = []
         # Sanitized per-attempt billing and timing records; never contains message content.
@@ -540,5 +541,6 @@ class SuperlinkedProvider:
     def _settle(self, attempt: str, amount: float, record: dict[str, Any], how: str) -> None:
         self.db.execute("UPDATE attempts SET settled=? WHERE id=?", (amount, attempt))
         self.db.commit()
+        self.last_cost_usd = round(amount, 8)
         record["settlement"] = how
         record["charge_usd"] = round(amount, 8)

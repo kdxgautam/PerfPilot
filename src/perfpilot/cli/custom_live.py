@@ -553,7 +553,37 @@ async def live_execute(
             )
         except FileExistsError:
             raise Refused("Custom live authorization refused: already consumed") from None
-        return await dispatch(spec, index, auth, search, model, sie, llm, reporter, rt, session)
+        code = await dispatch(spec, index, auth, search, model, sie, llm, reporter, rt, session)
+        policy = target.config.verification.differential_policy
+        if code == ExitCode.OK and (policy != "off" or target.config.differential is not None):
+            from perfpilot.differential.gate import run_post_confirmation_differential
+
+            outcome_path = auth.consumption_path(paths.artifacts).with_name(
+                f"{auth.authorization_id}.outcome.json"
+            )
+            if outcome_path.is_file() and not outcome_path.is_symlink():
+                outcome = json.loads(outcome_path.read_text(encoding="utf-8"))
+                run_id = outcome.get("run_id")
+                if isinstance(run_id, str) and run_id:
+                    decision = run_post_confirmation_differential(
+                        target,
+                        run_id,
+                        runner_factory=rt.extra.get("differential_runner"),
+                    )
+                    if decision is not None:
+                        reporter.section(
+                            "DIFFERENTIAL VERIFICATION",
+                            [
+                                f"policy: {decision.policy} · "
+                                f"verdict: {decision.effective_verdict}",
+                                f"confirmation level: {decision.confirmation_level} · "
+                                f"export allowed: {'yes' if decision.export_allowed else 'no'}",
+                                f"reason: {decision.reason}",
+                            ],
+                        )
+                        if policy == "required" and not decision.export_allowed:
+                            return ExitCode.NOT_ACCEPTED
+        return code
     finally:
         if model is not None and hasattr(model, "close"):
             await model.close()

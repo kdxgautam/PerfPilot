@@ -311,7 +311,24 @@ def write_manifest(folder, auth_id, status, consumed=False):
     return path
 
 
-def test_live_journey_reviews_the_approved_manifest_before_running(tmp_path):
+def _stub_ledgers(monkeypatch: pytest.MonkeyPatch) -> None:
+    from perfpilot.evaluation import authorization
+
+    monkeypatch.setattr(
+        authorization,
+        "sie_budget_readonly",
+        lambda _store: {
+            "settled_plus_reserved_usd": 0.0,
+            "conservative_input_tokens": 0,
+            "http_attempts": 0,
+            "unknown_charges": 0,
+        },
+    )
+    monkeypatch.setattr(authorization, "llm_exposure", lambda _ledger: 0.0)
+
+
+def test_live_journey_reviews_the_approved_manifest_before_running(tmp_path, monkeypatch):
+    _stub_ledgers(monkeypatch)
     folder = tmp_path / "authorizations"
     approved = write_manifest(folder, "a" * 32, "approved")
     write_manifest(folder, "b" * 32, "pending_operator_approval")
@@ -366,7 +383,8 @@ def test_live_journey_can_prepare_an_authorization_request(tmp_path):
     assert "no paid inference" in out.lower()
 
 
-def test_live_journey_declined_confirmation_runs_nothing(tmp_path):
+def test_live_journey_declined_confirmation_runs_nothing(tmp_path, monkeypatch):
+    _stub_ledgers(monkeypatch)
     approved = write_manifest(tmp_path / "authorizations", "a" * 32, "approved")
     state = menu.State(artifacts=tmp_path)
     _, calls, _, _ = drive(

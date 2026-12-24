@@ -161,6 +161,7 @@ class Orchestrator:
         cli_prefix: Sequence[str] = (sys.executable, "-m", "perfpilot.cli"),
         build_prefix: Sequence[str] = (sys.executable, "-m", "perfpilot.studio.build"),
         report_builder: Callable[..., dict[str, Any]] | None = None,
+        differential_runner: Callable[[Any, str | None], Any] | None = None,
     ) -> None:
         self.root, self.artifacts, self.parent_id = root, artifacts, parent_id
         self.runner = runner or Runner()
@@ -168,6 +169,7 @@ class Orchestrator:
         self.inspect = inspect_image or repositories.inspect_image
         self.cli_prefix, self.build_prefix = list(cli_prefix), list(build_prefix)
         self.report_builder = report_builder
+        self.differential_runner = differential_runner
         self.plan: dict[str, Any] = {}
         self.facts: dict[str, Any] = {}
         self.stage = "inputs"
@@ -278,6 +280,7 @@ class Orchestrator:
         index_id = self.index(target)
         child = self.preflight(target, index_id)
         run_id = self.optimize(child)
+        self.differential(run_id)
         return self.report(run_id)
 
     def image(self) -> None:
@@ -559,6 +562,33 @@ class Orchestrator:
         return repositories.load_target(
             self.root, self.artifacts, self.plan["repository_id"]
         ).config_path  # type: ignore[no-any-return]
+
+    def differential(self, run_id: str) -> None:
+        from perfpilot.differential.gate import run_post_confirmation_differential
+
+        target = repositories.load_target(self.root, self.artifacts, self.plan["repository_id"])
+        policy = target.config.verification.differential_policy
+        if policy == "off" and target.config.differential is None:
+            return
+        self.stage = "differential"
+        self.log("started", policy=policy)
+        repo_root = local.source_for(self.root, self.plan["repository_id"]) if self.local else None
+        decision = run_post_confirmation_differential(
+            target,
+            run_id,
+            runner_factory=self.differential_runner,
+            repo_root=repo_root,
+        )
+        if decision is None:
+            self.log("skipped", reason="run not accepted by host verification")
+            return
+        self.log(
+            "completed",
+            run_id=run_id,
+            effective_verdict=decision.effective_verdict,
+            confirmation_level=decision.confirmation_level,
+            export_allowed=decision.export_allowed,
+        )
 
     def report(self, run_id: str) -> int:
         from perfpilot.studio import reports

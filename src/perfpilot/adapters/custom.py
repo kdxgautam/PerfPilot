@@ -21,7 +21,7 @@ from typing import Any, Literal
 from pydantic import Field, ValidationError, field_validator, model_validator
 
 from perfpilot.schemas.benchmarking import BenchmarkSpec, PerformanceConfig, VerificationPolicy
-from perfpilot.schemas.differential import DifferentialPolicy
+from perfpilot.schemas.differential import DifferentialPolicy, NormalizationConfig
 from perfpilot.schemas.execution import EnvironmentConfig, Model, PullPolicy
 from perfpilot.schemas.retrieval import RetrievalConfig
 
@@ -103,6 +103,34 @@ class VerificationSection(Model):
     differential_policy: DifferentialPolicy = "off"
 
 
+class DifferentialSection(Model):
+    callable_module: str = Field(min_length=1, max_length=256)
+    callable_name: str = Field(min_length=1, max_length=256)
+    corpus_paths: list[str] = Field(default_factory=list)
+    adversarial: Literal["none", "string", "table"] = "none"
+    seed: int = 0
+    max_cases: int = Field(default=500, ge=1, le=5000)
+    timeout_seconds: int = Field(default=120, ge=5, le=600)
+    normalization: NormalizationConfig = Field(default_factory=NormalizationConfig)
+
+    @field_validator("corpus_paths")
+    @classmethod
+    def safe_corpus_paths(cls, values: list[str]) -> list[str]:
+        for value in values:
+            rel = PurePosixPath(value)
+            if (
+                not value
+                or rel.is_absolute()
+                or ".." in rel.parts
+                or "\\" in value
+                or "\x00" in value
+            ):
+                raise ValueError(
+                    "differential.corpus_paths entries must be safe relative POSIX paths"
+                )
+        return values
+
+
 class ResourcesSection(Model):
     cpus: float = Field(default=2, gt=0, le=8, allow_inf_nan=False)
     memory_gib: float = Field(default=2, gt=0, le=8, allow_inf_nan=False)
@@ -119,6 +147,7 @@ class CustomConfig(Model):
     retrieval: RetrievalSection = Field(default_factory=RetrievalSection)
     performance: PerformanceConfig = Field(default_factory=PerformanceConfig)
     verification: VerificationSection = Field(default_factory=VerificationSection)
+    differential: DifferentialSection | None = None
     resources: ResourcesSection = Field(default_factory=ResourcesSection)
 
     @model_validator(mode="after")
