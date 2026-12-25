@@ -19,6 +19,7 @@ from perfpilot.schemas.profiling import OpportunityReport
 MAX_LEADS_BYTES = 4096
 MAX_CONTEXT_EDGES = 8
 UPSTREAM_DEPTH = 4
+MAX_IMPLEMENTATION_RETRIES = 1
 
 POLICY = (
     "Investigation policy. Explain why the expensive work happens before deciding how to make "
@@ -89,11 +90,20 @@ def select_hypothesis(
         if key not in seen:
             seen.add(key)
             unique.append(hypothesis)
-    if last and last[1] == "implementation":
+    if (
+        last
+        and last[1] == "implementation"
+        and history.get(last[0], []).count("implementation") <= MAX_IMPLEMENTATION_RETRIES
+    ):
         for hypothesis in unique:
             if hypothesis_key(hypothesis) == last[0]:
                 return hypothesis, "retry_after_implementation_problem"
-    eligible = [h for h in unique if "not_improving" not in history.get(hypothesis_key(h), [])]
+    eligible = [
+        h
+        for h in unique
+        if "not_improving" not in history.get(hypothesis_key(h), [])
+        and history.get(hypothesis_key(h), []).count("implementation") <= MAX_IMPLEMENTATION_RETRIES
+    ]
     untried = [h for h in eligible if not history.get(hypothesis_key(h))]
     if untried:
         reason = "first_supported" if last is None else f"untried_after_{last[1]}"

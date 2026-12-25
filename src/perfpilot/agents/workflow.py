@@ -152,6 +152,106 @@ def post_image_digest(patch: str, index: RetrievalIndex) -> str | None:
     return hashlib.sha256(json.dumps(sorted(images.items())).encode()).hexdigest()
 
 
+def check_patch_applies(patch: str, index: RetrievalIndex) -> str | None:
+    """Strictly verify every hunk against the approved snapshot; return an actionable error or None.
+
+    Files without in-memory snapshot content (or with CR line endings) are skipped rather than
+    falsely rejected. Never modifies or repairs the patch.
+    """
+    if not patch.endswith("\n"):
+        return "Patch does not apply: missing trailing newline"
+    files = {f.path: getattr(f, "content", None) for f in index.snapshot.files}
+    lines = patch.split("\n")[:-1]
+    seen_files: set[str] = set()
+    path: str | None = None
+    skip_file = False
+    seen_hunk = False
+    original: list[str] = []
+    cursor = 0
+    position = 0
+    saw_section = False
+
+    while position < len(lines):
+        line = lines[position]
+        position += 1
+        if line.startswith("diff --git "):
+            match = re.fullmatch(r"diff --git a/(\S+) b/(\S+)", line)
+            if match is None or match[1] != match[2]:
+                return f"Patch does not apply: malformed header {line!r:.120}"
+            path = match[1]
+            if path in seen_files:
+                return f"Patch does not apply: duplicate file section for {path}"
+            seen_files.add(path)
+            saw_section = True
+            seen_hunk = False
+            cursor = 0
+            content = files.get(path)
+            if not isinstance(content, str) or "\r" in content:
+                skip_file = True
+                original = []
+            else:
+                skip_file = False
+                trimmed = content[:-1] if content.endswith("\n") else content
+                original = trimmed.split("\n")
+            continue
+        if path is None:
+            return f"Patch does not apply: unexpected line before file header: {line!r:.120}"
+        if skip_file:
+            continue
+        if not seen_hunk and line.startswith(("--- ", "+++ ")):
+            continue
+        header = HUNK.match(line)
+        if header is None:
+            return f"Patch does not apply to {path}: expected @@ hunk header, got {line!r:.120}"
+        seen_hunk = True
+        header_text = header.group(0)
+        old_start = int(header[1])
+        old_count = int(header[2]) if header[2] is not None else 1
+        new_count = int(header[4]) if header[4] is not None else 1
+        start = old_start if old_count == 0 else old_start - 1
+        if start < cursor or start + old_count > len(original):
+            return (
+                f"Patch does not apply to {path} (hunk {header_text}): "
+                f"line range exceeds snapshot length ({len(original)} lines). "
+                "Re-read the exact lines with read_source before retrying."
+            )
+        old: list[str] = []
+        new: list[str] = []
+        while len(old) < old_count or len(new) < new_count:
+            if position >= len(lines) or lines[position][:1] not in {" ", "-", "+"}:
+                return (
+                    f"Patch does not apply to {path} (hunk {header_text}): "
+                    f"hunk line counts do not match header (got {len(old)}/{old_count} old, "
+                    f"{len(new)}/{new_count} new)."
+                )
+            body = lines[position]
+            position += 1
+            if body[0] in " -":
+                old.append(body[1:])
+            if body[0] in " +":
+                new.append(body[1:])
+        if len(old) != old_count or len(new) != new_count:
+            return (
+                f"Patch does not apply to {path} (hunk {header_text}): "
+                f"hunk line counts do not match header (got {len(old)}/{old_count} old, "
+                f"{len(new)}/{new_count} new)."
+            )
+        for idx in range(old_count):
+            if original[start + idx] != old[idx]:
+                exp = repr(old[idx])[:120]
+                got = repr(original[start + idx])[:120]
+                return (
+                    f"Patch does not apply to {path} at line {start + idx + 1} "
+                    f"(hunk {header_text}): expected {exp}, snapshot has {got}. "
+                    "Re-read the exact lines with read_source before retrying."
+                )
+        cursor = start + old_count
+
+    if not saw_section:
+        return "Patch does not apply: no valid file diff section found"
+    return None
+
+
 def tool_summary(name: str, value: Any) -> dict[str, Any]:
     """Bounded counts and identities for the journal; never source text."""
     try:
@@ -1082,6 +1182,10 @@ async def run_optimization(
             if image is not None:
                 seen_images.add(image)
             paths = validate_candidate(candidate, index, spec, cfg)
+            if m19:
+                mismatch = check_patch_applies(candidate.patch, index)
+                if mismatch is not None:
+                    raise ValueError(mismatch)
             await trace("candidate_validated", patch_digest=digest, paths=paths)
             return {"stage": "verify"}
         except ValueError as error:
@@ -1099,12 +1203,15 @@ async def run_optimization(
             if m19:
                 duplicate = feedback == "Duplicate candidate patch"
                 record_outcome("duplicate" if duplicate else "invalid_patch")
-                if duplicate:
+                if state.get("attempts", 0) < cfg.candidates:
                     alternative, _ = policy.select_hypothesis(
                         investigation.hypotheses, hypothesis_history, last_outcome[-1]
                     )
-                    if alternative is not None and state.get("attempts", 0) < cfg.candidates:
-                        return {"stage": "generate"}
+                    if duplicate:
+                        if alternative is not None:
+                            return {"stage": "generate"}
+                    else:
+                        return {"stage": "generate" if alternative is not None else "investigate"}
             return {
                 "stage": "report" if feedback == "Duplicate candidate patch" else "generate",
                 "reason": "duplicate_candidate" if feedback == "Duplicate candidate patch" else "",
@@ -1155,7 +1262,7 @@ async def run_optimization(
         if m19:
             record_outcome(verdict.value)
             if (
-                policy.outcome_class(verdict.value) == "not_improving"
+                policy.outcome_class(verdict.value) in {"not_improving", "implementation"}
                 and state.get("attempts", 0) < cfg.candidates
             ):
                 assert investigation is not None
