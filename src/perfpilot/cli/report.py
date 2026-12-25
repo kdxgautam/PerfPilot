@@ -27,6 +27,7 @@ from perfpilot.differential.gate import (
     MAX_DIFFERENTIAL_ARTIFACT_BYTES,
     evaluate_differential_gate,
 )
+from perfpilot.execution.artifacts import resolve_artifact_ref
 from perfpilot.schemas.benchmarking import Verdict, VerificationResult
 from perfpilot.schemas.differential import DifferentialGateDecision
 from perfpilot.schemas.optimization import Attempt, WorkflowResult
@@ -116,21 +117,11 @@ class _Run:
         return data
 
     def reference(self, recorded: str) -> PurePosixPath:
-        """Map a recorded absolute artifact path onto ``<id>/<id>/<name>`` in this directory."""
-        path = Path(recorded)
-        for root in self.roots:
-            if path.is_relative_to(root):
-                parts = path.relative_to(root).parts
-                break
-        else:
-            raise Refused("Run references an artifact outside its artifact directory")
-        if (
-            len(parts) != 3
-            or not all(RUN_ID.fullmatch(p) for p in parts[:2])
-            or parts[2] not in ARTIFACT_NAMES
-        ):
-            raise Refused("Run references an artifact with an unexpected layout")
-        return PurePosixPath(*parts)
+        """Map a relative or legacy absolute artifact path onto ``<id>/<id>/<name>``."""
+        try:
+            return resolve_artifact_ref(recorded, self.base, allowed_names=ARTIFACT_NAMES)
+        except ValueError as error:
+            raise Refused(str(error)) from None
 
     def verification(self, recorded: str) -> tuple[str, VerificationResult]:
         relative = self.reference(recorded)

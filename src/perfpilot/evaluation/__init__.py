@@ -11,6 +11,7 @@ from pathlib import Path
 from pydantic import Field
 
 from perfpilot.benchmarking.engine import VerificationEngine
+from perfpilot.execution.artifacts import resolve_artifact_ref
 from perfpilot.schemas.benchmarking import BenchmarkSpec, Verdict, VerificationResult
 from perfpilot.schemas.execution import Model
 from perfpilot.schemas.optimization import WorkflowResult
@@ -139,13 +140,22 @@ class EvaluationReport(Model):
 def import_run(task: str, workflow_path: Path) -> tuple[TaskOutcome, dict[str, str]]:
     """Validate referenced evidence without reading candidate patch contents into agent input."""
     workflow = WorkflowResult.model_validate_json(workflow_path.read_text())
+    artifact_dir = (
+        workflow_path.parents[2] if len(workflow_path.parents) >= 3 else workflow_path.parent
+    )
+
+    def _resolve(recorded: str) -> Path:
+        if not Path(recorded).is_absolute():
+            return artifact_dir / resolve_artifact_ref(recorded, artifact_dir)
+        return Path(recorded)
+
     roots = [
         workflow_path,
-        *(Path(a.patch_artifact) for a in workflow.attempts if a.patch_artifact),
-        *(Path(a.verification_artifact) for a in workflow.attempts if a.verification_artifact),
+        *(_resolve(a.patch_artifact) for a in workflow.attempts if a.patch_artifact),
+        *(_resolve(a.verification_artifact) for a in workflow.attempts if a.verification_artifact),
     ]
     if workflow.final_verification_artifact:
-        roots.append(Path(workflow.final_verification_artifact))
+        roots.append(_resolve(workflow.final_verification_artifact))
     events_path = workflow_path.with_name("events.jsonl")
     if events_path.is_file():
         roots.append(events_path)
@@ -172,12 +182,12 @@ def import_run(task: str, workflow_path: Path) -> tuple[TaskOutcome, dict[str, s
     for attempt in workflow.attempts:
         if (
             attempt.patch_artifact
-            and hashes[str(Path(attempt.patch_artifact))] != attempt.patch_digest
+            and hashes[str(_resolve(attempt.patch_artifact))] != attempt.patch_digest
         ):
             raise ValueError("Candidate patch digest mismatch")
         if attempt.verification_artifact:
             initial = VerificationResult.model_validate_json(
-                Path(attempt.verification_artifact).read_text()
+                _resolve(attempt.verification_artifact).read_text()
             )
             if initial.patch_digest != attempt.patch_digest:
                 raise ValueError("Candidate verification identity mismatch")
@@ -187,7 +197,7 @@ def import_run(task: str, workflow_path: Path) -> tuple[TaskOutcome, dict[str, s
     final = None
     if workflow.final_verification_artifact:
         final = VerificationResult.model_validate_json(
-            Path(workflow.final_verification_artifact).read_text()
+            _resolve(workflow.final_verification_artifact).read_text()
         )
         if (
             not workflow.selected_patch

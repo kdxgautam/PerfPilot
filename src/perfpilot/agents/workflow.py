@@ -16,7 +16,7 @@ from perfpilot.agents import investigation_policy as policy
 from perfpilot.agents.provider import ModelProvider
 from perfpilot.agents.references import EvidenceRegistry, Kind, ReferenceProblem
 from perfpilot.benchmarking.engine import VerificationEngine
-from perfpilot.execution.artifacts import ArtifactManager
+from perfpilot.execution.artifacts import ArtifactManager, to_relative_artifact_ref
 from perfpilot.execution.container_helper import patch_paths
 from perfpilot.profiling import profile_workload
 from perfpilot.profiling.opportunities import Graph, analyze
@@ -1314,7 +1314,25 @@ async def run_optimization(
             result.llm_budget = model.budget()
         if retrieval is not None:
             result.sie_budget = index.store.budget()
-        await artifacts.write_json(run_id, result.model_dump(mode="json"))
+        payload = result.model_dump(mode="json")
+        if payload.get("report_artifact"):
+            payload["report_artifact"] = to_relative_artifact_ref(
+                payload["report_artifact"], artifacts.root
+            )
+        if payload.get("final_verification_artifact"):
+            payload["final_verification_artifact"] = to_relative_artifact_ref(
+                payload["final_verification_artifact"], artifacts.root
+            )
+        for attempt_row in payload.get("attempts") or []:
+            if attempt_row.get("patch_artifact"):
+                attempt_row["patch_artifact"] = to_relative_artifact_ref(
+                    attempt_row["patch_artifact"], artifacts.root
+                )
+            if attempt_row.get("verification_artifact"):
+                attempt_row["verification_artifact"] = to_relative_artifact_ref(
+                    attempt_row["verification_artifact"], artifacts.root
+                )
+        await artifacts.write_json(run_id, payload)
         try:
             await trace(
                 "run_completed",
