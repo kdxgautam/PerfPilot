@@ -416,3 +416,104 @@ def test_ai_context_skips_lockfiles_and_includes_package_init(tmp_path):
     assert "uv.lock" not in plan.source_scope
     assert "tox.ini" not in plan.source_scope
     assert "src/mylib/__init__.py" in plan.source_scope
+
+
+def test_ai_workload_repair_binds_problems_closes_provider_and_enforces_cap(tmp_path):
+    from perfpilot.schemas.workload_discovery import StaticCheckResult, WorkloadValidationRecord
+
+    repo, rid, rev = _make_script_repo(tmp_path, constrained=True)
+    cfg = local.config_dir(tmp_path, rid)
+    prop = local.analyze(tmp_path, rid)["proposal"]
+    local.save(
+        tmp_path,
+        rid,
+        {
+            "dockerfile": prop["dockerfile"],
+            "workload": "def setup():\n    bad_call(when=1)\n\ndef workload():\n    return 1\n",
+            "config": prop["config"],
+        },
+    )
+    artifacts = tmp_path / "artifacts" / "cli"
+    artifacts.mkdir(parents=True)
+
+    plan = workload_generate.plan_ai_generation(
+        tmp_path,
+        artifacts,
+        rid,
+        provider="openai",
+        max_usd=0.15,
+        repair_problems=["container error: TypeError: bad kwarg"],
+    )
+    assert plan.repair_problems == ["container error: TypeError: bad kwarg"]
+
+    captured: dict[str, object] = {"closed": False}
+
+    class FakeProvider:
+        def __init__(self, p):
+            self.last_cost_usd = 0.002
+
+        async def respond(self, prompt, schema, tool, tool_names, max_tools, max_requests):
+            captured["prompt"] = prompt
+            return GeneratedWorkloadOutput(
+                workload_source=(
+                    "REPETITIONS = 10\ndef setup():\n    pass\n\n"
+                    "def workload():\n    return [1 for _ in range(REPETITIONS)]\n"
+                ),
+                selected_apis=["codec_c.encode"],
+                input_provenance="synthetic",
+                expected_behavior="returns list",
+                rationale="fixed kwarg error",
+                coverage_gaps=[],
+            )
+
+        async def close(self):
+            captured["closed"] = True
+
+    workload_generate.execute_ai_generation(
+        tmp_path,
+        artifacts,
+        rid,
+        plan_id=plan.plan_id,
+        plan_sha256=plan.plan_sha256,
+        confirm=plan.confirmation_phrase,
+        provider_factory=FakeProvider,
+    )
+    assert captured["closed"] is True
+    prompt = str(captured["prompt"])
+    assert "VALIDATION ERRORS TO FIX" in prompt
+    assert "bad_call(when=1)" in prompt
+    assert "Repair mode:" in prompt
+
+    # Exhausted repair budget is refused with HTTP 409
+    exhausted = WorkloadValidationRecord(
+        repository_id=rid,
+        revision=rev,
+        image_id="sha256:" + "a" * 64,
+        workload_sha256="1" * 64,
+        config_sha256="2" * 64,
+        validated_at="2026-12-25T00:00:00+00:00",
+        valid=False,
+        static=StaticCheckResult(
+            valid=True,
+            workload_sha256="1" * 64,
+            size_bytes=10,
+            setup_callable="setup",
+            workload_callable="workload",
+            imports=[],
+            problems=[],
+            warnings=[],
+        ),
+        repair_attempts=2,
+        max_repair_attempts=2,
+        problems=["still broken"],
+    )
+    (cfg / "workload.validation.json").write_text(exhausted.model_dump_json())
+    with pytest.raises(local.OnboardingError, match="Repair budget exhausted"):
+        workload_generate.plan_ai_generation(
+            tmp_path,
+            artifacts,
+            rid,
+            provider="openai",
+            max_usd=0.15,
+            repair_problems=["still broken"],
+        )

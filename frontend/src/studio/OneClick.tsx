@@ -13,7 +13,12 @@ type Status = {
   git?: { clean: boolean; changes?: number; problems: string[] }; files: Files; files_origin?: string
   artifacts: { config: string; image: { reusable?: boolean; present?: boolean; image_id?: string; reason: string }; registered?: boolean; derived: Record<string, boolean> | null; index: string }
 }
-type Catalog = { providers: { id: string; label: string }[]; contracts: { id: string; provider?: string; model: string; reasoning?: string }[]; policies: { id: string; label: string }[] }
+type Catalog = {
+  providers: { id: string; label: string }[]
+  contracts: { id: string; provider?: string; model: string; reasoning?: string }[]
+  policies: { id: string; label: string }[]
+  spend?: { llm_exposure_usd: number; sie_exposure_usd: number; combined_exposure_usd: number; combined_ceiling_usd: number }
+}
 type Plan = {
   parent_id: string; plan_sha256: string; confirmation_phrase: string; repository_id: string; source: string; task: string; repository: string; revision: string
   deadline_at: string; deadline_minutes: number; policy: string; budget: Defaults & Record<string, number>
@@ -30,7 +35,12 @@ type WorkloadDraft = {
 }
 type WorkloadGenPlan = {
   plan_id: string; plan_sha256: string; confirmation_phrase: string; provider: string; model: string
-  max_usd: number; max_requests: number; source_scope: string[]; focus_hint?: string | null; context_sha256: string
+  max_usd: number; max_requests: number; source_scope: string[]; focus_hint?: string | null; repair_problems?: string[]; context_sha256: string
+}
+type WorkloadValidation = {
+  valid: boolean; repair_attempts: number; max_repair_attempts: number; problems: string[]
+  smoke?: { setup_ok: boolean; workload_ok: boolean; baseline_tests_ok: boolean; median_seconds: number | null; cv: number | null; stable: boolean } | null
+  calibration?: { initial_repetitions: number | null; calibrated_repetitions: number | null; applied: boolean; reason: string } | null
 }
 type Job = { id: string; kind: string; state: string; exit_code: number | null; repository?: string | null; result: (JobResult & { result?: JobResult }) | null; last_seq: number }
 type Line = { type: string; event?: Event & { event?: string; stage?: string; status?: string; reason?: string; reserved?: Record<string, number>; ceilings?: Record<string, number> } }
@@ -61,6 +71,7 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
   const [genPlan, setGenPlan] = useState<WorkloadGenPlan | null>(null)
   const [genTyped, setGenTyped] = useState('')
   const [focusHint, setFocusHint] = useState('')
+  const [validation, setValidation] = useState<{ record: WorkloadValidation; calibrated_workload?: string | null } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [job, setJob] = useState<Job | null>(null)
@@ -83,7 +94,7 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
 
   useEffect(() => {
     if (!rid) return
-    setStatus(null); setFiles(null); setPlan(null); setDraft(null); setGenPlan(null); setGenTyped(''); setFocusHint('')
+    setStatus(null); setFiles(null); setPlan(null); setDraft(null); setGenPlan(null); setGenTyped(''); setFocusHint(''); setValidation(null)
     call<Status>(`oneclick/${rid}`).then(s => { setStatus(s); setFiles(s.files) }).catch(e => setError(String(e)))
   }, [rid])
 
@@ -157,6 +168,34 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
       if (files && files.workload.includes('PERFPILOT-TEMPLATE')) setFiles({ ...files, workload: res.draft.output.workload_source })
     }
   })
+  const validateWorkload = () => guard(async () => {
+    if (!rid) return
+    setValidation(null)
+    if (status?.editable && files) {
+      await call(`local/${rid}/config`, csrf, files)
+    }
+    const res = await call<{ validation: WorkloadValidation; calibrated_workload?: string | null }>(
+      `local/${rid}/workload/validate`, csrf, {}
+    )
+    setValidation({ record: res.validation, calibrated_workload: res.calibrated_workload })
+  })
+  const repairWorkload = () => guard(async () => {
+    if (!rid || !validation) return
+    setDraft(null); setGenPlan(null); setGenTyped('')
+    const trimmedHint = focusHint.trim()
+    const body = {
+      provider,
+      contract_id: provider === 'superlinked' ? contractId : null,
+      max_usd: 0.15,
+      prefer_ai: true,
+      repair_problems: validation.record.problems.slice(0, 8),
+      ...(trimmedHint ? { focus_hint: trimmedHint } : {}),
+    }
+    const res = await call<{ needs_approval: boolean; draft?: WorkloadDraft; plan?: WorkloadGenPlan }>(
+      `local/${rid}/workload/generate`, csrf, body
+    )
+    if (res.needs_approval && res.plan) setGenPlan(res.plan)
+  })
   const cancel = () => guard(async () => { if (job) setJob(await call<Job>(`jobs/${job.id}/cancel`, csrf, {})) })
 
   if (report) return <div className="oneclick">
@@ -184,6 +223,7 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
           {choices.map(c => <option key={c.id} value={c.id}>{c.name}{c.source === 'builtin' ? ' (built-in example)' : ' (repositories/)'}</option>)}</select></label>
         <button className="ws-btn" onClick={refresh}>Refresh repositories</button>
       </div>
+      {catalog?.spend && <p className="muted">Cumulative spend: ${catalog.spend.combined_exposure_usd.toFixed(2)} / ${catalog.spend.combined_ceiling_usd.toFixed(2)} (${Math.max(0, catalog.spend.combined_ceiling_usd - catalog.spend.combined_exposure_usd).toFixed(2)} remaining)</p>}
       {choices.length === 0 && <p className="muted">Clone a Python project into <code>repositories/</code>, then refresh.</p>}
       {status && <>
         <dl className="studio-summary">
@@ -203,6 +243,20 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
             disabled={busy || working || !rid}
           />
           <button type="button" className="ws-btn" disabled={busy || working || !rid} onClick={generateWorkload}>Generate workload</button>
+          <button type="button" className="ws-btn" disabled={busy || working || !rid || (!status.artifacts.image.present && !status.artifacts.image.reusable) || files.workload.includes('PERFPILOT-TEMPLATE')} onClick={validateWorkload}>Validate workload ($0)</button>
+        </div>}
+        {validation && <div className="studio-warn" role="status" aria-label="Workload validation result">
+          <p><strong>{validation.record.valid ? 'Workload valid' : 'Workload validation failed'}</strong>
+            {validation.record.smoke?.median_seconds != null ? ` · median ${validation.record.smoke.median_seconds.toFixed(3)} s` : ''}
+            {validation.record.smoke?.cv != null ? ` · CV ${(validation.record.smoke.cv * 100).toFixed(2)}%` : ''}
+            {validation.record.smoke ? ` · tests ${validation.record.smoke.baseline_tests_ok ? 'passed' : 'failed'}` : ''}
+          </p>
+          {validation.record.calibration && <p className="muted">Calibration: {validation.record.calibration.reason}</p>}
+          {validation.record.problems.length > 0 && <ul className="muted">{validation.record.problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
+          <div className="studio-actions">
+            {validation.calibrated_workload && files && validation.calibrated_workload !== files.workload && <button type="button" className="ws-btn" onClick={() => setFiles({ ...files, workload: validation.calibrated_workload as string })}>Apply calibrated REPETITIONS</button>}
+            {!validation.record.valid && validation.record.repair_attempts < validation.record.max_repair_attempts && <button type="button" className="ws-btn" disabled={busy || working} onClick={repairWorkload}>Repair workload with AI</button>}
+          </div>
         </div>}
         {draft && <div className="studio-warn" role="status" aria-label="Generated workload draft">
           <p><strong>Untrusted draft — review before running</strong> · {draft.mode === 'deterministic_adapter' ? `deterministic adapter (${draft.adapter_id})` : `AI (${draft.provider}/${draft.model})`}{draft.cost_usd > 0 ? ` · $${draft.cost_usd.toFixed(4)}` : ' · $0.0000'}</p>

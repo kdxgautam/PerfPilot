@@ -172,3 +172,66 @@ test('Optional workload focus hint is sent and shown in AI approval panel', asyn
   expect(postedBody).toMatchObject({ focus_hint: 'benchmark parse_doc on large input' })
   expect(screen.getByText('Focus hint: benchmark parse_doc on large input')).toBeTruthy()
 })
+
+test('Spend banner, $0 workload validation, calibration apply, and AI repair work together', async () => {
+  const reply = (v: object) => ({ ok: true, json: async () => v })
+  const calibrated = 'REPETITIONS = 40\ndef setup():\n    pass\ndef workload():\n    return 1\n'
+  let repairBody: Record<string, unknown> | null = null
+  vi.stubGlobal('fetch', vi.fn(async (raw: string, init?: RequestInit) => {
+    const path = String(raw).replace('/api/v1/studio/', '')
+    if (path === 'oneclick/repositories') return reply({ items: [{ id: 'local-widget-abc123', source: 'local', name: 'widget', configured: true }], defaults: { indexing_usd: 0.5, inference_usd: 2, combined_usd: 2.5, deadline_minutes: 120 } })
+    if (path === 'catalog') return reply({
+      providers: [{ id: 'superlinked', label: 'Superlinked' }],
+      contracts: [{ id: 'deepseek-v4.1-flash-high', provider: 'superlinked', model: 'deepseek-ai/DeepSeek-V4.1-Flash-1017', reasoning: 'high' }],
+      policies: [{ id: 'm19', label: 'M19' }],
+      spend: { llm_exposure_usd: 3.5, sie_exposure_usd: 1.5, combined_exposure_usd: 5.0, combined_ceiling_usd: 20.0 },
+    })
+    if (path === 'jobs') return reply({ items: [] })
+    if (path === 'oneclick/local-widget-abc123') return reply({ id: 'local-widget-abc123', source: 'local', editable: true, repository: 'acme/widget', revision: '8'.repeat(40), git: { clean: true, problems: [] }, files: { dockerfile: 'FROM python:3.12-slim\n', workload: 'REPETITIONS = 10\ndef setup():\n    pass\ndef workload():\n    return 1\n', config: '[task]\n' }, artifacts: { config: 'saved', image: { reusable: true, image_id: 'sha256:' + 'a'.repeat(64), reason: 'provenance matches' }, registered: true, derived: null, index: 'checked automatically' } })
+    if (path === 'local/local-widget-abc123/config') return reply({ saved: true })
+    if (path === 'local/local-widget-abc123/workload/validate') return reply({
+      schema_version: 1,
+      calibrated_workload: calibrated,
+      validation: {
+        valid: false,
+        repair_attempts: 0,
+        max_repair_attempts: 2,
+        problems: ['container error: TypeError: bad kwarg'],
+        smoke: { setup_ok: false, workload_ok: false, baseline_tests_ok: true, median_seconds: 0.25, cv: 0.04, stable: true },
+        calibration: { initial_repetitions: 10, calibrated_repetitions: 40, applied: true, reason: 'increased REPETITIONS from 10 to 40 targeting ~1.0 s' },
+      },
+    })
+    if (path === 'local/local-widget-abc123/workload/generate') {
+      repairBody = JSON.parse(String(init?.body ?? '{}'))
+      return reply({
+        schema_version: 1,
+        needs_approval: true,
+        plan: {
+          plan_id: 'a'.repeat(32),
+          plan_sha256: 'b'.repeat(64),
+          confirmation_phrase: 'generate aaaaaaaa',
+          provider: 'superlinked',
+          model: 'deepseek-ai/DeepSeek-V4.1-Flash-1017',
+          max_usd: 0.15,
+          max_requests: 1,
+          source_scope: ['widget/__init__.py'],
+          repair_problems: ['container error: TypeError: bad kwarg'],
+          context_sha256: 'c'.repeat(64),
+        },
+      })
+    }
+    throw new Error(`Unexpected ${path}`)
+  }))
+
+  render(<OneClick csrf="c" onAdvanced={() => {}} />)
+  await screen.findByText('Cumulative spend: $5.00 / $20.00 ($15.00 remaining)')
+  fireEvent.change(screen.getByLabelText('Repository'), { target: { value: 'local-widget-abc123' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Validate workload ($0)' }))
+  await screen.findByText(/Workload validation failed/)
+  expect(screen.getByText(/container error: TypeError: bad kwarg/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Apply calibrated REPETITIONS' }))
+  expect((screen.getByLabelText('workload.py editor') as HTMLTextAreaElement).value).toBe(calibrated)
+  fireEvent.click(screen.getByRole('button', { name: 'Repair workload with AI' }))
+  await screen.findByText(/Approval required for bounded AI workload generation/)
+  expect(repairBody).toMatchObject({ prefer_ai: true, repair_problems: ['container error: TypeError: bad kwarg'] })
+})

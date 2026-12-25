@@ -16,7 +16,9 @@ from perfpilot.evaluation.authorization import (
     LIVE_TASKS,
     LLM_RUN_CEILING,
     SUPERLINKED_COMBINED_CEILING,
+    llm_exposure,
     retrieval_reservation,
+    sie_budget_readonly,
 )
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
@@ -102,6 +104,7 @@ class WorkloadGenerateRequest(_Strict):
     max_usd: float = Field(default=0.15, gt=0, le=0.50)
     prefer_ai: bool = False
     focus_hint: str | None = Field(default=None, max_length=200)
+    repair_problems: list[str] | None = Field(default=None, max_length=10)
 
 
 class WorkloadGenerateApproval(_Strict):
@@ -189,8 +192,23 @@ def catalog(
             }
         )
     _, retrieval_usd = retrieval_reservation()
+    base_dir = artifacts.resolve().parent
+    try:
+        llm_usd = float(llm_exposure(base_dir / "llm-ledger.sqlite"))
+    except Exception:
+        llm_usd = 0.0
+    try:
+        sie_usd = float(sie_budget_readonly(base_dir / "retrieval").get("usd", 0.0))
+    except Exception:
+        sie_usd = 0.0
     return {
         "schema_version": 1,
+        "spend": {
+            "llm_exposure_usd": round(llm_usd, 4),
+            "sie_exposure_usd": round(sie_usd, 4),
+            "combined_exposure_usd": round(llm_usd + sie_usd, 4),
+            "combined_ceiling_usd": SUPERLINKED_COMBINED_CEILING,
+        },
         "tasks": [
             *[
                 {"id": t, "mode": "live", "label": "Live autonomous run (paid inference)"}

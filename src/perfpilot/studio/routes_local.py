@@ -189,7 +189,8 @@ def register_local_and_oneclick_routes(
         if not git.get("revision"):
             raise HTTPException(422, "Git state unavailable: " + "; ".join(git["problems"]))
         hint = (payload.focus_hint or "").strip() or None
-        if not payload.prefer_ai and hint is None:
+        repairs = [p.strip() for p in (payload.repair_problems or []) if p.strip()]
+        if not payload.prefer_ai and hint is None and not repairs:
             discovery = onboarding(
                 lambda: workload_discovery.discover_workload(
                     repo,
@@ -220,6 +221,7 @@ def register_local_and_oneclick_routes(
                 contract_id=payload.contract_id,
                 max_usd=payload.max_usd,
                 focus_hint=hint,
+                repair_problems=repairs or None,
             )
         )
         return {
@@ -257,7 +259,22 @@ def register_local_and_oneclick_routes(
         record = onboarding(
             lambda: workload_validate.validate_workload(paths.root, paths.artifacts, repo_id)
         )
-        return {"schema_version": 1, "validation": record.model_dump(mode="json")}
+        calibrated_src: str | None = None
+        if (
+            record.calibration
+            and record.calibration.applied
+            and record.smoke
+            and record.smoke.median_seconds is not None
+        ):
+            wl = local.saved_files(paths.root, repo_id).get("workload") or ""
+            calibrated_src, _ = workload_validate.calibrate_repetitions(
+                wl, record.smoke.median_seconds
+            )
+        return {
+            "schema_version": 1,
+            "validation": record.model_dump(mode="json"),
+            "calibrated_workload": calibrated_src,
+        }
 
     @app.post("/api/v1/studio/local/{repo_id}/config")
     def local_save(repo_id: str, payload: choices.LocalFiles) -> dict[str, Any]:
