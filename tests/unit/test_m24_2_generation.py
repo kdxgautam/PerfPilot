@@ -388,3 +388,31 @@ def test_ai_context_injects_ast_signatures_and_prioritizes_focus_hint(tmp_path):
     assert "def beta_fn(text: str, *, strict: bool = False)" in prompt
     assert "never invent keyword arguments" in prompt
     assert "Operator focus hint" in prompt
+
+
+def test_ai_context_skips_lockfiles_and_includes_package_init(tmp_path):
+    repo = tmp_path / "repositories" / "mylib"
+    (repo / "src" / "mylib").mkdir(parents=True)
+    (repo / "pyproject.toml").write_text('[project]\nname = "mylib"\n')
+    (repo / "uv.lock").write_text("# lockfile\n" * 200)
+    (repo / "tox.ini").write_text("[tox]\nenvlist = py312\n")
+    (repo / "src" / "mylib" / "__init__.py").write_text(
+        '__all__ = ["public_entry"]\n'
+        "def public_entry(data: str) -> str:\n    return data.strip()\n"
+    )
+    (repo / "src" / "mylib" / "sub.py").write_text(
+        "def helper(x: int) -> int:\n    return x + 1\n"
+    )
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_mylib.py").write_text("from mylib import public_entry\n")
+    _init_repo(repo)
+    rid = local.local_id("mylib")
+
+    artifacts = tmp_path / "artifacts" / "cli"
+    artifacts.mkdir(parents=True)
+    plan = workload_generate.plan_ai_generation(
+        tmp_path, artifacts, rid, provider="openai", max_usd=0.15
+    )
+    assert "uv.lock" not in plan.source_scope
+    assert "tox.ini" not in plan.source_scope
+    assert "src/mylib/__init__.py" in plan.source_scope
