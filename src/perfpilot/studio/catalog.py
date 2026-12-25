@@ -101,6 +101,7 @@ class WorkloadGenerateRequest(_Strict):
     contract_id: str | None = Field(default=None, max_length=64)
     max_usd: float = Field(default=0.15, gt=0, le=0.50)
     prefer_ai: bool = False
+    focus_hint: str | None = Field(default=None, max_length=200)
 
 
 class WorkloadGenerateApproval(_Strict):

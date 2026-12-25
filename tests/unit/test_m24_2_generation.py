@@ -312,3 +312,79 @@ def test_studio_workload_generate_routes_and_public_api_404(tmp_path):
             ).status_code == 404
 
     asyncio.run(go())
+
+
+def test_ai_context_injects_ast_signatures_and_prioritizes_focus_hint(tmp_path):
+    repo = tmp_path / "repositories" / "pkg"
+    (repo / "pkg").mkdir(parents=True)
+    (repo / "pkg/__init__.py").write_text(
+        '__all__ = ["alpha_fn", "beta_fn"]\n'
+        "from pkg.alpha import alpha_fn\n"
+        "from pkg.beta import beta_fn\n"
+    )
+    (repo / "pkg/alpha.py").write_text(
+        "def alpha_fn(x: int, scale: int = 2):\n    return x * scale\n"
+    )
+    (repo / "pkg/beta.py").write_text(
+        "def beta_fn(text: str, *, strict: bool = False):\n"
+        "    return text.upper() if strict else text.lower()\n"
+    )
+    (repo / "tests").mkdir()
+    (repo / "tests/test_pkg.py").write_text("from pkg import alpha_fn, beta_fn\n")
+    _init_repo(repo)
+    rid = local.local_id("pkg")
+
+    artifacts = tmp_path / "artifacts" / "cli"
+    artifacts.mkdir(parents=True)
+    plan = workload_generate.plan_ai_generation(
+        tmp_path,
+        artifacts,
+        rid,
+        provider="openai",
+        max_usd=0.15,
+        focus_hint="benchmark   beta_fn on long text",
+    )
+    assert plan.focus_hint == "benchmark beta_fn on long text"
+    assert "pkg/beta.py" in plan.source_scope
+
+    captured: dict[str, str] = {}
+
+    class FakeProvider:
+        def __init__(self, p):
+            self.last_cost_usd = 0.001
+
+        async def respond(self, prompt, schema, tool, tool_names, max_tools, max_requests):
+            captured["prompt"] = prompt
+            return GeneratedWorkloadOutput(
+                workload_source=(
+                    "REPETITIONS = 10\n"
+                    "DATA = ''\n"
+                    "def setup():\n"
+                    "    global DATA\n"
+                    "    DATA = 'hello'\n"
+                    "def workload():\n"
+                    "    from pkg.beta import beta_fn\n"
+                    "    return [beta_fn(DATA, strict=False) for _ in range(REPETITIONS)]\n"
+                ),
+                selected_apis=["pkg.beta.beta_fn"],
+                input_provenance="synthetic",
+                expected_behavior="returns lowercased text",
+                rationale="targets beta_fn per focus hint",
+                coverage_gaps=[],
+            )
+
+    draft = workload_generate.execute_ai_generation(
+        tmp_path,
+        artifacts,
+        rid,
+        plan_id=plan.plan_id,
+        plan_sha256=plan.plan_sha256,
+        confirm=plan.confirmation_phrase,
+        provider_factory=FakeProvider,
+    )
+    assert draft.mode == "ai_assisted"
+    prompt = captured["prompt"]
+    assert "VERIFIED PUBLIC SIGNATURES (AST)" in prompt
+    assert "def beta_fn(text: str, *, strict: bool = False)" in prompt
+    assert "never invent keyword arguments" in prompt
+    assert "Operator focus hint" in prompt

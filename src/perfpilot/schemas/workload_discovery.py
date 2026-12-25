@@ -140,6 +140,7 @@ class WorkloadGenerationPlan(_Model):
     max_usd: float
     max_requests: Literal[1] = 1
     source_scope: list[str]
+    focus_hint: str | None = None
     context_sha256: str
     plan_sha256: str
     confirmation_phrase: str

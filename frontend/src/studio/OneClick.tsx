@@ -30,7 +30,7 @@ type WorkloadDraft = {
 }
 type WorkloadGenPlan = {
   plan_id: string; plan_sha256: string; confirmation_phrase: string; provider: string; model: string
-  max_usd: number; max_requests: number; source_scope: string[]; context_sha256: string
+  max_usd: number; max_requests: number; source_scope: string[]; focus_hint?: string | null; context_sha256: string
 }
 type Job = { id: string; kind: string; state: string; exit_code: number | null; repository?: string | null; result: (JobResult & { result?: JobResult }) | null; last_seq: number }
 type Line = { type: string; event?: Event & { event?: string; stage?: string; status?: string; reason?: string; reserved?: Record<string, number>; ceilings?: Record<string, number> } }
@@ -60,6 +60,7 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
   const [draft, setDraft] = useState<WorkloadDraft | null>(null)
   const [genPlan, setGenPlan] = useState<WorkloadGenPlan | null>(null)
   const [genTyped, setGenTyped] = useState('')
+  const [focusHint, setFocusHint] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [job, setJob] = useState<Job | null>(null)
@@ -82,7 +83,7 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
 
   useEffect(() => {
     if (!rid) return
-    setStatus(null); setFiles(null); setPlan(null); setDraft(null); setGenPlan(null); setGenTyped('')
+    setStatus(null); setFiles(null); setPlan(null); setDraft(null); setGenPlan(null); setGenTyped(''); setFocusHint('')
     call<Status>(`oneclick/${rid}`).then(s => { setStatus(s); setFiles(s.files) }).catch(e => setError(String(e)))
   }, [rid])
 
@@ -131,8 +132,15 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
   })
   const generateWorkload = () => guard(async () => {
     setDraft(null); setGenPlan(null); setGenTyped('')
+    const trimmedHint = focusHint.trim()
+    const body = {
+      provider,
+      contract_id: provider === 'superlinked' ? contractId : null,
+      max_usd: 0.15,
+      ...(trimmedHint ? { focus_hint: trimmedHint } : {}),
+    }
     const res = await call<{ needs_approval: boolean; draft?: WorkloadDraft; plan?: WorkloadGenPlan }>(
-      `local/${rid}/workload/generate`, csrf, { provider, contract_id: provider === 'superlinked' ? contractId : null, max_usd: 0.15 }
+      `local/${rid}/workload/generate`, csrf, body
     )
     if (res.needs_approval && res.plan) { setGenPlan(res.plan); return }
     if (res.draft) {
@@ -186,6 +194,14 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
           <div><dt>Source index</dt><dd>{status.artifacts.index}</dd></div>
         </dl>
         {status.editable && files && <div className="studio-actions">
+          <input
+            aria-label="Optional workload focus hint"
+            placeholder="Optional focus (e.g. benchmark parse_doc on large input)"
+            maxLength={200}
+            value={focusHint}
+            onChange={e => setFocusHint(e.target.value)}
+            disabled={busy || working || !rid}
+          />
           <button type="button" className="ws-btn" disabled={busy || working || !rid} onClick={generateWorkload}>Generate workload</button>
         </div>}
         {draft && <div className="studio-warn" role="status" aria-label="Generated workload draft">
@@ -197,6 +213,7 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
         </div>}
         {genPlan && <div className="studio-warn" role="region" aria-label="AI workload generation approval">
           <p><strong>Approval required for bounded AI workload generation:</strong> {genPlan.provider} · {genPlan.model} · max ${genPlan.max_usd.toFixed(2)} ({genPlan.max_requests} request)</p>
+          {genPlan.focus_hint && <p className="muted">Focus hint: {genPlan.focus_hint}</p>}
           <p className="muted">Source scope: {genPlan.source_scope.join(', ') || 'none'} · context {short(genPlan.context_sha256, 12)}</p>
           <label>Type <code>{genPlan.confirmation_phrase}</code> to approve <input aria-label="Workload generation confirmation phrase" value={genTyped} onChange={e => setGenTyped(e.target.value)} /></label>
           <div className="studio-actions">

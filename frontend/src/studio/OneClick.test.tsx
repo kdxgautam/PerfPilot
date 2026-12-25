@@ -130,3 +130,45 @@ test('Generate workload previews an untrusted draft and guards overwriting exist
   fireEvent.click(screen.getByRole('button', { name: 'Replace existing workload with draft' }))
   expect(editor.value).toBe(draftSource)
 })
+
+test('Optional workload focus hint is sent and shown in AI approval panel', async () => {
+  const reply = (v: object) => ({ ok: true, json: async () => v })
+  let postedBody: Record<string, unknown> | null = null
+  vi.stubGlobal('fetch', vi.fn(async (raw: string, init?: RequestInit) => {
+    const path = String(raw).replace('/api/v1/studio/', '')
+    if (path === 'oneclick/repositories') return reply({ items: [{ id: 'local-widget-abc123', source: 'local', name: 'widget', configured: true }], defaults: { indexing_usd: 0.5, inference_usd: 2, combined_usd: 2.5, deadline_minutes: 120 } })
+    if (path === 'catalog') return reply({ providers: [{ id: 'superlinked', label: 'Superlinked' }], contracts: [{ id: 'deepseek-v4.1-flash-high', provider: 'superlinked', model: 'deepseek-ai/DeepSeek-V4.1-Flash-1017', reasoning: 'high' }], policies: [{ id: 'm19', label: 'M19' }] })
+    if (path === 'jobs') return reply({ items: [] })
+    if (path === 'oneclick/local-widget-abc123') return reply({ id: 'local-widget-abc123', source: 'local', editable: true, repository: 'acme/widget', revision: '8'.repeat(40), git: { clean: true, problems: [] }, files: { dockerfile: 'FROM python:3.12-slim\n', workload: 'def workload():\n    return 99\n', config: '[task]\n' }, artifacts: { config: 'saved', image: { reusable: true, image_id: 'sha256:' + 'a'.repeat(64), reason: 'provenance matches' }, registered: true, derived: null, index: 'checked automatically' } })
+    if (path === 'local/local-widget-abc123/workload/generate') {
+      postedBody = JSON.parse(String(init?.body ?? '{}'))
+      return reply({
+        schema_version: 1,
+        needs_approval: true,
+        plan: {
+          plan_id: 'a'.repeat(32),
+          plan_sha256: 'b'.repeat(64),
+          confirmation_phrase: 'generate aaaaaaaa',
+          provider: 'superlinked',
+          model: 'deepseek-ai/DeepSeek-V4.1-Flash-1017',
+          max_usd: 0.15,
+          max_requests: 1,
+          source_scope: ['widget/parser.py'],
+          focus_hint: 'benchmark parse_doc on large input',
+          context_sha256: 'c'.repeat(64),
+        },
+      })
+    }
+    throw new Error(`Unexpected ${path}`)
+  }))
+
+  render(<OneClick csrf="c" onAdvanced={() => {}} />)
+  await screen.findByRole('option', { name: /widget \(repositories\/\)/ })
+  fireEvent.change(screen.getByLabelText('Repository'), { target: { value: 'local-widget-abc123' } })
+  const hintInput = await screen.findByLabelText('Optional workload focus hint')
+  fireEvent.change(hintInput, { target: { value: '  benchmark parse_doc on large input  ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Generate workload' }))
+  await screen.findByText(/Approval required for bounded AI workload generation/)
+  expect(postedBody).toMatchObject({ focus_hint: 'benchmark parse_doc on large input' })
+  expect(screen.getByText('Focus hint: benchmark parse_doc on large input')).toBeTruthy()
+})

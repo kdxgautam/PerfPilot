@@ -188,7 +188,8 @@ def register_local_and_oneclick_routes(
         git = local.git_state(repo)
         if not git.get("revision"):
             raise HTTPException(422, "Git state unavailable: " + "; ".join(git["problems"]))
-        if not payload.prefer_ai:
+        hint = (payload.focus_hint or "").strip() or None
+        if not payload.prefer_ai and hint is None:
             discovery = onboarding(
                 lambda: workload_discovery.discover_workload(
                     repo,
@@ -218,6 +219,7 @@ def register_local_and_oneclick_routes(
                 provider=payload.provider,
                 contract_id=payload.contract_id,
                 max_usd=payload.max_usd,
+                focus_hint=hint,
             )
         )
         return {
