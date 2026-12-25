@@ -19,6 +19,7 @@ from perfpilot.benchmarking.comparison import (
     baseline_errors,
     compare_correctness,
     compare_performance,
+    compare_performance_paired,
     correctness,
     summarize,
 )
@@ -351,6 +352,71 @@ class VerificationEngine:
             result.reasons.append(reason)
         return result
 
+    async def _performance_interleaved(
+        self, spec: BenchmarkSpec, patch: str, conditions: dict[str, Any] | None
+    ) -> tuple[PerformanceResult, PerformanceResult]:
+        """Measure alternating baseline/candidate pairs to cancel host drift and order bias."""
+        config = spec.performance
+        base_runs: list[RunEvidence] = []
+        cand_runs: list[RunEvidence] = []
+        base_samples: list[float] = []
+        cand_samples: list[float] = []
+        base_warmups: list[float] = []
+        cand_warmups: list[float] = []
+        start = time.monotonic()
+        total_budget = 2 * config.budget
+        reason: str | None = None
+        for index in range(config.warmups + config.max_samples):
+            order: tuple[tuple[str, str | None], tuple[str, str | None]] = (
+                (("base", None), ("cand", patch))
+                if index % 2 == 0
+                else (("cand", patch), ("base", None))
+            )
+            for label, target_patch in order:
+                remaining = total_budget - (time.monotonic() - start)
+                if remaining <= 0:
+                    reason = "Overall performance budget exhausted"
+                    break
+                try:
+                    async with asyncio.timeout(remaining):
+                        run = await self._run(spec, "performance", patch=target_patch)
+                except TimeoutError:
+                    reason = "Overall performance budget exhausted; workload cancelled and cleaned"
+                    break
+                if label == "base":
+                    base_runs.append(run)
+                else:
+                    cand_runs.append(run)
+                report = run.report or {}
+                seconds = report.get("seconds")
+                reason = timing_error(run, spec, conditions)
+                if reason:
+                    break
+                assert isinstance(seconds, (int, float))
+                run.overhead.workload_seconds = seconds
+                if index < config.warmups:
+                    (base_warmups if label == "base" else cand_warmups).append(seconds)
+                else:
+                    (base_samples if label == "base" else cand_samples).append(seconds)
+            if reason:
+                break
+            if (
+                index >= config.warmups
+                and summarize(base_samples, config).reliable
+                and summarize(cand_samples, config).reliable
+            ):
+                break
+        base_result = summarize(base_samples, config)
+        cand_result = summarize(cand_samples, config)
+        base_result.warmup_samples, base_result.runs = base_warmups, base_runs
+        cand_result.warmup_samples, cand_result.runs = cand_warmups, cand_runs
+        if reason:
+            base_result.valid = base_result.reliable = False
+            cand_result.valid = cand_result.reliable = False
+            base_result.reasons.append(reason)
+            cand_result.reasons.append(reason)
+        return base_result, cand_result
+
     async def _baseline(
         self, spec: BenchmarkSpec, identity: dict[str, Any], force: bool
     ) -> BaselineResult:
@@ -447,6 +513,7 @@ class VerificationEngine:
         *,
         candidate_id: str | None = None,
         refresh_baseline: bool = False,
+        interleaved: bool = False,
     ) -> VerificationResult:
         start = time.monotonic()
         async with MeasurementLease() as lease:
@@ -476,16 +543,41 @@ class VerificationEngine:
                             reasons=["Baseline and candidate conditions differ"],
                         )
                     if comparison is None:
-                        performance = await self._performance(pinned, patch, baseline.conditions)
-                        assert baseline.performance is not None
-                        comparison = compare_performance(
-                            baseline.performance, performance, pinned.policy, pinned.performance
-                        )
+                        if interleaved:
+                            interleaved_base, performance = await self._performance_interleaved(
+                                pinned, patch, baseline.conditions
+                            )
+                            baseline = baseline.model_copy(
+                                update={"performance": interleaved_base, "cache_hit": False}
+                            )
+                            comparison = compare_performance_paired(
+                                interleaved_base, performance, pinned.policy, pinned.performance
+                            )
+                        else:
+                            performance = await self._performance(
+                                pinned, patch, baseline.conditions
+                            )
+                            assert baseline.performance is not None
+                            comparison = compare_performance(
+                                baseline.performance, performance, pinned.policy, pinned.performance
+                            )
             assert comparison is not None
-            if performance and any(run.error for run in performance.runs):
-                comparison = Comparison(
-                    verdict=Verdict.EXECUTION_ERROR, reasons=performance.reasons
+            if (
+                performance
+                and (
+                    any(run.error for run in performance.runs)
+                    or (
+                        interleaved
+                        and baseline.performance is not None
+                        and any(run.error for run in baseline.performance.runs)
+                    )
                 )
+            ):
+                perf_reasons = [
+                    *(baseline.performance.reasons if interleaved and baseline.performance else []),
+                    *performance.reasons,
+                ]
+                comparison = Comparison(verdict=Verdict.EXECUTION_ERROR, reasons=perf_reasons)
             if correct is not None:
                 old = {test.node_id: test for test in baseline.correctness.tests}
                 for test in correct.tests:
@@ -540,7 +632,12 @@ async def verify_candidate(
     *,
     candidate_id: str | None = None,
     refresh_baseline: bool = False,
+    interleaved: bool = False,
 ) -> VerificationResult:
     return await VerificationEngine().verify_candidate(
-        spec, patch, candidate_id=candidate_id, refresh_baseline=refresh_baseline
+        spec,
+        patch,
+        candidate_id=candidate_id,
+        refresh_baseline=refresh_baseline,
+        interleaved=interleaved,
     )

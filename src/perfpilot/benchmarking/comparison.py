@@ -305,3 +305,57 @@ def compare_performance(
         runtime_reduction_percent=(1 - 1 / speedup) * 100,
         observed_speedup_band=(lower, upper),
     )
+
+
+def compare_performance_paired(
+    baseline: PerformanceResult,
+    candidate: PerformanceResult,
+    policy: VerificationPolicy,
+    config: PerformanceConfig | None = None,
+) -> Comparison:
+    """Compare alternating A/B sample pairs while keeping every M2 reliability guard."""
+    if not baseline.valid or not candidate.valid or not baseline.reliable or not candidate.reliable:
+        return Comparison(
+            verdict=Verdict.INCONCLUSIVE,
+            reasons=[*baseline.reasons, *candidate.reasons] or ["Invalid timing evidence"],
+        )
+    if len(baseline.samples) != len(candidate.samples):
+        return Comparison(
+            verdict=Verdict.INCONCLUSIVE,
+            reasons=["Paired interleaved sample counts do not match"],
+        )
+    config = config or PerformanceConfig()
+    if (
+        baseline.method != candidate.method
+        or baseline.method != config.method
+        or not summarize(baseline.samples, config).reliable
+        or not summarize(candidate.samples, config).reliable
+    ):
+        return Comparison(verdict=Verdict.INCONCLUSIVE, reasons=["Invalid timing evidence"])
+    ratios = [b / c for b, c in zip(baseline.samples, candidate.samples, strict=True)]
+    lower, upper = min(ratios), max(ratios)
+    speedup = statistics.median(ratios)
+    if lower >= policy.minimum_speedup:
+        verdict, reason = (
+            Verdict.ACCEPTED,
+            "Paired interleaved speedup band clears the configured minimum",
+        )
+    elif upper < 1:
+        verdict, reason = Verdict.PERFORMANCE_REGRESSION, "Entire paired interleaved band is slower"
+    elif upper < policy.minimum_speedup:
+        verdict, reason = (
+            Verdict.NO_SIGNIFICANT_IMPROVEMENT,
+            "Paired interleaved band does not reach minimum speedup",
+        )
+    else:
+        verdict, reason = (
+            Verdict.INCONCLUSIVE,
+            "Paired interleaved band crosses the acceptance threshold",
+        )
+    return Comparison(
+        verdict=verdict,
+        reasons=[reason],
+        speedup=speedup,
+        runtime_reduction_percent=(1 - 1 / speedup) * 100,
+        observed_speedup_band=(lower, upper),
+    )

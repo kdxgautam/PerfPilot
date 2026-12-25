@@ -101,6 +101,7 @@ class RetrievalSection(Model):
 class VerificationSection(Model):
     minimum_speedup: float = Field(default=MINIMUM_SPEEDUP, ge=MINIMUM_SPEEDUP, le=100)
     differential_policy: DifferentialPolicy = "off"
+    interleaved_ab: bool = False
 
 
 class DifferentialSection(Model):
