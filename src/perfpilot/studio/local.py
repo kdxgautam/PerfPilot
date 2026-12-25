@@ -23,6 +23,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import subprocess
 import tarfile
 import tomllib
@@ -261,6 +262,47 @@ def _toml(text: str | None) -> dict[str, Any]:
         return {}
 
 
+_SAFE_PEP508 = re.compile(r"^[A-Za-z0-9._\-\[\],=<>!~^+ ]{1,120}$")
+
+
+def _dependency_group_reqs(pyproject: dict[str, Any]) -> list[str]:
+    """Extract safe PEP 735 ``[dependency-groups]`` test requirements (excluding pytest)."""
+    groups = pyproject.get("dependency-groups", {})
+    if not isinstance(groups, dict):
+        return []
+    chosen = next((name for name in TEST_EXTRAS if name in groups), None)
+    if chosen is None:
+        return []
+    collected: list[str] = []
+    seen: set[str] = set()
+    visited: set[str] = set()
+
+    def _visit(group_name: str) -> None:
+        if group_name in visited:
+            return
+        visited.add(group_name)
+        entries = groups.get(group_name)
+        if not isinstance(entries, list):
+            return
+        for entry in entries:
+            if isinstance(entry, dict) and isinstance(entry.get("include-group"), str):
+                _visit(entry["include-group"])
+            elif isinstance(entry, str):
+                spec = entry.strip()
+                if not spec or spec.lower() == "pytest":
+                    continue
+                if not _SAFE_PEP508.fullmatch(spec):
+                    continue
+                if spec not in seen:
+                    seen.add(spec)
+                    collected.append(spec)
+                    if len(collected) >= 25:
+                        return
+
+    _visit(chosen)
+    return collected
+
+
 def inspect(repo: Path) -> dict[str, Any]:
     files, truncated = _walk(repo)
     fileset = set(files)
@@ -316,6 +358,7 @@ def inspect(repo: Path) -> dict[str, Any]:
         "requires_python": requires if isinstance(requires, str) else None,
         "dependencies": [d for d in project.get("dependencies", []) if isinstance(d, str)][:50],
         "test_extras": [e for e in TEST_EXTRAS if isinstance(extras, dict) and e in extras],
+        "test_group_deps": _dependency_group_reqs(pyproject),
         "test_dirs": test_dirs,
         "test_files": len(test_files),
         "pytest_config": pytest_config,
@@ -389,6 +432,9 @@ def image_reference(repo_id: str, revision: str) -> str:
 def _install_lines(report: dict[str, Any]) -> list[str]:
     manifests = set(report["manifests"])
     lines = ["RUN pip install --no-cache-dir pytest"]
+    if not report["test_extras"] and report.get("test_group_deps"):
+        deps = " ".join(shlex.quote(d) for d in report["test_group_deps"])
+        lines.append(f"RUN pip install --no-cache-dir {deps}")
     reqs = [m for m in report["manifests"] if re.fullmatch(r"(dev-|test-)?requirements.*\.txt", m)]
     for req in reqs:
         lines.append(f"RUN pip install --no-cache-dir -r {req}")

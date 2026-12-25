@@ -446,18 +446,27 @@ def validate_workload(
     smoke_problems = list(smoke.problems)
     if not smoke.executed:
         smoke_problems.append("container smoke did not execute")
-    if not smoke.setup_ok:
-        smoke_problems.append("setup() failed in isolated container")
-    if not smoke.workload_ok:
-        smoke_problems.append("workload() failed in isolated container")
-    if not smoke.repeatable:
-        smoke_problems.append("workload output was not repeatable")
-    if not smoke.stable or (smoke.cv is None or smoke.cv > MAX_CV):
-        smoke_problems.append(f"baseline timing CV exceeds {MAX_CV:.0%} threshold")
-    if not smoke.profile_signal_ok:
-        smoke_problems.append("baseline profile did not produce an actionable signal")
-    if not smoke.baseline_tests_ok:
+    elif (
+        not smoke.baseline_tests_ok
+        and not smoke.setup_ok
+        and not smoke.workload_ok
+        and not smoke.sample_seconds
+    ):
         smoke_problems.append("baseline correctness tests did not pass")
+        smoke_problems.append("performance smoke skipped because baseline correctness did not pass")
+    else:
+        if not smoke.setup_ok:
+            smoke_problems.append("setup() failed in isolated container")
+        if not smoke.workload_ok:
+            smoke_problems.append("workload() failed in isolated container")
+        if not smoke.repeatable:
+            smoke_problems.append("workload output was not repeatable")
+        if not smoke.stable or (smoke.cv is None or smoke.cv > MAX_CV):
+            smoke_problems.append(f"baseline timing CV exceeds {MAX_CV:.0%} threshold")
+        if not smoke.profile_signal_ok:
+            smoke_problems.append("baseline profile did not produce an actionable signal")
+        if not smoke.baseline_tests_ok:
+            smoke_problems.append("baseline correctness tests did not pass")
     problems.extend(sorted(set(smoke_problems)))
 
     calibration: RepetitionCalibration | None = None

@@ -11,7 +11,9 @@ from perfpilot.benchmarking.comparison import correctness
 from perfpilot.benchmarking.runner import PROTOCOL, Reporter
 from perfpilot.schemas.benchmarking import Overhead, RunEvidence
 from perfpilot.schemas.execution import ExecutionResult, ExecutionStatus
-from perfpilot.studio.workload_validate import _extract_run_errors, static_check
+from perfpilot.schemas.workload_discovery import ContainerSmokeResult
+from perfpilot.studio import local
+from perfpilot.studio.workload_validate import _extract_run_errors, static_check, validate_workload
 
 
 def _run_pytest_with_reporter(test_file: Path) -> tuple[Reporter, int]:
@@ -143,3 +145,97 @@ def test_static_check_allows_optional_default_args() -> None:
     res = static_check("def setup(seed=42):\n    pass\n\ndef workload(reps=10):\n    return reps\n")
     assert res.valid is True
     assert res.problems == []
+
+
+def test_local_inspect_and_propose_supports_pep735_dependency_groups(tmp_path: Path) -> None:
+    import subprocess
+
+    repo = tmp_path / "repositories" / "demo"
+    (repo / "src" / "demo").mkdir(parents=True)
+    (repo / "src" / "demo" / "__init__.py").write_text("def run():\n    return 1\n")
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_demo.py").write_text("def test_ok():\n    assert True\n")
+    (repo / "pyproject.toml").write_text(
+        '[project]\nname = "demo"\n\n'
+        "[dependency-groups]\n"
+        'tests = ["pytest", "simplejson", "bad; rm -rf /"]\n'
+        'dev = [{ include-group = "tests" }, "mypy"]\n'
+    )
+    env = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "PATH": "/usr/bin:/bin"}
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True, env=env)
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "add", "-A"],
+        check=True,
+        env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "i"],
+        check=True,
+        env=env,
+    )
+    report = local.inspect(repo)
+    assert report["test_group_deps"] == ["simplejson"]
+    proposal = local.propose(local.local_id("demo"), "demo", report, local.git_state(repo))
+    assert "RUN pip install --no-cache-dir simplejson" in proposal["dockerfile"]
+    assert local.dockerfile_problems(proposal["dockerfile"]) == []
+
+
+def test_validate_workload_does_not_claim_setup_failed_when_baseline_tests_abort_early(
+    tmp_path: Path,
+) -> None:
+    import subprocess
+
+    repo = tmp_path / "repositories" / "widget"
+    (repo / "widget").mkdir(parents=True)
+    (repo / "widget" / "__init__.py").write_text("def work():\n    return 1\n")
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_widget.py").write_text("def test_ok():\n    assert True\n")
+    (repo / "pyproject.toml").write_text('[project]\nname = "widget"\n')
+    env = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "PATH": "/usr/bin:/bin"}
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True, env=env)
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "add", "-A"],
+        check=True,
+        env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "i"],
+        check=True,
+        env=env,
+    )
+    rid = local.local_id("widget")
+    prop = local.analyze(tmp_path, rid)["proposal"]
+    local.save(
+        tmp_path,
+        rid,
+        {
+            "dockerfile": prop["dockerfile"],
+            "workload": "def setup():\n    pass\n\ndef workload():\n    return 1\n",
+            "config": prop["config"],
+        },
+    )
+    local.set_image_id(tmp_path, rid, "sha256:" + "a" * 64)
+    artifacts = tmp_path / "artifacts" / "cli"
+    artifacts.mkdir(parents=True)
+
+    def _fake_smoke(_target: object, _src: str) -> ContainerSmokeResult:
+        return ContainerSmokeResult(
+            executed=True,
+            setup_ok=False,
+            workload_ok=False,
+            repeatable=False,
+            output_digest=None,
+            sample_seconds=[],
+            median_seconds=None,
+            cv=None,
+            stable=False,
+            profile_signal_ok=False,
+            baseline_tests_ok=False,
+            problems=["Baseline correctness evidence incomplete"],
+        )
+
+    record = validate_workload(tmp_path, artifacts, rid, smoke_runner=_fake_smoke)
+    assert record.valid is False
+    assert "performance smoke skipped because baseline correctness did not pass" in record.problems
+    assert "setup() failed in isolated container" not in record.problems
+    assert "baseline timing CV exceeds 5% threshold" not in record.problems
