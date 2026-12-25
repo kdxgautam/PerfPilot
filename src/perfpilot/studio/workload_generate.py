@@ -789,10 +789,12 @@ def _default_provider_factory(
             or setting("SIE_API_KEY", paths.settings)
             or ""
         )
+        from perfpilot.evaluation.authorization import cumulative_budget_ceiling
+
         combined = CombinedCeiling(
             sie_store=paths.retrieval / "index.sqlite",
             llm_ledger=ledger,
-            ceiling_usd=20.0,
+            ceiling_usd=cumulative_budget_ceiling(),
         )
         return SuperlinkedProvider(
             api_key,

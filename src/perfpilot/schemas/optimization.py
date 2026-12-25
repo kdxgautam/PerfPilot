@@ -80,6 +80,8 @@ class WorkflowConfig(Model):
     # M17: bounded recovery. Corrections are per workflow run; retries are per failed request.
     hypothesis_corrections: int = Field(default=2, ge=0, le=2)
     provider_retries: int = Field(default=1, ge=0, le=1)
+    # Bounded patch-hunk repair turns under m19 before consuming a candidate slot.
+    patch_apply_repairs: int = Field(default=0, ge=0, le=2)
     deadline_seconds: float = Field(default=1200, gt=0)
     final_reserve_seconds: float = Field(default=300, gt=0)
     llm_run_usd: float = Field(default=10, gt=0, le=10)

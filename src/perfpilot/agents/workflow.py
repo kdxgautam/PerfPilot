@@ -391,6 +391,7 @@ async def run_optimization(
     deadline = start + cfg.deadline_seconds
     tool_calls = 0
     sie_calls = 0
+    patch_repairs = 0
     feedback = ""
     # Model-facing references; canonical identities stay in every stored artifact.
     refs = EvidenceRegistry(run_id)
@@ -1177,7 +1178,7 @@ async def run_optimization(
         }
 
     async def validate(state: State) -> State:
-        nonlocal feedback
+        nonlocal feedback, patch_repairs
         assert candidate and investigation
         digest = hashlib.sha256(candidate.patch.encode()).hexdigest()
         # Context or hunk layout changes must not make the same edit look new.
@@ -1194,6 +1195,19 @@ async def run_optimization(
             if m19:
                 mismatch = check_patch_applies(candidate.patch, index)
                 if mismatch is not None:
+                    if patch_repairs < cfg.patch_apply_repairs:
+                        patch_repairs += 1
+                        feedback = mismatch
+                        await trace(
+                            "candidate_patch_repair",
+                            patch_digest=digest,
+                            reason=mismatch,
+                            repair=patch_repairs,
+                        )
+                        return {
+                            "stage": "generate",
+                            "attempts": max(0, state.get("attempts", 1) - 1),
+                        }
                     raise ValueError(mismatch)
             await trace("candidate_validated", patch_digest=digest, paths=paths)
             return {"stage": "verify"}

@@ -311,3 +311,73 @@ def test_catalog_spend_reads_settled_plus_reserved_from_both_ledgers(tmp_path: P
     assert data["spend"]["llm_exposure_usd"] == 0.25
     assert data["spend"]["sie_exposure_usd"] == 0.75
     assert data["spend"]["combined_exposure_usd"] == 1.0
+
+
+def test_cumulative_budget_ceiling_env_override_and_validation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from perfpilot.agents.combined_budget import CombinedCeiling
+    from perfpilot.evaluation.authorization import cumulative_budget_ceiling
+
+    monkeypatch.delenv("PERFPILOT_CUMULATIVE_BUDGET_USD", raising=False)
+    assert cumulative_budget_ceiling() == 20.0
+
+    monkeypatch.setenv("PERFPILOT_CUMULATIVE_BUDGET_USD", "50")
+    assert cumulative_budget_ceiling() == 50.0
+    ce = CombinedCeiling(
+        sie_store=tmp_path / "index.sqlite",
+        llm_ledger=tmp_path / "llm.sqlite",
+        ceiling_usd=50.0,
+    )
+    assert ce.ceiling_usd == 50.0
+
+    for bad in ("0.5", "abc", "500"):
+        monkeypatch.setenv("PERFPILOT_CUMULATIVE_BUDGET_USD", bad)
+        with pytest.raises(ValueError, match="PERFPILOT_CUMULATIVE_BUDGET_USD"):
+            cumulative_budget_ceiling()
+
+
+async def test_m19_patch_apply_repair_retries_without_consuming_candidate_slot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from test_agent_recovery import run
+    from test_m19_investigation import PATCHES, Script, events, reviewed, setup
+    from test_optimization import SOURCE, FakeVerifier
+
+    from perfpilot.schemas.optimization import CandidateProposal, WorkflowConfig
+
+    spec, index, profile, _ = setup(tmp_path, monkeypatch)
+    index.snapshot.files[0].content = SOURCE
+    bad_patch = (
+        "diff --git a/src/algorithm.py b/src/algorithm.py\n"
+        "--- a/src/algorithm.py\n"
+        "+++ b/src/algorithm.py\n"
+        "@@ -1,2 +1,2 @@\n"
+        " def calculate(items):\n"
+        "-    return sum(wrong_line)\n"
+        "+    return sum(items)\n"
+    )
+    provider = Script(
+        [
+            reviewed("H1"),
+            CandidateProposal(
+                hypothesis_id="H1",
+                rationale="bad hunk",
+                patch=bad_patch,
+                preservation="p",
+                risks="r",
+            ),
+            CandidateProposal(
+                hypothesis_id="H1", rationale="fixed", patch=PATCHES[0], preservation="p", risks="r"
+            ),
+        ]
+    )
+    cfg = WorkflowConfig(
+        investigation_policy="m19",
+        candidates=1,
+        patch_apply_repairs=1,
+    )
+    result = await run(spec, index, provider, profile=profile, engine=FakeVerifier(), config=cfg)
+    assert result.status == "accepted"
+    assert len(result.attempts) == 1
+    assert any(e["event"] == "candidate_patch_repair" for e in events(result))

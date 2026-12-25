@@ -114,11 +114,12 @@ def _make_search(index: Any, paths: Paths, auth: LiveAuthorization) -> Any:
 def combined_ceiling(paths: Paths, ceiling: float | None = None) -> Any:
     """The cross-ledger guard every Superlinked reservation (SIE or generation) passes."""
     from perfpilot.agents.combined_budget import CombinedCeiling
+    from perfpilot.evaluation.authorization import cumulative_budget_ceiling
 
     return CombinedCeiling(
         paths.retrieval / "index.sqlite",
         paths.ledger,
-        SUPERLINKED_COMBINED_CEILING if ceiling is None else ceiling,
+        cumulative_budget_ceiling(SUPERLINKED_COMBINED_CEILING) if ceiling is None else ceiling,
     )
 
 
@@ -188,6 +189,8 @@ async def _run(spec: Any, index: Any, model: Any, search: Any, auth: LiveAuthori
     from perfpilot.agents.workflow import run_optimization
     from perfpilot.schemas.optimization import WorkflowConfig
 
+    policy_name = getattr(auth, "investigation_policy", "m18")
+    policy_lit: Any = "m19" if policy_name == "m19" else "m18"
     config = WorkflowConfig(
         model=auth.model,
         model_requests=auth.max_model_requests,
@@ -196,7 +199,8 @@ async def _run(spec: Any, index: Any, model: Any, search: Any, auth: LiveAuthori
         llm_run_usd=auth.llm_run_usd,
         llm_cumulative_usd=auth.llm_cumulative_usd,
         fresh_baseline=bool(getattr(auth, "fresh_baseline", False)),
-        investigation_policy=getattr(auth, "investigation_policy", "m18"),
+        investigation_policy=policy_lit,
+        patch_apply_repairs=1 if policy_lit == "m19" else 0,
     )
     return await run_optimization(
         spec, index, model, config=config, retrieval=search, live_approved=True

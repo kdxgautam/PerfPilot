@@ -44,8 +44,11 @@ class CombinedCeiling:
     ceiling_usd: float
 
     def __post_init__(self) -> None:
-        if not 0 < self.ceiling_usd <= 20.0:
-            raise ValueError("Combined Superlinked ceiling must be above $0 and at most $20")
+        from perfpilot.evaluation.authorization import cumulative_budget_ceiling
+
+        cap = cumulative_budget_ceiling()
+        if not 0 < self.ceiling_usd <= cap:
+            raise ValueError(f"Combined Superlinked ceiling must be above $0 and at most ${cap:g}")
 
     @property
     def lock_path(self) -> Path:

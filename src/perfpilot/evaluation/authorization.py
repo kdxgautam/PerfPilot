@@ -31,10 +31,28 @@ CONTRACT_PROVIDERS = ("superlinked",)
 # Operator-set ceiling on Superlinked account spend across both ledgers: SIE retrieval and
 # indexing in the SIE store plus Superlinked generation in the LLM ledger.
 SUPERLINKED_COMBINED_CEILING = 20.0
+MAX_CONFIGURABLE_BUDGET_USD = 200.0
 MAX_SEARCHES = 12
 LLM_CUMULATIVE_CEILING = 20.0
 LLM_RUN_CEILING = 10.0
 SHA256 = re.compile(r"^(sha256:)?[0-9a-f]{64}$")
+
+
+def cumulative_budget_ceiling(default: float = SUPERLINKED_COMBINED_CEILING) -> float:
+    """Operator-configurable cumulative budget ceiling via PERFPILOT_CUMULATIVE_BUDGET_USD."""
+    raw = os.environ.get("PERFPILOT_CUMULATIVE_BUDGET_USD", "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        raise ValueError("PERFPILOT_CUMULATIVE_BUDGET_USD must be a valid number") from None
+    if not (1.0 <= value <= MAX_CONFIGURABLE_BUDGET_USD):
+        raise ValueError(
+            "PERFPILOT_CUMULATIVE_BUDGET_USD must be between $1 and "
+            f"${MAX_CONFIGURABLE_BUDGET_USD:.0f}"
+        )
+    return value
 
 
 def representation_aggregate(representations: Iterable[str]) -> str:

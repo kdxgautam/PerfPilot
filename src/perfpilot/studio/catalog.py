@@ -15,7 +15,7 @@ from perfpilot.adapters.fixture import FIXTURE_TASK
 from perfpilot.evaluation.authorization import (
     LIVE_TASKS,
     LLM_RUN_CEILING,
-    SUPERLINKED_COMBINED_CEILING,
+    cumulative_budget_ceiling,
     llm_exposure,
     retrieval_reservation,
     sie_budget_readonly,
@@ -203,13 +203,14 @@ def catalog(
         )
     except Exception:
         sie_usd = 0.0
+    combined_cap = cumulative_budget_ceiling()
     return {
         "schema_version": 1,
         "spend": {
             "llm_exposure_usd": round(llm_usd, 4),
             "sie_exposure_usd": round(sie_usd, 4),
             "combined_exposure_usd": round(llm_usd + sie_usd, 4),
-            "combined_ceiling_usd": SUPERLINKED_COMBINED_CEILING,
+            "combined_ceiling_usd": combined_cap,
         },
         "tasks": [
             *[
@@ -228,7 +229,7 @@ def catalog(
         "policies": [{"id": k, "label": v} for k, v in POLICIES.items()],
         "budgets": {
             "llm_run_usd": {"default": DEFAULT_LLM_RUN_USD, "max": LLM_RUN_CEILING},
-            "superlinked_combined_usd": SUPERLINKED_COMBINED_CEILING,
+            "superlinked_combined_usd": combined_cap,
             "max_retrieval_reservation_usd": retrieval_usd,
         },
         "credentials_present": credentials,
