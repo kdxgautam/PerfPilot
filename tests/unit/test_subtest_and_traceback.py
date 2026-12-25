@@ -239,3 +239,75 @@ def test_validate_workload_does_not_claim_setup_failed_when_baseline_tests_abort
     assert "performance smoke skipped because baseline correctness did not pass" in record.problems
     assert "setup() failed in isolated container" not in record.problems
     assert "baseline timing CV exceeds 5% threshold" not in record.problems
+
+
+def test_validate_candidate_allows_comment_mentions_but_blocks_code_and_harness_tokens() -> None:
+    from perfpilot.agents.workflow import validate_candidate
+    from perfpilot.schemas.optimization import CandidateProposal, WorkflowConfig
+
+    env = SimpleNamespace(
+        model_dump=lambda: {
+            "writable_paths": ["src"],
+            "protected_paths": [],
+            "inaccessible_paths": [],
+            "max_patch_bytes": 262144,
+        }
+    )
+    spec = SimpleNamespace(environment=env)
+    index = SimpleNamespace(
+        snapshot=SimpleNamespace(files=[SimpleNamespace(path="src/mod.py", editable=True)])
+    )
+    cfg = WorkflowConfig()
+
+    def _proposal(added: str) -> CandidateProposal:
+        patch = (
+            "diff --git a/src/mod.py b/src/mod.py\n"
+            "--- a/src/mod.py\n"
+            "+++ b/src/mod.py\n"
+            "@@ -1,1 +1,2 @@\n"
+            " x = 1\n"
+            f"+{added}\n"
+        )
+        return CandidateProposal(
+            hypothesis_id="H1", rationale="r", patch=patch, preservation="p", risks="r"
+        )
+
+    assert validate_candidate(_proposal("# checked with pytest"), index, spec, cfg) == [  # type: ignore[arg-type]
+        "src/mod.py"
+    ]
+    with pytest.raises(ValueError, match="prohibited verification or timing manipulation"):
+        validate_candidate(_proposal("t = time.perf_counter()"), index, spec, cfg)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="prohibited verification or timing manipulation"):
+        validate_candidate(_proposal("# /opt/perfpilot"), index, spec, cfg)  # type: ignore[arg-type]
+
+
+def test_catalog_spend_reads_settled_plus_reserved_from_both_ledgers(tmp_path: Path) -> None:
+    import sqlite3
+
+    from perfpilot.studio import catalog
+
+    artifacts = tmp_path / "artifacts" / "cli"
+    artifacts.mkdir(parents=True)
+    llm_db = sqlite3.connect(tmp_path / "artifacts" / "llm-ledger.sqlite")
+    llm_db.execute(
+        "CREATE TABLE attempts (id TEXT, run TEXT, reserved REAL, settled REAL, "
+        "provider TEXT, model TEXT)"
+    )
+    llm_db.execute("INSERT INTO attempts VALUES ('1', 'r', 0.5, 0.25, 'superlinked', 'm')")
+    llm_db.commit()
+    llm_db.close()
+
+    ret_dir = tmp_path / "artifacts" / "retrieval"
+    ret_dir.mkdir(parents=True)
+    sie_db = sqlite3.connect(ret_dir / "index.sqlite")
+    sie_db.execute(
+        "CREATE TABLE requests (id TEXT, reserved REAL, settled REAL, tokens INTEGER)"
+    )
+    sie_db.execute("INSERT INTO requests VALUES ('1', 1.0, 0.75, 100)")
+    sie_db.commit()
+    sie_db.close()
+
+    data = catalog.catalog(tmp_path, {}, artifacts=artifacts)
+    assert data["spend"]["llm_exposure_usd"] == 0.25
+    assert data["spend"]["sie_exposure_usd"] == 0.75
+    assert data["spend"]["combined_exposure_usd"] == 1.0

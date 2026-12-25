@@ -235,3 +235,38 @@ test('Spend banner, $0 workload validation, calibration apply, and AI repair wor
   await screen.findByText(/Approval required for bounded AI workload generation/)
   expect(repairBody).toMatchObject({ prefer_ai: true, repair_problems: ['container error: TypeError: bad kwarg'] })
 })
+
+test('Unapproved baseline failures helper updates perfpilot.toml and shows xpass tip', async () => {
+  const reply = (v: object) => ({ ok: true, json: async () => v })
+  vi.stubGlobal('fetch', vi.fn(async (raw: string) => {
+    const path = String(raw).replace('/api/v1/studio/', '')
+    if (path === 'oneclick/repositories') return reply({ items: [{ id: 'local-widget-abc123', source: 'local', name: 'widget', configured: true }], defaults: { indexing_usd: 0.5, inference_usd: 2, combined_usd: 2.5, deadline_minutes: 120 } })
+    if (path === 'catalog') return reply({ providers: [{ id: 'superlinked', label: 'Superlinked' }], contracts: [{ id: 'deepseek-v4.1-flash-high', provider: 'superlinked', model: 'deepseek-ai/DeepSeek-V4.1-Flash-1017', reasoning: 'high' }], policies: [{ id: 'm19', label: 'M19' }] })
+    if (path === 'jobs') return reply({ items: [] })
+    if (path === 'oneclick/local-widget-abc123') return reply({ id: 'local-widget-abc123', source: 'local', editable: true, repository: 'acme/widget', revision: '8'.repeat(40), git: { clean: true, problems: [] }, files: { dockerfile: 'FROM python:3.12-slim\n', workload: 'def setup():\n    pass\ndef workload():\n    return 1\n', config: '[task]\nid = "local-widget-abc123"\n\n[correctness]\nselections = [["tests"]]\n' }, artifacts: { config: 'saved', image: { reusable: true, image_id: 'sha256:' + 'a'.repeat(64), reason: 'provenance matches' }, registered: true, derived: null, index: 'checked automatically' } })
+    if (path === 'local/local-widget-abc123/config') return reply({ saved: true })
+    if (path === 'local/local-widget-abc123/workload/validate') return reply({
+      schema_version: 1,
+      validation: {
+        valid: false,
+        repair_attempts: 0,
+        max_repair_attempts: 2,
+        problems: [
+          'Unapproved baseline failure: tests/test_a.py::test_old',
+          'Baseline xpass: tests/test_b.py::test_xp',
+        ],
+      },
+    })
+    throw new Error(`Unexpected ${path}`)
+  }))
+
+  render(<OneClick csrf="c" onAdvanced={() => {}} />)
+  await screen.findByRole('option', { name: /widget \(repositories\/\)/ })
+  fireEvent.change(screen.getByLabelText('Repository'), { target: { value: 'local-widget-abc123' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Validate workload ($0)' }))
+  await screen.findByText(/Tip: narrow/)
+  fireEvent.click(screen.getByRole('button', { name: 'Allow baseline failure(s) in perfpilot.toml' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'perfpilot.toml' }))
+  const cfgEditor = screen.getByLabelText('perfpilot.toml editor') as HTMLTextAreaElement
+  expect(cfgEditor.value).toContain('allowed_baseline_failures = ["tests/test_a.py::test_old"]')
+})

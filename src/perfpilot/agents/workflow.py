@@ -74,9 +74,18 @@ def validate_candidate(
     )
     if changed > config.max_changed_lines:
         raise ValueError("Too many changed lines")
+    added_lines = [
+        line[1:]
+        for line in proposal.patch.splitlines()
+        if line.startswith("+") and not line.startswith("+++")
+    ]
+    added_code = [line.split("#", 1)[0] for line in added_lines]
     if re.search(
-        r"(?i)(time\.time|time\.perf_counter|pytest|unittest|sys\.modules|monkeypatch|/opt/perfpilot|PERFPILOT_|PYTHONHASHSEED)",
-        "\n".join(x for x in proposal.patch.splitlines() if x.startswith("+")),
+        r"(?i)(monkeypatch|/opt/perfpilot|PERFPILOT_|PYTHONHASHSEED)",
+        "\n".join(added_lines),
+    ) or re.search(
+        r"(?i)(time\.time|time\.perf_counter|pytest|unittest|sys\.modules)",
+        "\n".join(added_code),
     ):
         raise ValueError("Patch contains prohibited verification or timing manipulation")
     return paths

@@ -54,6 +54,23 @@ const short = (v?: string | null, n = 12) => (v ? (v.length > n ? `${v.slice(0, 
 const money = (v?: number) => (typeof v === 'number' ? `$${v.toFixed(4)}` : '—')
 const resultOf = (job: Job | null) => job?.result?.result ?? job?.result ?? null
 
+function addAllowedBaselineFailures(toml: string, nodeIds: string[]): string {
+  const unique = [...new Set(nodeIds.filter(Boolean))]
+  if (unique.length === 0) return toml
+  const existing = toml.match(/^allowed_baseline_failures\s*=\s*\[(.*?)\]\s*$/m)
+  if (existing) {
+    const current = [...existing[1].matchAll(/"([^"]*)"|'([^']*)'/g)].map(m => m[1] ?? m[2])
+    const merged = [...new Set([...current, ...unique])]
+    const line = `allowed_baseline_failures = [${merged.map(s => JSON.stringify(s)).join(', ')}]`
+    return toml.replace(existing[0], line)
+  }
+  const line = `allowed_baseline_failures = [${unique.map(s => JSON.stringify(s)).join(', ')}]`
+  if (/^\[correctness\]\s*$/m.test(toml)) {
+    return toml.replace(/^\[correctness\]\s*$/m, match => `${match}\n${line}`)
+  }
+  return `${toml.trimEnd()}\n\n[correctness]\n${line}\n`
+}
+
 export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () => void }) {
   const [choices, setChoices] = useState<Choice[]>([])
   const [defaults, setDefaults] = useState<Defaults | null>(null)
@@ -245,19 +262,28 @@ export function OneClick({ csrf, onAdvanced }: { csrf: string; onAdvanced: () =>
           <button type="button" className="ws-btn" disabled={busy || working || !rid} onClick={generateWorkload}>Generate workload</button>
           <button type="button" className="ws-btn" disabled={busy || working || !rid || (!status.artifacts.image.present && !status.artifacts.image.reusable) || files.workload.includes('PERFPILOT-TEMPLATE')} onClick={validateWorkload}>Validate workload ($0)</button>
         </div>}
-        {validation && <div className="studio-warn" role="status" aria-label="Workload validation result">
-          <p><strong>{validation.record.valid ? 'Workload valid' : 'Workload validation failed'}</strong>
-            {validation.record.smoke?.median_seconds != null ? ` · median ${validation.record.smoke.median_seconds.toFixed(3)} s` : ''}
-            {validation.record.smoke?.cv != null ? ` · CV ${(validation.record.smoke.cv * 100).toFixed(2)}%` : ''}
-            {validation.record.smoke ? ` · tests ${validation.record.smoke.baseline_tests_ok ? 'passed' : 'failed'}` : ''}
-          </p>
-          {validation.record.calibration && <p className="muted">Calibration: {validation.record.calibration.reason}</p>}
-          {validation.record.problems.length > 0 && <ul className="muted">{validation.record.problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
-          <div className="studio-actions">
-            {validation.calibrated_workload && files && validation.calibrated_workload !== files.workload && <button type="button" className="ws-btn" onClick={() => setFiles({ ...files, workload: validation.calibrated_workload as string })}>Apply calibrated REPETITIONS</button>}
-            {!validation.record.valid && validation.record.repair_attempts < validation.record.max_repair_attempts && <button type="button" className="ws-btn" disabled={busy || working} onClick={repairWorkload}>Repair workload with AI</button>}
+        {validation && (() => {
+          const unapprovedFailures = validation.record.problems
+            .filter(p => p.startsWith('Unapproved baseline failure: '))
+            .map(p => p.slice('Unapproved baseline failure: '.length).trim())
+            .filter(Boolean)
+          const hasXpass = validation.record.problems.some(p => p.startsWith('Baseline xpass:'))
+          return <div className="studio-warn" role="status" aria-label="Workload validation result">
+            <p><strong>{validation.record.valid ? 'Workload valid' : 'Workload validation failed'}</strong>
+              {validation.record.smoke?.median_seconds != null ? ` · median ${validation.record.smoke.median_seconds.toFixed(3)} s` : ''}
+              {validation.record.smoke?.cv != null ? ` · CV ${(validation.record.smoke.cv * 100).toFixed(2)}%` : ''}
+              {validation.record.smoke ? ` · tests ${validation.record.smoke.baseline_tests_ok ? 'passed' : 'failed'}` : ''}
+            </p>
+            {validation.record.calibration && <p className="muted">Calibration: {validation.record.calibration.reason}</p>}
+            {validation.record.problems.length > 0 && <ul className="muted">{validation.record.problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
+            {hasXpass && <p className="muted">Tip: narrow <code>[correctness] selections</code> in <code>perfpilot.toml</code> to exclude files with upstream xpass tests.</p>}
+            <div className="studio-actions">
+              {validation.calibrated_workload && files && validation.calibrated_workload !== files.workload && <button type="button" className="ws-btn" onClick={() => setFiles({ ...files, workload: validation.calibrated_workload as string })}>Apply calibrated REPETITIONS</button>}
+              {unapprovedFailures.length > 0 && files && <button type="button" className="ws-btn" onClick={() => setFiles({ ...files, config: addAllowedBaselineFailures(files.config, unapprovedFailures) })}>Allow baseline failure(s) in perfpilot.toml</button>}
+              {!validation.record.valid && validation.record.repair_attempts < validation.record.max_repair_attempts && <button type="button" className="ws-btn" disabled={busy || working} onClick={repairWorkload}>Repair workload with AI</button>}
+            </div>
           </div>
-        </div>}
+        })()}
         {draft && <div className="studio-warn" role="status" aria-label="Generated workload draft">
           <p><strong>Untrusted draft — review before running</strong> · {draft.mode === 'deterministic_adapter' ? `deterministic adapter (${draft.adapter_id})` : `AI (${draft.provider}/${draft.model})`}{draft.cost_usd > 0 ? ` · $${draft.cost_usd.toFixed(4)}` : ' · $0.0000'}</p>
           <p>{draft.output.rationale}</p>

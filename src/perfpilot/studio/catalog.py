@@ -198,7 +198,9 @@ def catalog(
     except Exception:
         llm_usd = 0.0
     try:
-        sie_usd = float(sie_budget_readonly(base_dir / "retrieval").get("usd", 0.0))
+        sie_usd = float(
+            sie_budget_readonly(base_dir / "retrieval").get("settled_plus_reserved_usd", 0.0)
+        )
     except Exception:
         sie_usd = 0.0
     return {
