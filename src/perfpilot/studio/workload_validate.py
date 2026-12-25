@@ -90,15 +90,23 @@ def static_check(
             warnings=warnings,
         )
 
-    defs = {
-        node.name
+    defs: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] = {
+        node.name: node
         for node in tree.body
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     }
-    if setup_callable not in defs:
-        problems.append(f"missing top-level def {setup_callable}()")
-    if workload_callable not in defs:
-        problems.append(f"missing top-level def {workload_callable}()")
+    for name in (setup_callable, workload_callable):
+        if name not in defs:
+            problems.append(f"missing top-level def {name}()")
+        else:
+            fn = defs[name]
+            req_pos = len(fn.args.posonlyargs) + len(fn.args.args) - len(fn.args.defaults)
+            req_kw = sum(1 for d in fn.args.kw_defaults if d is None)
+            if req_pos > 0 or req_kw > 0:
+                problems.append(
+                    f"{name}() must accept zero required arguments "
+                    f"(found {req_pos} required positional, {req_kw} required keyword-only)"
+                )
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -265,6 +273,30 @@ def _read_prior_record(config_dir: Path) -> tuple[WorkloadValidationRecord | Non
         return None, None
 
 
+def _extract_run_errors(baseline: Any) -> list[str]:
+    """Extract concise unique tracebacks from failed container runner reports."""
+    sources: list[Any] = []
+    if baseline.performance is not None and baseline.performance.runs:
+        sources.extend(baseline.performance.runs)
+    if not any((getattr(r, "report", None) or {}).get("error") for r in sources):
+        if baseline.correctness is not None and baseline.correctness.runs:
+            sources.extend(baseline.correctness.runs)
+    seen: list[str] = []
+    for run in sources:
+        raw = (getattr(run, "report", None) or {}).get("error")
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        # Keep the last 3 non-empty lines so exception type and message stay intact.
+        lines = [line.strip() for line in raw.splitlines() if line.strip()]
+        tail = " | ".join(lines[-3:])[:300]
+        msg = f"container error: {tail}"
+        if msg not in seen:
+            seen.append(msg)
+        if len(seen) >= 2:
+            break
+    return seen
+
+
 def _default_container_smoke(target: Any, source: str) -> ContainerSmokeResult:
     """Run baseline validation inside the pinned, network-disabled Docker environment."""
     from perfpilot.benchmarking.engine import establish_baseline
@@ -283,6 +315,9 @@ def _default_container_smoke(target: Any, source: str) -> ContainerSmokeResult:
         stable = bool(cv is not None and cv <= MAX_CV)
         profile_ok = False
         problems = list(baseline.reasons)
+        for detail in _extract_run_errors(baseline):
+            if detail not in problems:
+                problems.append(detail)
         if baseline.valid:
             profile = await profile_workload(target.spec)
             profile_ok = bool(

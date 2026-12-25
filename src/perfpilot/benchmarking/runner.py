@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 PROTOCOL = "m2-v1"
+_OUTCOME_SEVERITY = {"pass": 0, "skip": 1, "xfail": 2, "xpass": 3, "fail": 4, "error": 5}
 
 
 def conditions(expected: dict[str, str]) -> dict[str, Any]:
@@ -55,6 +56,8 @@ class Reporter:
         self.deselected: list[str] = []
         self.finished = False
         self.exit_code: int | None = None
+        # Fold repeated call reports from unittest.TestCase.subTest conservatively.
+        self._call_index: dict[str, int] = {}
         # Register a hookwrapper without requiring pytest for performance runs.
         pytest.hookimpl(hookwrapper=True)(type(self).make_report)
         self.pytest_runtest_makereport = self.make_report
@@ -84,15 +87,22 @@ class Reporter:
             kind = "pass"
         elif report.skipped:
             kind = "skip"
-        self.events.append(
-            {
-                "node_id": report.nodeid,
-                "phase": call.when,
-                "outcome": kind,
-                "fingerprint": fingerprint,
-                "detail": str(report.longrepr or "")[:8192],
-            }
-        )
+        event = {
+            "node_id": report.nodeid,
+            "phase": call.when,
+            "outcome": kind,
+            "fingerprint": fingerprint,
+            "detail": str(report.longrepr or "")[:8192],
+        }
+        if call.when == "call" and report.nodeid in self._call_index:
+            idx = self._call_index[report.nodeid]
+            existing = self.events[idx]
+            if _OUTCOME_SEVERITY.get(kind, 5) > _OUTCOME_SEVERITY.get(existing["outcome"], 5):
+                self.events[idx] = event
+        else:
+            if call.when == "call":
+                self._call_index[report.nodeid] = len(self.events)
+            self.events.append(event)
 
     def pytest_collection_finish(self, session: Any) -> None:
         self.collected = [item.nodeid for item in session.items]
