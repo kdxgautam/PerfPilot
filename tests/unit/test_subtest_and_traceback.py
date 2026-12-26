@@ -13,7 +13,12 @@ from perfpilot.schemas.benchmarking import Overhead, RunEvidence
 from perfpilot.schemas.execution import ExecutionResult, ExecutionStatus
 from perfpilot.schemas.workload_discovery import ContainerSmokeResult
 from perfpilot.studio import local
-from perfpilot.studio.workload_validate import _extract_run_errors, static_check, validate_workload
+from perfpilot.studio.workload_validate import (
+    _extract_dynamic_timestamp_tests,
+    _extract_run_errors,
+    static_check,
+    validate_workload,
+)
 
 
 def _run_pytest_with_reporter(test_file: Path) -> tuple[Reporter, int]:
@@ -381,3 +386,40 @@ async def test_m19_patch_apply_repair_retries_without_consuming_candidate_slot(
     assert result.status == "accepted"
     assert len(result.attempts) == 1
     assert any(e["event"] == "candidate_patch_repair" for e in events(result))
+
+
+def test_extract_dynamic_timestamp_tests_flags_wall_clock_parametrize_ids() -> None:
+    baseline = SimpleNamespace(
+        correctness=SimpleNamespace(
+            tests=[
+                SimpleNamespace(node_id="tests/test_a.py::test_ok[123]"),
+                SimpleNamespace(
+                    node_id=(
+                        "tests/test_deserialization.py::"
+                        "test_invalid_datetime_deserialization[05:23:51 2026-12-26]"
+                    )
+                ),
+                SimpleNamespace(
+                    node_id=(
+                        "tests/test_deserialization.py::"
+                        "test_invalid_datetime_deserialization[12-26-2026 05:23:51]"
+                    )
+                ),
+                SimpleNamespace(
+                    node_id=(
+                        "tests/test_deserialization.py::"
+                        "test_invalid_datetime_deserialization[2026-12-26 05:23:51]"
+                    )
+                ),
+            ]
+        )
+    )
+    flagged = _extract_dynamic_timestamp_tests(baseline)
+    assert len(flagged) == 2
+    assert all("dynamic timestamp in parametrized test node_id" in m for m in flagged)
+    assert all("narrow [correctness] selections" in m for m in flagged)
+
+    clean = SimpleNamespace(
+        correctness=SimpleNamespace(tests=[SimpleNamespace(node_id="tests/test_a.py::test_ok[42]")])
+    )
+    assert _extract_dynamic_timestamp_tests(clean) == []

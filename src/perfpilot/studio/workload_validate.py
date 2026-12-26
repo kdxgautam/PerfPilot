@@ -36,6 +36,7 @@ DEFAULT_MAX_REPAIR_ATTEMPTS = 2
 NETWORK_MODULES = {"requests", "urllib", "httpx", "aiohttp", "socket"}
 SUBPROCESS_MODULES = {"subprocess"}
 REPS_RE = re.compile(r"(?m)^(\s*REPETITIONS\s*=\s*)(\d+)(\s*(?:#.*)?)$")
+_DYNAMIC_TS_PARAM_RE = re.compile(r"\[[^\]]*\b\d{2}:\d{2}:\d{2}\b[^\]]*\]")
 
 
 def _sha256(text: str) -> str:
@@ -297,6 +298,28 @@ def _extract_run_errors(baseline: Any) -> list[str]:
     return seen
 
 
+def _extract_dynamic_timestamp_tests(baseline: Any) -> list[str]:
+    """Flag parametrized pytest node IDs containing HH:MM:SS timestamps that drift across runs."""
+    correctness = getattr(baseline, "correctness", None)
+    tests = getattr(correctness, "tests", None) if correctness is not None else None
+    if not tests:
+        return []
+    seen: list[str] = []
+    for test in tests:
+        node_id = getattr(test, "node_id", "")
+        if not isinstance(node_id, str) or not _DYNAMIC_TS_PARAM_RE.search(node_id):
+            continue
+        msg = (
+            "dynamic timestamp in parametrized test node_id (will mismatch across runs): "
+            f"{node_id} — narrow [correctness] selections to exclude this file"
+        )
+        if msg not in seen:
+            seen.append(msg)
+        if len(seen) >= 2:
+            break
+    return seen
+
+
 def _default_container_smoke(target: Any, source: str) -> ContainerSmokeResult:
     """Run baseline validation inside the pinned, network-disabled Docker environment."""
     from perfpilot.benchmarking.engine import establish_baseline
@@ -318,6 +341,9 @@ def _default_container_smoke(target: Any, source: str) -> ContainerSmokeResult:
         for detail in _extract_run_errors(baseline):
             if detail not in problems:
                 problems.append(detail)
+        for warning in _extract_dynamic_timestamp_tests(baseline):
+            if warning not in problems:
+                problems.append(warning)
         if baseline.valid:
             profile = await profile_workload(target.spec)
             profile_ok = bool(
