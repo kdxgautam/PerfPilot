@@ -389,26 +389,37 @@ async def test_m19_patch_apply_repair_retries_without_consuming_candidate_slot(
 
 
 def test_extract_dynamic_timestamp_tests_flags_wall_clock_parametrize_ids() -> None:
+    from datetime import UTC, datetime
+
+    today = datetime.now(UTC)
+    ymd = today.strftime("%Y-%m-%d")
+    mdy = today.strftime("%m-%d-%Y")
     baseline = SimpleNamespace(
         correctness=SimpleNamespace(
             tests=[
                 SimpleNamespace(node_id="tests/test_a.py::test_ok[123]"),
                 SimpleNamespace(
                     node_id=(
-                        "tests/test_deserialization.py::"
-                        "test_invalid_datetime_deserialization[05:23:51 2026-12-26]"
+                        "tests/test_serialization.py::"
+                        "test_datetime_field_rfc822[value0-Sun, 10 Nov 2013 01:23:45 -0000-rfc822]"
                     )
                 ),
                 SimpleNamespace(
                     node_id=(
                         "tests/test_deserialization.py::"
-                        "test_invalid_datetime_deserialization[12-26-2026 05:23:51]"
+                        f"test_invalid_datetime_deserialization[05:23:51 {ymd}]"
                     )
                 ),
                 SimpleNamespace(
                     node_id=(
                         "tests/test_deserialization.py::"
-                        "test_invalid_datetime_deserialization[2026-12-26 05:23:51]"
+                        f"test_invalid_datetime_deserialization[{mdy} 05:23:51]"
+                    )
+                ),
+                SimpleNamespace(
+                    node_id=(
+                        "tests/test_deserialization.py::"
+                        f"test_invalid_datetime_deserialization[{ymd} 05:23:51]"
                     )
                 ),
             ]
@@ -416,6 +427,7 @@ def test_extract_dynamic_timestamp_tests_flags_wall_clock_parametrize_ids() -> N
     )
     flagged = _extract_dynamic_timestamp_tests(baseline)
     assert len(flagged) == 2
+    assert all("2013" not in m for m in flagged)
     assert all("dynamic timestamp in parametrized test node_id" in m for m in flagged)
     assert all("narrow [correctness] selections" in m for m in flagged)
 

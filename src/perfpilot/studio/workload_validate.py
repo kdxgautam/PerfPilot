@@ -299,15 +299,24 @@ def _extract_run_errors(baseline: Any) -> list[str]:
 
 
 def _extract_dynamic_timestamp_tests(baseline: Any) -> list[str]:
-    """Flag parametrized pytest node IDs containing HH:MM:SS timestamps that drift across runs."""
+    """Flag parametrized pytest node IDs containing today's date and an HH:MM:SS clock time."""
     correctness = getattr(baseline, "correctness", None)
     tests = getattr(correctness, "tests", None) if correctness is not None else None
     if not tests:
         return []
+    today = datetime.now(UTC)
+    date_tokens = (
+        today.strftime("%Y-%m-%d"),
+        today.strftime("%m-%d-%Y"),
+        today.strftime("%d-%m-%Y"),
+        today.strftime("%Y/%m/%d"),
+    )
     seen: list[str] = []
     for test in tests:
         node_id = getattr(test, "node_id", "")
         if not isinstance(node_id, str) or not _DYNAMIC_TS_PARAM_RE.search(node_id):
+            continue
+        if not any(tok in node_id for tok in date_tokens):
             continue
         msg = (
             "dynamic timestamp in parametrized test node_id (will mismatch across runs): "
