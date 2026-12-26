@@ -497,18 +497,26 @@ async def run_optimization(
 
     async def search_with_budget(query: str, exclude: set[str] | None = None) -> Any:
         nonlocal sie_calls
+        if retrieval is None:
+            if not can_start(5):
+                raise ValueError("Deadline reserve prevents another local search")
+            if sie_calls + 1 > cfg.sie_searches:
+                raise ValueError("Search budget exhausted")
+            try:
+                return await index.search(query, None, method="bm25", limit=8, exclude=exclude)
+            finally:
+                sie_calls += 1
         if not can_start(45):
             raise ValueError("Deadline reserve prevents another SIE search")
         if sie_calls + search_attempt_bound() > cfg.sie_searches:
             raise ValueError("SIE search budget exhausted")
-        before = index.store.budget()["http_attempts"] if retrieval is not None else 0
-        if retrieval is not None:
-            retrieval.approve([], [query])
+        before = index.store.budget()["http_attempts"]
+        retrieval.approve([], [query])
         try:
-            async with asyncio.timeout(min(45, remaining() - cfg.final_reserve_seconds)):
+            async with asyncio.timeout(min(120, remaining() - cfg.final_reserve_seconds)):
                 return await index.search(query, retrieval, limit=8, exclude=exclude)
         finally:
-            after = index.store.budget()["http_attempts"] if retrieval is not None else 0
+            after = index.store.budget()["http_attempts"]
             sie_calls += max(1, after - before)
 
     async def _tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -1091,7 +1099,7 @@ async def run_optimization(
         return await accept_or_correct(raw, attempt=corrections_used)
 
     async def generate(state: State) -> State:
-        nonlocal candidate, candidate_patch_artifact
+        nonlocal candidate, candidate_patch_artifact, feedback, patch_repairs
         if (
             state.get("attempts", 0) >= cfg.candidates
             or not can_start(240 + slower)
@@ -1129,18 +1137,33 @@ async def run_optimization(
             }
             for i in hypothesis.chunk_ids
         ]
-        prompt = (
-            "Create one minimal existing-file unified diff against the ORIGINAL source. "
-            "Preserve behavior. No test, benchmark or timing edits. "
-            "Use the exact original file path and source spans below. For each edited file, "
-            "start with 'diff --git a/PATH b/PATH', then '--- a/PATH', '+++ b/PATH', "
-            "then a valid @@ hunk; use the same PATH in all three headers. "
-            "End with a newline. Return no markdown fences. "
-            f"Hypothesis: {shown.model_dump_json()}. Source: {sources}. "
-            "Use read_source with one SRC or DEF reference for any required continuation or "
-            "enclosing definition. "
-            f"Feedback: {feedback[:2500]}"
-        )
+        use_edits = m19 and cfg.patch_mode == "edits"
+        if use_edits:
+            prompt = (
+                "Propose one minimal edit against the ORIGINAL source to implement the "
+                "hypothesis. Preserve behavior. No test, benchmark or timing edits. "
+                "Return edits as a list of {path, search, replace} blocks where each search "
+                "string is an EXACT verbatim unique snippet copied from the source below "
+                "(include enough surrounding lines to be unique). "
+                "The host builds the unified diff deterministically from your blocks. "
+                f"Hypothesis: {shown.model_dump_json()}. Source: {sources}. "
+                "Use read_source with one SRC or DEF reference for any required continuation or "
+                "enclosing definition. "
+                f"Feedback: {feedback[:2500]}"
+            )
+        else:
+            prompt = (
+                "Create one minimal existing-file unified diff against the ORIGINAL source. "
+                "Preserve behavior. No test, benchmark or timing edits. "
+                "Use the exact original file path and source spans below. For each edited file, "
+                "start with 'diff --git a/PATH b/PATH', then '--- a/PATH', '+++ b/PATH', "
+                "then a valid @@ hunk; use the same PATH in all three headers. "
+                "End with a newline. Return no markdown fences. "
+                f"Hypothesis: {shown.model_dump_json()}. Source: {sources}. "
+                "Use read_source with one SRC or DEF reference for any required continuation or "
+                "enclosing definition. "
+                f"Feedback: {feedback[:2500]}"
+            )
         if m19:
             review = reviews.get(hypothesis.id)
             prompt += (
@@ -1152,21 +1175,76 @@ async def run_optimization(
         asked = time.monotonic()
         window = min(240 + slower, remaining() - cfg.final_reserve_seconds)
         open_phase(window, cfg.model_requests)
+        schema_cls: Any = CandidateProposal
+        raw_reply: Any = None
+        if use_edits:
+            from perfpilot.agents.patch_edits import (
+                CandidateProposalEdits,
+                PatchEditsError,
+                canonical_proposal_from_edits,
+            )
+
+            schema_cls = CandidateProposalEdits
         try:
             async with asyncio.timeout(window):
-                candidate = CandidateProposal.model_validate(
-                    await model.respond(
-                        prompt,
-                        CandidateProposal,
-                        phase_tool(GENERATION_TOOLS),
-                        GENERATION_TOOLS,
-                        cfg.optimization_tools,
-                        min(cfg.model_requests, model.requests + 4),
-                    )
+                raw_reply = await model.respond(
+                    prompt,
+                    schema_cls,
+                    phase_tool(GENERATION_TOOLS),
+                    GENERATION_TOOLS,
+                    cfg.optimization_tools,
+                    min(cfg.model_requests, model.requests + 4),
                 )
         finally:
             close_phase()
-        await responded("generation", CandidateProposal, asked)
+        await responded("generation", schema_cls, asked)
+        if use_edits:
+            snapshot_map = {
+                f.path: (getattr(f, "content", None), f.editable) for f in index.snapshot.files
+            }
+            try:
+                wire = CandidateProposalEdits.model_validate(
+                    raw_reply.model_dump() if hasattr(raw_reply, "model_dump") else raw_reply
+                )
+                candidate = canonical_proposal_from_edits(wire, snapshot_map)
+            except PatchEditsError as err:
+                msg = str(err)
+                feedback = msg
+                if patch_repairs < cfg.patch_apply_repairs:
+                    patch_repairs += 1
+                    await trace(
+                        "candidate_patch_repair",
+                        patch_digest="",
+                        reason=msg,
+                        repair=patch_repairs,
+                    )
+                    return {
+                        "stage": "generate",
+                        "selected_hypothesis": hypothesis.id,
+                        "attempts": state.get("attempts", 0),
+                    }
+                result.attempts.append(
+                    Attempt(
+                        patch_digest="",
+                        hypothesis_id=hypothesis.id,
+                        verdict="invalid_patch",
+                        reason=msg,
+                    )
+                )
+                record_outcome("invalid_patch")
+                await trace("candidate_denied", patch_digest="", reason=msg)
+                attempts_now = state.get("attempts", 0) + 1
+                if attempts_now < cfg.candidates:
+                    alternative, _ = policy.select_hypothesis(
+                        investigation.hypotheses, hypothesis_history, last_outcome[-1]
+                    )
+                    return {
+                        "stage": "generate" if alternative is not None else "investigate",
+                        "attempts": attempts_now,
+                    }
+                return {"stage": "report", "reason": "candidate_budget", "attempts": attempts_now}
+        else:
+            candidate = CandidateProposal.model_validate(raw_reply)
         candidate_patch_artifact = await artifacts.write(
             uuid.uuid4().hex, "patch.diff", candidate.patch
         )

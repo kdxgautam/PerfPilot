@@ -170,6 +170,12 @@ class VerificationEngine:
         config["policy"]["allowed_baseline_failures"] = sorted(
             pinned.policy.allowed_baseline_failures
         )
+        if pinned.policy.allowed_baseline_xpasses:
+            config["policy"]["allowed_baseline_xpasses"] = sorted(
+                pinned.policy.allowed_baseline_xpasses
+            )
+        else:
+            config["policy"].pop("allowed_baseline_xpasses", None)
         identity: dict[str, Any] = {
             "protocol": PROTOCOL,
             "spec": config,

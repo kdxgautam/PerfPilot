@@ -178,7 +178,9 @@ def baseline_errors(result: CorrectnessResult, policy: VerificationPolicy) -> li
     if not result.complete:
         reasons.append("Baseline correctness evidence incomplete")
     for test in result.tests:
-        if test.outcome in {Outcome.ERROR, Outcome.XPASS}:
+        if test.outcome == Outcome.ERROR:
+            reasons.append(f"Baseline {test.outcome}: {test.node_id}")
+        if test.outcome == Outcome.XPASS and test.node_id not in policy.allowed_baseline_xpasses:
             reasons.append(f"Baseline {test.outcome}: {test.node_id}")
         if test.outcome == Outcome.FAIL and test.node_id not in policy.allowed_baseline_failures:
             reasons.append("Unapproved baseline failure: " + test.node_id)
@@ -188,6 +190,14 @@ def baseline_errors(result: CorrectnessResult, policy: VerificationPolicy) -> li
     if unused:
         reasons.append(
             "Baseline failure policy does not match actual failures: " + ", ".join(sorted(unused))
+        )
+    unused_xpass = policy.allowed_baseline_xpasses - {
+        t.node_id for t in result.tests if t.outcome == Outcome.XPASS
+    }
+    if unused_xpass:
+        reasons.append(
+            "Baseline xpass policy does not match actual xpasses: "
+            + ", ".join(sorted(unused_xpass))
         )
     return reasons
 
@@ -230,7 +240,11 @@ def compare_correctness(
         )
     if (
         old.keys() != new.keys()
-        or any(t.outcome == Outcome.XPASS for t in new.values())
+        or any(
+            t.outcome == Outcome.XPASS
+            and (node not in old or old[node].outcome != Outcome.XPASS)
+            for node, t in new.items()
+        )
         or any(
             new[node].outcome != test.outcome and new[node].outcome != Outcome.PASS
             for node, test in old.items()

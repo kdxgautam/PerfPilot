@@ -201,6 +201,7 @@ async def _run(spec: Any, index: Any, model: Any, search: Any, auth: LiveAuthori
         fresh_baseline=bool(getattr(auth, "fresh_baseline", False)),
         investigation_policy=policy_lit,
         patch_apply_repairs=1 if policy_lit == "m19" else 0,
+        patch_mode="edits" if policy_lit == "m19" else "diff",
     )
     return await run_optimization(
         spec, index, model, config=config, retrieval=search, live_approved=True

@@ -429,6 +429,9 @@ class Orchestrator:
         from perfpilot.evaluation.authorization import IndexAuthorization
 
         self.begin("index")
+        if getattr(target, "retrieval_mode", "sie") == "local":
+            self.log("skipped", reason="local BM25 retrieval mode ($0)")
+            return "local"
         argv = self.cli("repo", "index", "--config", str(target.config_path))
         for attempt in range(2):
             code, result = self.runner.run(argv, "index", self.deadline())

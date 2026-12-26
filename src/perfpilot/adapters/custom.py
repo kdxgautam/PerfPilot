@@ -84,6 +84,7 @@ class WorkloadSection(Model):
 class CorrectnessSection(Model):
     selections: list[list[str]] = Field(min_length=1)
     allowed_baseline_failures: list[str] = Field(default_factory=list)
+    allowed_baseline_xpasses: list[str] = Field(default_factory=list)
     timeout: float = Field(default=300, gt=0, le=3600, allow_inf_nan=False)
 
 
@@ -94,6 +95,7 @@ class PathsSection(Model):
 
 
 class RetrievalSection(Model):
+    mode: Literal["sie", "local"] = "sie"
     roots: list[str] | None = None
     excludes: list[str] = Field(default_factory=list)
 
@@ -170,6 +172,7 @@ class CustomTarget:
     config_sha256: str
     workload_sha256: str
     spec_sha256: str
+    retrieval_mode: Literal["sie", "local"] = "sie"
 
     @property
     def image_reference(self) -> str:
@@ -323,6 +326,7 @@ def load_custom(
             policy=VerificationPolicy(
                 minimum_speedup=config.verification.minimum_speedup,
                 allowed_baseline_failures=set(config.correctness.allowed_baseline_failures),
+                allowed_baseline_xpasses=set(config.correctness.allowed_baseline_xpasses),
             ),
             correctness_timeout=config.correctness.timeout,
             cache_dir=artifact_dir / "baselines",
@@ -352,6 +356,7 @@ def load_custom(
         config_sha256=config_sha256,
         workload_sha256=workload_sha256,
         spec_sha256=spec_digest(spec, retrieval),
+        retrieval_mode=config.retrieval.mode,
     )
 
 

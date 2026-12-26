@@ -67,6 +67,7 @@ class PerformanceConfig(Model):
 class VerificationPolicy(Model):
     minimum_speedup: float = Field(default=1.05, gt=1, allow_inf_nan=False)
     allowed_baseline_failures: set[str] = Field(default_factory=set)
+    allowed_baseline_xpasses: set[str] = Field(default_factory=set)
 
 
 class BenchmarkSpec(Model):
